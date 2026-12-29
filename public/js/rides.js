@@ -1,0 +1,282 @@
+const STATUS_TEXT = {
+  requested: 'تم الطلب',
+  accepted: 'اتقبلت',
+  completed: 'خلصت',
+  cancelled: 'اتلغت',
+};
+
+// ---------- قائمة رحلات الراكب ----------
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-go="rides"]')) setTimeout(loadRides, 50);
+});
+
+async function loadRides() {
+  const list = document.getElementById('ridesList');
+  const token = localStorage.getItem('sikka_token');
+  list.innerHTML = '';
+
+  if (!token) {
+    list.innerHTML = '<p class="muted center">لازم تسجل دخولك الأول</p>';
+    return;
+  }
+
+  list.innerHTML = '<p class="muted center">جاري التحميل...</p>';
+
+  try {
+    const res = await fetch('/api/rides/mine', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'حصلت مشكلة في تحميل الرحلات');
+
+    list.innerHTML = '';
+
+    if (data.rides.length === 0) {
+      list.innerHTML = '<p class="muted center">مفيش رحلات لحد دلوقتي</p>';
+      return;
+    }
+
+    data.rides.forEach((ride) => list.appendChild(buildRideCard(ride)));
+  } catch (err) {
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'error center';
+    p.textContent = err.message;
+    list.appendChild(p);
+  }
+}
+
+function buildRideCard(ride) {
+  const card = document.createElement('div');
+  card.className = 'card ride-item';
+
+  const top = document.createElement('div');
+  top.className = 'ride-top';
+
+  const title = document.createElement('div');
+  title.className = 'ride-title';
+  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.price} جنيه`;
+
+  const badge = document.createElement('span');
+  badge.className = `status-badge status-${ride.status}`;
+  badge.textContent = STATUS_TEXT[ride.status] || ride.status;
+
+  top.appendChild(title);
+  top.appendChild(badge);
+
+  const meta = document.createElement('div');
+  meta.className = 'muted';
+  meta.style.marginTop = '8px';
+  const date = new Date(ride.created_at.replace(' ', 'T') + 'Z');
+  meta.textContent = date.toLocaleString('ar-EG');
+
+  card.appendChild(top);
+  card.appendChild(meta);
+
+  // تتبع السواق: لو الرحلة مقبولة
+  if (ride.status === 'accepted') {
+    const trackBtn = document.createElement('button');
+    trackBtn.className = 'btn-primary';
+    trackBtn.style.marginTop = '10px';
+    trackBtn.textContent = 'تتبع السواق 🗺️';
+    trackBtn.addEventListener('click', () => openTrack(ride));
+    card.appendChild(trackBtn);
+  }
+
+  // إلغاء الرحلة: لو مستنية أو مقبولة
+  if (ride.status === 'requested' || ride.status === 'accepted') {
+    const btn = document.createElement('button');
+    btn.className = 'btn-outline small';
+    btn.style.marginTop = '10px';
+    btn.textContent = 'إلغاء الرحلة';
+    btn.addEventListener('click', () => cancelRide(ride.id, btn));
+    card.appendChild(btn);
+  }
+
+  // التقييم: لو الرحلة خلصت
+  if (ride.status === 'completed') {
+    card.appendChild(buildRatingBlock(ride));
+  }
+
+  return card;
+}
+
+// ---------- تتبع السواق على الخريطة ----------
+let trackMap = null;
+let trackLayer = null;
+let trackTimer = null;
+let trackFitted = false;
+
+function openTrack(ride) {
+  showScreen('track');
+  trackFitted = false;
+
+  setTimeout(() => {
+    if (!trackMap) {
+      trackMap = L.map('trackMap').setView([ride.pickup_lat, ride.pickup_lng], 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap',
+      }).addTo(trackMap);
+      trackLayer = L.layerGroup().addTo(trackMap);
+    }
+    trackMap.invalidateSize();
+    startTracking(ride.id);
+  }, 50);
+}
+
+function startTracking(rideId) {
+  stopTracking();
+
+  const tick = async () => {
+    // لو الراكب خرج من الشاشة، نوقف التحديث
+    if (!document.getElementById('track').classList.contains('active')) {
+      stopTracking();
+      return;
+    }
+    await fetchTrack(rideId);
+  };
+
+  tick();
+  trackTimer = setInterval(tick, 5000);
+}
+
+function stopTracking() {
+  if (trackTimer) clearInterval(trackTimer);
+  trackTimer = null;
+}
+
+async function fetchTrack(rideId) {
+  const info = document.getElementById('trackInfo');
+  const token = localStorage.getItem('sikka_token');
+
+  try {
+    const res = await fetch(`/api/rides/${rideId}/location`, {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'حصلت مشكلة في التتبع');
+
+    trackLayer.clearLayers();
+
+    const pickup = [data.pickup.lat, data.pickup.lng];
+    const dest = [data.dest.lat, data.dest.lng];
+    const points = [pickup, dest];
+
+    L.marker(pickup).addTo(trackLayer).bindPopup('نقطة الانطلاق');
+    L.marker(dest).addTo(trackLayer).bindPopup('الوجهة');
+
+    if (data.driver) {
+      const driverPos = [data.driver.lat, data.driver.lng];
+      points.push(driverPos);
+      L.marker(driverPos).addTo(trackLayer).bindPopup('السواق 🚕');
+
+      if (data.location_at) {
+        const t = new Date(data.location_at.replace(' ', 'T') + 'Z');
+        info.textContent = `آخر تحديث للمكان: ${t.toLocaleTimeString('ar-EG')}`;
+      } else {
+        info.textContent = 'السواق بعت مكانه';
+      }
+    } else {
+      info.textContent = 'السواق لسه ماببعتش مكانه...';
+    }
+
+    // نظبط الخريطة على النقط مرة واحدة بس، عشان ما تتحركش كل 5 ثواني
+    if (!trackFitted) {
+      trackMap.fitBounds(points, { padding: [40, 40] });
+      trackFitted = true;
+    }
+
+    // لو الرحلة خلصت أو اتلغت، نوقف التتبع
+    if (data.status !== 'accepted') {
+      info.textContent = 'الرحلة دي خلصت أو اتلغت';
+      stopTracking();
+    }
+  } catch (err) {
+    info.textContent = err.message;
+  }
+}
+
+// ---------- التقييم ----------
+function buildRatingBlock(ride) {
+  const wrap = document.createElement('div');
+  wrap.style.marginTop = '12px';
+
+  if (ride.rating) {
+    const shown = document.createElement('div');
+    shown.className = 'muted';
+    shown.textContent = 'تقييمك: ' + '★'.repeat(ride.rating) + '☆'.repeat(5 - ride.rating);
+    wrap.appendChild(shown);
+    return wrap;
+  }
+
+  const label = document.createElement('div');
+  label.className = 'muted';
+  label.textContent = 'قيّم السواق:';
+  wrap.appendChild(label);
+
+  const stars = document.createElement('div');
+  stars.style.display = 'flex';
+  stars.style.gap = '6px';
+  stars.style.marginTop = '6px';
+
+  for (let n = 1; n <= 5; n++) {
+    const b = document.createElement('button');
+    b.className = 'back';
+    b.style.fontSize = '18px';
+    b.textContent = '★';
+    b.addEventListener('click', () => rateRide(ride.id, n, wrap));
+    stars.appendChild(b);
+  }
+
+  wrap.appendChild(stars);
+  return wrap;
+}
+
+async function rateRide(id, rating, wrap) {
+  const token = localStorage.getItem('sikka_token');
+  try {
+    const res = await fetch(`/api/rides/${id}/rate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+      },
+      body: JSON.stringify({ rating }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
+
+    wrap.innerHTML = '';
+    const shown = document.createElement('div');
+    shown.className = 'muted';
+    shown.textContent = 'تقييمك: ' + '★'.repeat(rating) + '☆'.repeat(5 - rating) + ' — شكراً ✅';
+    wrap.appendChild(shown);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------- الإلغاء ----------
+async function cancelRide(id, btn) {
+  if (!confirm('متأكد إنك عايز تلغي الرحلة؟')) return;
+
+  const token = localStorage.getItem('sikka_token');
+  btn.disabled = true;
+  btn.textContent = 'جاري الإلغاء...';
+
+  try {
+    const res = await fetch(`/api/rides/${id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
+
+    loadRides();
+  } catch (err) {
+    alert(err.message);
+    btn.disabled = false;
+    btn.textContent = 'إلغاء الرحلة';
+  }
+}

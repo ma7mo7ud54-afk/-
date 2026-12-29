@@ -1,0 +1,246 @@
+:root {
+  --red: #A8173A;
+  --red-dark: #6E0F26;
+  --beige: #F4EDE3;
+  --beige-light: #FBF7F1;
+  --beige-dark: #E6D9C6;
+  --brown: #4A1A1F;
+  --muted: #8A6F6F;
+  --white: #FFFFFF;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--beige);
+  color: var(--brown);
+  font-family: 'Cairo', system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+.logo-circle {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin: 40px auto 16px;
+  box-shadow: 0 6px 18px rgba(110, 15, 38, 0.15);
+}
+.app {
+  max-width: 420px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 20px;
+}
+
+.screen { display: none; }
+.screen.active { display: block; }
+
+.center-box {
+  min-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.brand {
+  font-size: 56px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+.brand-small {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--red);
+}
+
+h2 { font-size: 20px; color: var(--red-dark); }
+
+.muted { color: var(--muted); font-size: 14px; }
+.center { text-align: center; margin-top: 12px; }
+
+.btn-primary {
+  width: 100%;
+  background: var(--red);
+  color: var(--white);
+  border: none;
+  border-radius: 14px;
+  padding: 14px 24px;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  margin-top: 8px;
+}
+.btn-primary:hover { background: var(--red-dark); }
+
+.btn-outline {
+  background: transparent;
+  color: var(--red);
+  border: 2px solid var(--red);
+  border-radius: 14px;
+  padding: 12px 24px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.btn-outline.small { padding: 8px 14px; font-size: 14px; }
+.btn-outline.full { width: 100%; }
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.back {
+  background: var(--beige-light);
+  border: 1px solid var(--beige-dark);
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+  cursor: pointer;
+  color: var(--brown);
+}
+
+.card {
+  background: var(--beige-light);
+  border: 1px solid var(--beige-dark);
+  border-radius: 18px;
+  padding: 20px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.form input[type="text"],
+.form input[type="tel"],
+.form input[type="email"],
+.form input[type="password"] {
+  padding: 12px 14px;
+  border: 1px solid var(--beige-dark);
+  border-radius: 12px;
+  background: var(--white);
+  font-family: inherit;
+  font-size: 15px;
+  color: var(--brown);
+  text-align: right;
+}
+
+.form input:focus {
+  outline: none;
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(168, 23, 58, 0.15);
+}
+
+.role-picker {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.role-picker label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.role-picker input { accent-color: var(--red); }
+
+.error {
+  color: var(--red-dark);
+  font-size: 14px;
+  min-height: 18px;
+}
+
+.form a {
+  color: var(--red);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (min-width: 768px) {
+  .app {
+    max-width: 100%;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  .screen {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+
+  .center-box {
+    min-height: 90vh;
+  }
+}
+#map {
+  height: 55vh;
+  min-height: 320px;
+  border-radius: 18px;
+  border: 1px solid var(--beige-dark);
+  margin-bottom: 14px;
+}
+
+.ride-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#rideInfo {
+  font-weight: 700;
+  color: var(--red-dark);
+}
+
+#requestBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ride-item { margin-bottom: 12px; }
+
+.ride-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.ride-title {
+  font-weight: 700;
+  color: var(--red-dark);
+}
+
+.status-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.status-requested { background: #F3E6C8; color: #7A5A00; }
+.status-accepted  { background: #DDEBFA; color: #1E4E8C; }
+.status-completed { background: #DFF2E3; color: #1F6B35; }
+.status-cancelled { background: #F6DADA; color: #8A1B1B; }

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سكة</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app">
+
+    <!-- شاشة الترحيب -->
+    <section id="welcome" class="screen active">
+      <div class="center-box">
+        <img src="assets/sikka-logo-circle.png" alt="لوجو سكة" class="logo-circle" />
+        <h1 class="brand">سكة</h1>
+        <p class="muted">اطلب مشوارك في ثواني</p>
+        <button class="btn-primary full" data-go="register">إنشاء حساب</button>
+        <button class="btn-outline full" data-go="login">عندي حساب، سجّل دخول</button>
+      </div>
+    </section>
+
+    <!-- شاشة إنشاء الحساب -->
+    <section id="register" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="welcome">→</button>
+        <h2>إنشاء حساب</h2>
+      </header>
+      <form id="registerForm" class="card form">
+        <label>الاسم بالكامل
+          <input name="full_name" type="text" required placeholder="مثال: محمود بدري" />
+        </label>
+        <label>رقم الموبايل
+          <input name="phone" type="tel" required placeholder="01xxxxxxxxx" inputmode="numeric" />
+        </label>
+        <label>الإيميل (اختياري)
+          <input name="email" type="email" placeholder="name@email.com" />
+        </label>
+        <label>كلمة السر
+          <input name="password" type="password" required minlength="8" placeholder="8 حروف على الأقل" />
+        </label>
+        <div class="role-picker">
+          <span>أنا:</span>
+          <label><input type="radio" name="role" value="rider" checked /> راكب</label>
+          <label><input type="radio" name="role" value="driver" /> سواق</label>
+        </div>
+        <p class="error" id="registerError"></p>
+        <button type="submit" class="btn-primary full">إنشاء الحساب</button>
+      </form>
+    </section>
+
+    <!-- شاشة تسجيل الدخول -->
+    <section id="login" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="welcome">→</button>
+        <h2>تسجيل الدخول</h2>
+      </header>
+      <form id="loginForm" class="card form">
+        <label>رقم الموبايل
+          <input name="phone" type="tel" required placeholder="01xxxxxxxxx" inputmode="numeric" />
+        </label>
+        <label>كلمة السر
+          <input name="password" type="password" required placeholder="••••••••" />
+        </label>
+        <p class="error" id="loginError"></p>
+        <button type="submit" class="btn-primary full">دخول</button>
+        <p class="muted center">مش عندك حساب؟ <a href="#" data-go="register">إنشاء حساب</a></p>
+      </form>
+    </section>
+
+    <!-- شاشة كود التحقق -->
+    <section id="verify" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="welcome">→</button>
+        <h2>تأكيد الموبايل</h2>
+      </header>
+      <form id="verifyForm" class="card form">
+        <p class="muted">بعتنا كود من 6 أرقام على <b id="verifyPhone"></b></p>
+        <label>الكود
+          <input name="code" type="text" required maxlength="6" inputmode="numeric" placeholder="123456" />
+        </label>
+        <p class="error" id="verifyError"></p>
+        <button type="submit" class="btn-primary full">تأكيد</button>
+        <button type="button" class="btn-outline full" id="resendBtn">ابعت كود جديد</button>
+        <p class="muted center" id="verifyInfo"></p>
+      </form>
+    </section>
+
+    <!-- الصفحة الرئيسية بعد الدخول -->
+    <section id="home" class="screen">
+      <header class="top-bar">
+        <h2 class="brand-small">سكة</h2>
+        <button class="btn-outline small" id="logoutBtn">خروج</button>
+      </header>
+      <div class="card">
+        <h2 id="welcomeName">أهلاً</h2>
+        <p class="muted" id="roleText"></p>
+      </div>
+
+      <!-- أزرار الراكب -->
+      <div id="riderActions">
+        <button class="btn-primary full" data-go="ride">اطلب مشوار 🚗</button>
+        <button class="btn-outline full" data-go="rides" style="margin-top: 12px;">رحلاتي 🧾</button>
+      </div>
+
+      <!-- أزرار السواق -->
+      <div id="driverActions" style="display: none;">
+        <button class="btn-primary full" data-go="drivers">الرحلات المتاحة 🚕</button>
+        <button class="btn-outline full" data-go="driverRides" style="margin-top: 12px;">رحلاتي كسواق 🛣️</button>
+      </div>
+    </section>
+
+    <!-- شاشة طلب المشوار -->
+    <section id="ride" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="home">→</button>
+        <h2>اطلب مشوارك</h2>
+      </header>
+      <div id="map"></div>
+      <div class="card ride-card">
+        <p class="muted" id="rideHint">اضغط على الخريطة عشان تحدد وجهتك</p>
+        <p id="rideInfo"></p>
+        <button class="btn-primary" id="requestBtn" disabled>اطلب سكة</button>
+      </div>
+    </section>
+
+    <!-- شاشة رحلاتي (للراكب) -->
+    <section id="rides" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="home">→</button>
+        <h2>رحلاتي</h2>
+      </header>
+      <div id="ridesList"></div>
+    </section>
+
+    <!-- شاشة تتبع السواق (للراكب) -->
+    <section id="track" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="rides">→</button>
+        <h2>تتبع السواق</h2>
+      </header>
+      <div id="trackMap" style="height: 60vh; min-height: 340px; border-radius: 18px; border: 1px solid var(--beige-dark); margin-bottom: 14px;"></div>
+      <div class="card">
+        <p id="trackInfo" class="muted center">جاري التحميل...</p>
+      </div>
+    </section>
+
+    <!-- شاشة الرحلات المتاحة (للسواق) -->
+    <section id="drivers" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="home">→</button>
+        <h2>الرحلات المتاحة</h2>
+      </header>
+      <div id="driversList"></div>
+    </section>
+
+    <!-- شاشة رحلات السواق اللي قبلها -->
+    <section id="driverRides" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="home">→</button>
+        <h2>رحلاتي كسواق</h2>
+      </header>
+      <div id="driverRidesList"></div>
+    </section>
+
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/rides.js"></script>
+  <script src="js/driver.js"></script>
+</body>
+</html>
