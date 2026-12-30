@@ -21,8 +21,13 @@ function fakeDb() {
   };
 }
 
-function jsonResponse(status, body) {
-  return { ok: status >= 200 && status < 300, status, async json() { return body; } };
+function jsonResponse(status, body, headers = {}) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: (name) => headers[name.toLowerCase()] || null },
+    async json() { return body; },
+  };
 }
 
 test('converts Egyptian mobile numbers to E.164', () => {
@@ -115,10 +120,12 @@ test('resends on WhatsApp using stored provider otp_id', async () => {
 
 test('provider errors are Arabic and do not leak provider details', async () => {
   const db = fakeDb();
+  const logs = [];
   const service = createOtpService({
     apiKey: 'test-key-not-real',
     query: db.query,
     one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
     fetchImpl: async () => jsonResponse(409, { error: 'secret provider detail' }),
   });
 
@@ -130,6 +137,7 @@ test('provider errors are Arabic and do not leak provider details', async () => 
       && !err.message.includes('secret provider detail'),
   );
   assert.equal(db.rows.size, 0);
+  assert.deepEqual(logs, ['OTP provider request failed: channel=whatsapp status=409 attempt=1']);
 });
 
 test('without API key keeps local trial OTP behavior', async () => {
@@ -188,16 +196,21 @@ test('sends email OTP through OTP.com with separate provider id', async () => {
 
 test('email provider errors are Arabic and do not leak details', async () => {
   const db = fakeDb();
+  const logs = [];
   const service = createOtpService({
     apiKey: 'test-key-not-real',
     query: db.query,
     one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
     fetchImpl: async () => jsonResponse(422, { error: 'secret provider detail' }),
   });
   await assert.rejects(
     () => service.send('01012345678', { channel: 'email', recipient: 'user@example.com' }),
     (err) => err instanceof OtpError && /الإيميل/.test(err.message) && !err.message.includes('secret'),
   );
+  assert.deepEqual(logs, ['OTP provider request failed: channel=email status=422 attempt=1']);
+  assert.ok(!logs.join(' ').includes('user@example.com'));
+  assert.ok(!logs.join(' ').includes('test-key-not-real'));
 });
 
 test('without API key local mode keeps separate whatsapp and email codes', async () => {
@@ -237,4 +250,102 @@ test('account activates only after both phone and email are verified', () => {
     verificationState({ verified: true }),
     { verified: true, phone_verified: true, email_verified: true },
   );
+});
+
+test('retries email send after 429 and succeeds without duplicate stored OTP', async () => {
+  const db = fakeDb();
+  const sleeps = [];
+  const logs = [];
+  let calls = 0;
+  const service = createOtpService({
+    apiKey: 'test-key-not-real',
+    query: db.query,
+    one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
+    sleep: async (ms) => sleeps.push(ms),
+    retryDelaysMs: [10, 20],
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return jsonResponse(429, { error: 'rate limited' }, { 'retry-after': '1' });
+      return jsonResponse(200, { otp_id: 'otp_email_retry', channel: 'email', status: 'pending' });
+    },
+  });
+
+  await service.send('01012345678', { channel: 'email', recipient: 'user@example.com' });
+
+  assert.equal(calls, 2);
+  assert.deepEqual(sleeps, [1000]);
+  assert.equal(db.rows.size, 1);
+  assert.equal(db.rows.get('01012345678|email').provider_otp_id, 'otp_email_retry');
+  assert.deepEqual(logs, ['OTP provider request failed: channel=email status=429 attempt=1']);
+});
+
+test('stops after bounded retries when email send keeps returning 429', async () => {
+  const db = fakeDb();
+  const sleeps = [];
+  const logs = [];
+  let calls = 0;
+  const service = createOtpService({
+    apiKey: 'test-key-not-real',
+    query: db.query,
+    one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
+    sleep: async (ms) => sleeps.push(ms),
+    retryDelaysMs: [10, 20],
+    fetchImpl: async () => {
+      calls += 1;
+      return jsonResponse(429, { error: 'rate limited' });
+    },
+  });
+
+  await assert.rejects(
+    () => service.send('01012345678', { channel: 'email', recipient: 'user@example.com' }),
+    (err) => err instanceof OtpError && err.status === 429 && /الإيميل/.test(err.message),
+  );
+
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [10, 20]);
+  assert.equal(db.rows.size, 0);
+  assert.deepEqual(logs, [
+    'OTP provider request failed: channel=email status=429 attempt=1',
+    'OTP provider request failed: channel=email status=429 attempt=2',
+    'OTP provider request failed: channel=email status=429 attempt=3',
+  ]);
+  assert.ok(!logs.join(' ').includes('user@example.com'));
+});
+
+test('retries resend after 429 but does not retry verify', async () => {
+  const db = fakeDb();
+  db.rows.set('01012345678|email', {
+    phone: '01012345678', channel: 'email', recipient: 'user@example.com',
+    code: null, provider_otp_id: 'otp_email_1', expires_at: Date.now() + 60_000,
+  });
+  const sleeps = [];
+  const calls = [];
+  const service = createOtpService({
+    apiKey: 'test-key-not-real',
+    query: db.query,
+    one: db.one,
+    logger: { error: () => {} },
+    sleep: async (ms) => sleeps.push(ms),
+    retryDelaysMs: [10, 20],
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.endsWith('/otp/resend') && calls.filter((x) => x.endsWith('/otp/resend')).length === 1) {
+        return jsonResponse(429, { error: 'rate limited' });
+      }
+      if (url.endsWith('/otp/verify')) return jsonResponse(429, { error: 'rate limited' });
+      return jsonResponse(200, { otp_id: 'otp_email_1', channel: 'email', status: 'pending' });
+    },
+  });
+
+  await service.resend('01012345678', { channel: 'email', recipient: 'user@example.com' });
+  assert.deepEqual(sleeps, [10]);
+  assert.equal(calls.filter((x) => x.endsWith('/otp/resend')).length, 2);
+
+  const verifyResult = await service.verify('01012345678', '123456', { channel: 'email' });
+  assert.equal(verifyResult.ok, false);
+  assert.equal(verifyResult.status, 429);
+  assert.equal(calls.filter((x) => x.endsWith('/otp/verify')).length, 1);
+  assert.deepEqual(sleeps, [10]);
 });

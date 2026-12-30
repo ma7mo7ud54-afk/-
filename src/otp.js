@@ -3,6 +3,8 @@ const net = require('net');
 
 const DEFAULT_BASE_URL = 'https://api.otp.com/api/v1';
 const OTP_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_RETRY_DELAYS_MS = [1_500, 4_000];
+const MAX_RETRY_DELAY_MS = 8_000;
 
 class OtpError extends Error {
   constructor(message, status = 502) {
@@ -55,6 +57,8 @@ function createOtpService({
   one,
   logger = console,
   now = Date.now,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
 } = {}) {
   if (typeof query !== 'function' || typeof one !== 'function') {
     throw new Error('OTP service requires query and one database helpers');
@@ -63,27 +67,63 @@ function createOtpService({
   const enabled = Boolean(key);
   const root = String(baseUrl).replace(/\/$/, '');
 
-  async function providerRequest(path, body, channel = 'whatsapp') {
-    if (typeof fetchImpl !== 'function') throw providerError(0, channel);
-    let response;
-    try {
-      response = await fetchImpl(`${root}${path}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
+  const retryDelays = (Array.isArray(retryDelaysMs) ? retryDelaysMs : [])
+    .map((value) => Math.min(MAX_RETRY_DELAY_MS, Math.max(0, Number(value) || 0)));
+
+  function logProviderFailure(status, channel, attempt) {
+    const message = `OTP provider request failed: channel=${channel} status=${status} attempt=${attempt}`;
+    if (typeof logger.error === 'function') logger.error(message);
+    else if (typeof logger.warn === 'function') logger.warn(message);
+    else if (typeof logger.log === 'function') logger.log(message);
+  }
+
+  function retryDelay(response, attempt) {
+    const fallback = retryDelays[attempt - 1] ?? 0;
+    const retryAfter = response.headers?.get?.('retry-after');
+    if (!retryAfter) return fallback;
+    const seconds = Number(retryAfter);
+    const retryAfterMs = Number.isFinite(seconds)
+      ? seconds * 1000
+      : Date.parse(retryAfter) - now();
+    if (!Number.isFinite(retryAfterMs) || retryAfterMs <= 0) return fallback;
+    return Math.min(MAX_RETRY_DELAY_MS, Math.max(fallback, retryAfterMs));
+  }
+
+  async function providerRequest(path, body, channel = 'whatsapp', { retryOn429 = false } = {}) {
+    if (typeof fetchImpl !== 'function') {
+      logProviderFailure(0, channel, 1);
       throw providerError(0, channel);
     }
 
-    let data = {};
-    try { data = await response.json(); } catch { /* handled below */ }
-    if (!response.ok) throw providerError(response.status, channel);
-    return data || {};
+    const maxAttempts = retryOn429 ? retryDelays.length + 1 : 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let response;
+      try {
+        response = await fetchImpl(`${root}${path}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch {
+        logProviderFailure(0, channel, attempt);
+        throw providerError(0, channel);
+      }
+
+      let data = {};
+      try { data = await response.json(); } catch { /* handled below */ }
+      if (response.ok) return data || {};
+
+      logProviderFailure(response.status, channel, attempt);
+      if (response.status !== 429 || attempt === maxAttempts) {
+        throw providerError(response.status, channel);
+      }
+      await sleep(retryDelay(response, attempt));
+    }
+    throw providerError(429, channel);
   }
 
   async function store(phone, { channel = 'whatsapp', recipient = phone, code = null, providerOtpId = null }) {
@@ -119,9 +159,12 @@ function createOtpService({
     const ip = normalizeClientIp(clientIp);
     if (ip) body.client_ip = ip;
 
-    const data = await providerRequest('/otp/send', body, channel);
+    const data = await providerRequest('/otp/send', body, channel, { retryOn429: true });
     const providerOtpId = data.otp_id || data.otpId;
-    if (!providerOtpId) throw providerError(0, channel);
+    if (!providerOtpId) {
+      logProviderFailure(0, channel, 1);
+      throw providerError(0, channel);
+    }
     await store(phone, { channel, recipient: destination, providerOtpId: String(providerOtpId) });
     return { channel };
   }
@@ -138,7 +181,7 @@ function createOtpService({
     const data = await providerRequest('/otp/resend', {
       otp_id: existing.provider_otp_id,
       channel,
-    }, channel);
+    }, channel, { retryOn429: true });
     const providerOtpId = data.otp_id || data.otpId || existing.provider_otp_id;
     await store(phone, {
       channel,
