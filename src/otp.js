@@ -3,6 +3,7 @@ const net = require('net');
 
 const DEFAULT_BASE_URL = 'https://api.otp.com/api/v1';
 const BREVO_EMAIL_URL = 'https://api.brevo.com/v3/smtp/email';
+const RESEND_EMAIL_URL = 'https://api.resend.com/emails';
 const OTP_TTL_MS = 5 * 60 * 1000;
 const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_OTP_MAX_ATTEMPTS = 5;
@@ -77,7 +78,7 @@ function escapeHtml(value) {
   }[ch]));
 }
 
-function brevoEmailContent({ code, fromName }) {
+function brandedEmailContent({ code, fromName }) {
   const safeName = escapeHtml(fromName);
   const subject = `كود تأكيد حسابك في ${fromName}`;
   const textContent = [
@@ -105,9 +106,11 @@ function brevoEmailContent({ code, fromName }) {
 
 function createOtpService({
   apiKey = process.env.OTP_COM_API_KEY,
+  resendApiKey = process.env.RESEND_API_KEY,
   brevoApiKey = process.env.BREVO_API_KEY,
   emailFromAddress = process.env.EMAIL_FROM_ADDRESS || 'no-reply@storexia.site',
   emailFromName = process.env.EMAIL_FROM_NAME || 'Sikka Safe Speed',
+  resendEmailUrl = RESEND_EMAIL_URL,
   brevoEmailUrl = BREVO_EMAIL_URL,
   baseUrl = process.env.OTP_COM_BASE_URL || DEFAULT_BASE_URL,
   fetchImpl = globalThis.fetch,
@@ -122,10 +125,12 @@ function createOtpService({
     throw new Error('OTP service requires query and one database helpers');
   }
   const key = String(apiKey || '').trim();
+  const resendKey = String(resendApiKey || '').trim();
   const brevoKey = String(brevoApiKey || '').trim();
   const fromAddress = String(emailFromAddress || '').trim();
   const fromName = String(emailFromName || '').trim() || 'Sikka Safe Speed';
   const enabled = Boolean(key);
+  const resendEnabled = Boolean(resendKey);
   const brevoEnabled = Boolean(brevoKey);
   const root = String(baseUrl).replace(/\/$/, '');
 
@@ -214,25 +219,38 @@ function createOtpService({
     );
   }
 
-  async function sendBrevoEmail(phone, destination) {
+  async function sendBrandedEmail(phone, destination, provider) {
     if (!fromAddress) throw providerError(0, 'email');
     const code = String(crypto.randomInt(100000, 1000000));
     await store(phone, {
       channel: 'email', recipient: destination, codeHash: hashEmailCode(code),
       ttlMs: EMAIL_OTP_TTL_MS,
     });
-    const content = brevoEmailContent({ code, fromName });
-    const payload = {
-      sender: { name: fromName, email: fromAddress },
-      to: [{ email: destination }],
-      subject: content.subject,
-      htmlContent: content.htmlContent,
-      textContent: content.textContent,
-    };
+    const content = brandedEmailContent({ code, fromName });
+    const isResend = provider === 'Resend';
+    const url = isResend ? resendEmailUrl : brevoEmailUrl;
+    const headers = isResend
+      ? { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' }
+      : { 'api-key': brevoKey, accept: 'application/json', 'Content-Type': 'application/json' };
+    const payload = isResend
+      ? {
+        from: `${fromName} <${fromAddress}>`,
+        to: [destination],
+        subject: content.subject,
+        html: content.htmlContent,
+        text: content.textContent,
+      }
+      : {
+        sender: { name: fromName, email: fromAddress },
+        to: [{ email: destination }],
+        subject: content.subject,
+        htmlContent: content.htmlContent,
+        textContent: content.textContent,
+      };
 
     if (typeof fetchImpl !== 'function') {
       await invalidateLocalEmailCode(phone);
-      logProviderFailure(0, 'email', 1, 'Brevo');
+      logProviderFailure(0, 'email', 1, provider);
       throw providerError(0, 'email');
     }
 
@@ -240,25 +258,21 @@ function createOtpService({
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       let response;
       try {
-        response = await fetchImpl(brevoEmailUrl, {
+        response = await fetchImpl(url, {
           method: 'POST',
-          headers: {
-            'api-key': brevoKey,
-            accept: 'application/json',
-            'Content-Type': 'application/json',
-          },
+          headers,
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(10_000),
         });
       } catch {
         await invalidateLocalEmailCode(phone);
-        logProviderFailure(0, 'email', attempt, 'Brevo');
+        logProviderFailure(0, 'email', attempt, provider);
         throw providerError(0, 'email');
       }
-      try { await response.json(); } catch { /* Brevo may return an empty body. */ }
+      try { await response.json(); } catch { /* Provider may return an empty body. */ }
       if (response.ok) return { channel: 'email' };
 
-      logProviderFailure(response.status, 'email', attempt, 'Brevo');
+      logProviderFailure(response.status, 'email', attempt, provider);
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt === maxAttempts) {
         await invalidateLocalEmailCode(phone);
@@ -275,7 +289,8 @@ function createOtpService({
     const destination = channel === 'email' ? String(recipient || '').trim().toLowerCase() : phone;
     if (channel === 'email' && !destination) throw new OtpError('الإيميل مطلوب لتأكيد الحساب', 400);
 
-    if (channel === 'email' && brevoEnabled) return sendBrevoEmail(phone, destination);
+    if (channel === 'email' && resendEnabled) return sendBrandedEmail(phone, destination, 'Resend');
+    if (channel === 'email' && brevoEnabled) return sendBrandedEmail(phone, destination, 'Brevo');
 
     if (!enabled) {
       const code = String(crypto.randomInt(100000, 1000000));
@@ -310,7 +325,7 @@ function createOtpService({
 
   async function resend(phone, { clientIp, channel: rawChannel = 'whatsapp', recipient } = {}) {
     const channel = normalizeChannel(rawChannel);
-    if (channel === 'email' && brevoEnabled) return send(phone, { clientIp, channel, recipient });
+    if (channel === 'email' && (resendEnabled || brevoEnabled)) return send(phone, { clientIp, channel, recipient });
     if (!enabled) return send(phone, { clientIp, channel, recipient });
 
     const existing = await one('SELECT * FROM otps WHERE phone = $1 AND channel = $2', [phone, channel]);
@@ -398,10 +413,10 @@ function createOtpService({
     return { ok: false, status: 400, error: 'الكود غلط' };
   }
 
-  return { enabled, brevoEnabled, send, resend, verify };
+  return { enabled, resendEnabled, brevoEnabled, send, resend, verify };
 }
 
 module.exports = {
   createOtpService, toE164Egypt, normalizeClientIp, OtpError,
-  BREVO_EMAIL_URL, EMAIL_OTP_TTL_MS, EMAIL_OTP_MAX_ATTEMPTS,
+  BREVO_EMAIL_URL, RESEND_EMAIL_URL, EMAIL_OTP_TTL_MS, EMAIL_OTP_MAX_ATTEMPTS,
 };

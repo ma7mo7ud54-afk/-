@@ -144,31 +144,69 @@
       </div>
     </section>
 
-    <!-- شاشة طلب المشوار -->
-    <section id="ride" class="screen">
-      <header class="top-bar">
-        <button class="back" data-go="home">→</button>
-        <h2>اطلب مشوارك</h2>
-      </header>
-      <div class="card form search-card">
-        <label>ابحث عن الوجهة بالاسم
-          <input id="placeSearch" type="text" placeholder="مثال: جامعة أسيوط" autocomplete="off" />
+    <!-- شاشة طلب المشوار: خريطة كاملة ولوحة سفلية -->
+    <section id="ride" class="screen rider-screen" aria-label="طلب مشوار">
+      <div id="map" aria-label="خريطة اختيار نقطة الالتقاط والوجهة"></div>
+
+      <button class="rider-menu-btn" id="riderMenuBtn" type="button" aria-label="فتح قائمة الراكب" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <div class="rider-brand-chip" aria-label="Sikka Safe Speed">
+        <img src="assets/sikka-logo-circle.png" alt="" />
+        <span><strong>Sikka</strong><small>Safe Speed</small></span>
+      </div>
+
+      <nav class="rider-drawer" id="riderDrawer" aria-label="قائمة الراكب" hidden>
+        <button type="button" data-go="home">الرئيسية والمحفظة</button>
+        <button type="button" data-go="rides">رحلاتي والعروض</button>
+        <button type="button" id="riderLogoutBtn">تسجيل الخروج</button>
+      </nav>
+
+      <button class="pickup-card" id="pickupCard" type="button" aria-label="تغيير نقطة الالتقاط من الخريطة">
+        <span class="pickup-card-label">نقطة الالتقاط</span>
+        <strong id="pickupLabelText">موقعي الحالي</strong>
+        <span class="pickup-card-arrow" aria-hidden="true">‹</span>
+      </button>
+      <div class="pickup-pin" aria-hidden="true"><span></span></div>
+
+      <button class="locate-btn" id="locateBtn" type="button" aria-label="تحديد موقعي الحالي">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" class="locate-dot"/></svg>
+      </button>
+
+      <div class="rider-sheet" id="riderSheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="ride-type-tabs" role="tablist" aria-label="نوع المشوار">
+          <button class="ride-type active" type="button" role="tab" aria-selected="true" data-ride-type="city">
+            <svg class="car-icon" viewBox="0 0 64 34" aria-hidden="true"><path d="M8 24l5-10c1-2 3-3 6-3h18c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H5v-3c0-1 1-2 3-2z"/><circle cx="17" cy="27" r="5"/><circle cx="46" cy="27" r="5"/></svg>
+            <span>مشوار</span>
+          </button>
+          <button class="ride-type" type="button" role="tab" aria-selected="false" data-ride-type="intercity">
+            <svg class="car-icon" viewBox="0 0 64 34" aria-hidden="true"><path d="M4 25l6-11c1-2 3-3 6-3h20c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H2v-3c0-1 1-1 2-1z"/><circle cx="16" cy="27" r="5"/><circle cx="45" cy="27" r="5"/><path class="car-flag" d="M51 4v13M51 5h9l-3 4 3 4h-9"/></svg>
+            <span>بين المدن</span>
+          </button>
+        </div>
+
+        <label class="destination-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+          <input id="placeSearch" type="text" placeholder="رايح فين وبكام؟" autocomplete="off" aria-label="ابحث عن الوجهة بالاسم" />
         </label>
         <div id="placeResults" class="place-results"></div>
-        <p class="muted" id="placeSearchMsg"></p>
-      </div>
-      <div id="map"></div>
-      <div class="card ride-card">
-        <p class="muted" id="rideHint">ابحث عن وجهتك أو اضغط على الخريطة</p>
-        <p id="rideInfo"></p>
-        <label class="payment-label">طريقة الدفع
-          <select id="paymentMethod">
-            <option value="cash">كاش</option>
-            <option value="wallet">المحفظة الداخلية</option>
-          </select>
-        </label>
-        <p class="muted" id="rideWalletBalance"></p>
-        <button class="btn-primary" id="requestBtn" disabled>اطلب سكة</button>
+        <p class="sheet-msg" id="placeSearchMsg" aria-live="polite"></p>
+
+        <div class="ride-details" id="rideDetails">
+          <p class="sheet-hint" id="rideHint">ابحث عن وجهتك أو اضغط على الخريطة لتحديدها</p>
+          <p id="rideInfo" aria-live="polite"></p>
+          <div class="ride-options">
+            <label class="payment-label">طريقة الدفع
+              <select id="paymentMethod">
+                <option value="cash">كاش</option>
+                <option value="wallet">المحفظة الداخلية</option>
+              </select>
+            </label>
+            <p class="sheet-wallet" id="rideWalletBalance"></p>
+          </div>
+          <button class="btn-primary rider-request" id="requestBtn" disabled>اطلب سكة</button>
+        </div>
       </div>
     </section>
 

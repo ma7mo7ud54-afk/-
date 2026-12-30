@@ -327,12 +327,14 @@ function showHome(user) {
   connectEvents();
 }
 
-document.getElementById('logoutBtn').addEventListener('click', () => {
+function logout() {
   disconnectEvents();
   window.currentUser = null;
   localStorage.removeItem(TOKEN_KEY);
   showScreen('welcome');
-});
+}
+document.getElementById('logoutBtn').addEventListener('click', logout);
+document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
 
 // ---------- لو فيه جلسة محفوظة، نتحقق منها ----------
 (async function restoreSession() {
@@ -363,41 +365,119 @@ let destLabel = 'الوجهة';
 let routeEstimate = null;
 let routeRequestSeq = 0;
 let placeSearchTimer = null;
+let pickingPickup = false;
+let rideType = 'city';
+
+function refreshRideMapSize() {
+  if (!map) return;
+  requestAnimationFrame(() => map.invalidateSize({ animate: false }));
+}
+
+function setPickup(pos, label, center = false) {
+  myPos = pos;
+  pickupLabel = label || 'نقطة الالتقاط';
+  document.getElementById('pickupLabelText').textContent = pickupLabel;
+  if (map) {
+    if (pickupMarker) pickupMarker.setLatLng(myPos);
+    else pickupMarker = L.marker(myPos).addTo(map);
+    pickupMarker.bindPopup(pickupLabel);
+    if (center) map.setView(myPos, Math.max(map.getZoom(), 15));
+  }
+  updateRideInfo();
+}
+
+function locateMe(center = true) {
+  const btn = document.getElementById('locateBtn');
+  const hint = document.getElementById('rideHint');
+  if (!navigator.geolocation) {
+    hint.textContent = 'المتصفح مش داعم تحديد الموقع، اختار نقطة الالتقاط من الخريطة';
+    return;
+  }
+  btn?.classList.add('loading');
+  btn?.setAttribute('aria-busy', 'true');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      btn?.classList.remove('loading');
+      btn?.removeAttribute('aria-busy');
+      setPickup([pos.coords.latitude, pos.coords.longitude], 'موقعي الحالي', center);
+      hint.textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+    },
+    () => {
+      btn?.classList.remove('loading');
+      btn?.removeAttribute('aria-busy');
+      hint.textContent = 'مقدرناش نحدد موقعك، اضغط بطاقة نقطة الالتقاط ثم اختار مكانها من الخريطة';
+      updateRideInfo();
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}
 
 function initRideMap() {
+  loadWallet();
   if (map) {
-    map.invalidateSize();
+    refreshRideMapSize();
     return;
   }
 
-  map = L.map('map').setView([27.18, 31.18], 13);
-
+  map = L.map('map', { zoomControl: false }).setView([27.18, 31.18], 13);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap',
   }).addTo(map);
-
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        myPos = [pos.coords.latitude, pos.coords.longitude];
-        pickupLabel = 'موقعي الحالي';
-        map.setView(myPos, 15);
-        pickupMarker = L.marker(myPos).addTo(map).bindPopup('أنت هنا').openPopup();
-        updateRideInfo();
-      },
-      () => {
-        document.getElementById('rideHint').textContent =
-          'مقدرناش نحدد موقعك، نقطة الانطلاق هتكون وسط الخريطة';
-        updateRideInfo();
-      }
-    );
-  }
+  refreshRideMapSize();
+  locateMe(true);
 
   map.on('click', (e) => {
-    setDestination([e.latlng.lat, e.latlng.lng], 'وجهة محددة من الخريطة');
+    const pos = [e.latlng.lat, e.latlng.lng];
+    if (pickingPickup) {
+      pickingPickup = false;
+      document.getElementById('pickupCard').classList.remove('picking');
+      setPickup(pos, 'نقطة التقاط محددة من الخريطة');
+      document.getElementById('rideHint').textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+      return;
+    }
+    setDestination(pos, 'وجهة محددة من الخريطة');
   });
 }
+
+window.addEventListener('resize', refreshRideMapSize);
+window.addEventListener('orientationchange', () => setTimeout(refreshRideMapSize, 250));
+
+document.getElementById('locateBtn')?.addEventListener('click', () => locateMe(true));
+document.getElementById('pickupCard')?.addEventListener('click', () => {
+  pickingPickup = !pickingPickup;
+  document.getElementById('pickupCard').classList.toggle('picking', pickingPickup);
+  document.getElementById('rideHint').textContent = pickingPickup
+    ? 'اضغط على الخريطة لاختيار نقطة الالتقاط'
+    : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+});
+
+const riderMenuBtn = document.getElementById('riderMenuBtn');
+const riderDrawer = document.getElementById('riderDrawer');
+riderMenuBtn?.addEventListener('click', () => {
+  const open = riderDrawer.hidden;
+  riderDrawer.hidden = !open;
+  riderMenuBtn.setAttribute('aria-expanded', String(open));
+});
+riderDrawer?.addEventListener('click', () => {
+  riderDrawer.hidden = true;
+  riderMenuBtn?.setAttribute('aria-expanded', 'false');
+});
+
+document.querySelectorAll('[data-ride-type]').forEach((button) => {
+  button.addEventListener('click', () => {
+    rideType = button.dataset.rideType;
+    document.querySelectorAll('[data-ride-type]').forEach((item) => {
+      const active = item === button;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-selected', String(active));
+    });
+    document.getElementById('placeSearch').placeholder = rideType === 'intercity' ? 'رايح مدينة إيه وبكام؟' : 'رايح فين وبكام؟';
+    document.getElementById('rideHint').textContent = rideType === 'intercity'
+      ? 'ابحث عن مدينة الوجهة أو حددها من الخريطة'
+      : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+  });
+});
 
 function setDestination(pos, label) {
   destPos = pos;
@@ -485,10 +565,11 @@ async function updateRideInfo() {
   routeEstimate = estimate;
   if (routeLine) routeLine.remove();
   routeLine = L.polyline(estimate.geometry || [start, destPos], { color: '#A8173A', weight: 5 }).addTo(map);
-  map.fitBounds(routeLine.getBounds(), { padding: [35, 35] });
+  map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [35, 110], paddingBottomRight: [35, 45] });
   const mins = Math.max(1, Math.round(estimate.duration_min));
   info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — السعر: ${estimate.price} جنيه${estimate.source === 'fallback' ? ' (تقدير مباشر)' : ''}`;
   btn.disabled = false;
+  document.getElementById('riderSheet')?.scrollTo({ top: document.getElementById('riderSheet').scrollHeight, behavior: 'smooth' });
   loadWallet();
 }
 
@@ -505,6 +586,8 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
 
   const start = myPos || [map.getCenter().lat, map.getCenter().lng];
 
+  if (btn.dataset.busy === 'true') return;
+  btn.dataset.busy = 'true';
   btn.disabled = true;
   btn.textContent = 'جاري الطلب...';
 
@@ -534,7 +617,8 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
   } catch (err) {
     hint.textContent = err.message;
   } finally {
+    delete btn.dataset.busy;
     btn.textContent = 'اطلب سكة';
-    btn.disabled = false;
+    btn.disabled = !destPos;
   }
 });

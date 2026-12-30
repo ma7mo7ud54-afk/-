@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { createOtpService, toE164Egypt, OtpError } = require('../src/otp');
 const { verificationState } = require('../src/verification');
 
+delete process.env.RESEND_API_KEY;
+
 function fakeDb() {
   const rows = new Map();
   return {
@@ -572,4 +574,119 @@ test('WhatsApp remains on OTP.com when Brevo email is enabled', async () => {
     recipient: '+201012345678', channel: 'whatsapp', locale: 'ar',
   });
   assert.equal(db.rows.get('01012345678|whatsapp').provider_otp_id, 'otp_whatsapp_1');
+});
+
+function extractResendCode(call) {
+  return call.body.text.match(/([0-9]{6})/)?.[1];
+}
+
+test('Resend is first choice for branded email and verifies hashed local code', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const logs = [];
+  const startedAt = 1_700_000_000_000;
+  const service = createOtpService({
+    apiKey: 'otp-test-key',
+    resendApiKey: 'resend-test-key-not-real',
+    brevoApiKey: 'brevo-test-key-not-real',
+    emailFromAddress: 'no-reply@storexia.site',
+    emailFromName: 'Sikka Safe Speed',
+    query: db.query,
+    one: db.one,
+    now: () => startedAt,
+    logger: {
+      log: (...args) => logs.push(args.join(' ')),
+      error: (...args) => logs.push(args.join(' ')),
+    },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options, body: JSON.parse(options.body) });
+      return jsonResponse(200, { id: 'resend-message-1' });
+    },
+  });
+
+  await service.send('01012345678', { channel: 'email', recipient: 'User@Example.com' });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.resend.com/emails');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer resend-test-key-not-real');
+  assert.equal(calls[0].body.from, 'Sikka Safe Speed <no-reply@storexia.site>');
+  assert.deepEqual(calls[0].body.to, ['user@example.com']);
+  assert.equal(calls[0].body.subject, 'كود تأكيد حسابك في Sikka Safe Speed');
+  assert.match(calls[0].body.html, /dir="rtl"/);
+  assert.match(calls[0].body.html, /sikka-logo-circle\.png/);
+  assert.match(calls[0].body.text, /10 دقائق/);
+
+  const code = extractResendCode(calls[0]);
+  const row = db.rows.get('01012345678|email');
+  assert.equal(row.code, null);
+  assert.match(row.code_hash, /^scrypt\$/);
+  assert.equal(row.provider_otp_id, null);
+  assert.equal(row.expires_at, startedAt + 10 * 60 * 1000);
+  assert.deepEqual(await service.verify('01012345678', code, { channel: 'email' }), { ok: true });
+  assert.deepEqual(logs, []);
+  assert.ok(!logs.join(' ').includes(code));
+  assert.ok(!logs.join(' ').includes('resend-test-key-not-real'));
+  assert.ok(!logs.join(' ').includes('user@example.com'));
+});
+
+test('Resend resend makes fresh code; retries 429/5xx same code without leaks', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const sleeps = [];
+  const logs = [];
+  const statuses = [429, 503, 200, 200];
+  const service = createOtpService({
+    apiKey: 'otp-test-key',
+    resendApiKey: 'resend-test-key-not-real',
+    brevoApiKey: 'brevo-test-key-not-real',
+    query: db.query,
+    one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
+    sleep: async (ms) => sleeps.push(ms),
+    retryDelaysMs: [10, 20],
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      return jsonResponse(statuses[calls.length - 1], { message: 'provider detail' });
+    },
+  });
+
+  await service.send('01012345678', { channel: 'email', recipient: 'user@example.com' });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(sleeps, [10, 20]);
+  assert.equal(extractResendCode(calls[0]), extractResendCode(calls[2]));
+  const firstHash = db.rows.get('01012345678|email').code_hash;
+
+  await service.resend('01012345678', { channel: 'email', recipient: 'user@example.com' });
+  assert.equal(calls.length, 4);
+  assert.ok(calls.every((call) => call.url === 'https://api.resend.com/emails'));
+  assert.notEqual(db.rows.get('01012345678|email').code_hash, firstHash);
+  assert.deepEqual(
+    await service.verify('01012345678', extractResendCode(calls[3]), { channel: 'email' }),
+    { ok: true },
+  );
+  assert.deepEqual(logs, [
+    'Resend provider request failed: channel=email status=429 attempt=1',
+    'Resend provider request failed: channel=email status=503 attempt=2',
+  ]);
+  assert.ok(!logs.join(' ').includes(extractResendCode(calls[0])));
+  assert.ok(!logs.join(' ').includes('resend-test-key-not-real'));
+  assert.ok(!logs.join(' ').includes('user@example.com'));
+});
+
+test('WhatsApp remains OTP.com when Resend email is enabled', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const service = createOtpService({
+    apiKey: 'otp-test-key',
+    resendApiKey: 'resend-test-key-not-real',
+    query: db.query,
+    one: db.one,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      return jsonResponse(200, { otp_id: 'otp_whatsapp_resend', channel: 'whatsapp', status: 'pending' });
+    },
+  });
+  await service.send('01012345678', { channel: 'whatsapp' });
+  assert.equal(calls[0].url, 'https://api.otp.com/api/v1/otp/send');
+  assert.equal(db.rows.get('01012345678|whatsapp').provider_otp_id, 'otp_whatsapp_resend');
 });
