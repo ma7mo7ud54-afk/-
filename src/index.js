@@ -14,6 +14,8 @@ const COMMISSION_PERCENT = Math.min(50, Math.max(0, Number(process.env.PLATFORM_
 const ALLOW_TEST_WALLET_TOPUP = process.env.ALLOW_TEST_WALLET_TOPUP === 'true';
 const NOMINATIM_BASE_URL = (process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org').replace(/\/$/, '');
 const OSRM_BASE_URL = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
+// مسار المشي من OSRM FOSSGIS بملف foot الحقيقي (العام يتجاهل ملف المشي)
+const OSRM_FOOT_BASE_URL = (process.env.OSRM_FOOT_BASE_URL || 'https://routing.openstreetmap.de/routed-foot').replace(/\/$/, '');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -210,19 +212,26 @@ app.get('/api/geo/search', requireAuth, async (req, res) => {
 
 app.post('/api/geo/route', requireAuth, async (req, res) => {
   const { pickup, dest } = req.body || {};
+  const walking = req.body?.profile === 'foot';
   if (!validCoords(pickup) || !validCoords(dest)) return res.status(400).json({ error: 'إحداثيات الطريق مش صحيحة' });
   const straightKm = distanceKm(pickup.lat, pickup.lng, dest.lat, dest.lng);
   try {
     const coords = `${pickup.lng},${pickup.lat};${dest.lng},${dest.lat}`;
-    const data = await fetchJson(`${OSRM_BASE_URL}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`);
+    const base = walking ? OSRM_FOOT_BASE_URL : OSRM_BASE_URL;
+    const data = await fetchJson(`${base}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`);
     const route = data.routes && data.routes[0];
     if (!route || !Number.isFinite(route.distance) || !Number.isFinite(route.duration)) throw new Error('no route');
     const km = route.distance / 1000;
     const durationMin = route.duration / 60;
     const geometry = (route.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng]).filter(([lat, lng]) => validCoords({ lat, lng }));
-    return res.json({ source: 'osrm', distance_km: km, duration_min: durationMin, price: fareForKm(km), geometry });
+    return res.json({
+      source: walking ? 'osrm-foot' : 'osrm', distance_km: km, duration_min: durationMin,
+      price: fareForKm(km), geometry,
+    });
   } catch {
-    const durationMin = Math.max(3, (straightKm / 30) * 60);
+    const durationMin = walking
+      ? Math.max(1, (straightKm / 5) * 60)
+      : Math.max(3, (straightKm / 30) * 60);
     return res.json({
       source: 'fallback', distance_km: straightKm, duration_min: durationMin,
       price: fareForKm(straightKm), geometry: [[pickup.lat, pickup.lng], [dest.lat, dest.lng]],

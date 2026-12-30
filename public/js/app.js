@@ -473,10 +473,16 @@ document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
 
 // ---------- شاشة طلب المشوار ----------
 let map = null;
-let myPos = null;
+let myPos = null; // نقطة الالتقاط المختارة
+let currentPos = null; // موقع العميل الحالي الفعلي
 let destPos = null;
 let destMarker = null;
 let pickupMarker = null;
+let currentMarker = null;
+let walkingLine = null;
+let walkingBadge = null;
+let walkingSeq = 0;
+let locationWatchId = null;
 let routeLine = null;
 let pickupLabel = 'نقطة الانطلاق';
 let destLabel = 'الوجهة';
@@ -491,6 +497,162 @@ function refreshRideMapSize() {
   requestAnimationFrame(() => map.invalidateSize({ animate: false }));
 }
 
+// الضغط على الخريطة يُنزل اللوحة السفلية لتظهر الخريطة كاملة،
+// والإفلات يعيد اللوحة تلقائيًا. تأخير قصير جدًا يمنع الوميض عند النقر السريع
+// دون التأثير على سحب الخريطة أو اختيار نقطة بالضغط.
+(function setupMapPressSheet() {
+  const rideScreen = document.getElementById('ride');
+  const mapEl = document.getElementById('map');
+  if (!rideScreen || !mapEl) return;
+
+  const activePointers = new Set();
+  let showTimer = null;
+  let sizeTimers = [];
+
+  function scheduleMapSizeRefresh() {
+    sizeTimers.forEach(clearTimeout);
+    sizeTimers = [];
+    refreshRideMapSize();
+    // بعد انتهاء حركة اللوحة/تمدد الخريطة على الكمبيوتر
+    sizeTimers.push(setTimeout(refreshRideMapSize, 300));
+  }
+
+  function setPressed(pressed) {
+    if (rideScreen.classList.contains('map-pressed') === pressed) return;
+    rideScreen.classList.toggle('map-pressed', pressed);
+    scheduleMapSizeRefresh();
+  }
+
+  function pressStarted(id) {
+    const wasEmpty = activePointers.size === 0;
+    activePointers.add(id);
+    if (!wasEmpty) return;
+    clearTimeout(showTimer);
+    showTimer = setTimeout(() => {
+      if (activePointers.size > 0) setPressed(true);
+    }, 70);
+  }
+
+  function pressEnded(id) {
+    if (id !== undefined) activePointers.delete(id);
+    else activePointers.clear();
+    if (activePointers.size > 0) return;
+    clearTimeout(showTimer);
+    setPressed(false);
+  }
+
+  function isMapSurface(event) {
+    // أزرار وروابط Leaflet داخل الخريطة لا تُخفي اللوحة
+    return !event.target.closest?.('.leaflet-control, button, a, input, select, textarea');
+  }
+
+  if (window.PointerEvent) {
+    mapEl.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary && event.pointerType === 'mouse') return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (!isMapSurface(event)) return;
+      pressStarted(event.pointerId);
+    });
+    window.addEventListener('pointerup', (event) => pressEnded(event.pointerId));
+    window.addEventListener('pointercancel', (event) => pressEnded(event.pointerId));
+    mapEl.addEventListener('pointerleave', (event) => {
+      // خروج مؤشر الفأرة أثناء الضغط يعيد اللوحة؛ اللمس ينتهي بـ pointerup/cancel
+      if (event.pointerType === 'mouse') pressEnded(event.pointerId);
+    });
+  } else {
+    mapEl.addEventListener('touchstart', (event) => {
+      if (!isMapSurface(event)) return;
+      for (const touch of event.changedTouches) pressStarted(touch.identifier);
+    }, { passive: true });
+    const endTouch = (event) => {
+      for (const touch of event.changedTouches) pressEnded(touch.identifier);
+    };
+    window.addEventListener('touchend', endTouch, { passive: true });
+    window.addEventListener('touchcancel', endTouch, { passive: true });
+    mapEl.addEventListener('mousedown', (event) => {
+      if (event.button === 0 && isMapSurface(event)) pressStarted('mouse');
+    });
+    window.addEventListener('mouseup', () => pressEnded('mouse'));
+  }
+
+  window.addEventListener('blur', () => pressEnded());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pressEnded();
+  });
+})();
+
+function formatWalkingDistance(meters, approximate = false) {
+  const prefix = approximate ? '≈' : '';
+  if (meters < 1000) return `🚶 ${prefix}${Math.max(1, Math.round(meters))} م`;
+  return `🚶 ${prefix}${(meters / 1000).toFixed(1)} كم`;
+}
+
+function clearWalkingGuide() {
+  if (walkingLine) { walkingLine.remove(); walkingLine = null; }
+  if (walkingBadge) { walkingBadge.remove(); walkingBadge = null; }
+}
+
+// خط منقط رمادي من موقع العميل الحالي إلى نقطة الالتقاط + شارة مسافة المشي،
+// مثل inDrive. يرسم خطًا مستقيمًا تقريبيًا فورًا ثم يستبدله بمسار مشي OSRM foot.
+async function updateWalkingGuide() {
+  const seq = ++walkingSeq;
+  if (!map || !currentPos || !myPos) { clearWalkingGuide(); return; }
+  const straightMeters = distanceKm(currentPos, myPos) * 1000;
+  if (straightMeters < 25) { clearWalkingGuide(); return; }
+
+  const draw = (geometry, meters, approximate) => {
+    clearWalkingGuide();
+    walkingLine = L.polyline(geometry, {
+      color: '#9aa0a6', weight: 4, opacity: 0.95,
+      dashArray: '2 10', lineCap: 'round', interactive: false,
+    }).addTo(map);
+    walkingBadge = L.marker(myPos, {
+      interactive: false, keyboard: false,
+      icon: L.divIcon({
+        className: 'walking-badge-icon',
+        html: `<span class="walking-distance-badge">${formatWalkingDistance(meters, approximate)}</span>`,
+        iconSize: null, iconAnchor: [-14, 42],
+      }),
+    }).addTo(map);
+  };
+
+  draw([currentPos, myPos], straightMeters, true);
+  try {
+    const estimate = await authFetch('/api/geo/route', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        profile: 'foot',
+        pickup: { lat: currentPos[0], lng: currentPos[1] },
+        dest: { lat: myPos[0], lng: myPos[1] },
+      }),
+    });
+    if (seq !== walkingSeq || !currentPos || !myPos) return;
+    if (estimate?.geometry?.length > 1 && Number.isFinite(estimate.distance_km)) {
+      draw(estimate.geometry, estimate.distance_km * 1000, estimate.source === 'fallback');
+    }
+  } catch {
+    // يبقى الخط المستقيم التقريبي ظاهرًا
+  }
+}
+
+function setCurrentPos(pos) {
+  currentPos = pos;
+  if (map) {
+    if (currentMarker) currentMarker.setLatLng(currentPos);
+    else {
+      currentMarker = L.marker(currentPos, {
+        interactive: false, keyboard: false,
+        icon: L.divIcon({
+          className: 'current-location-icon',
+          html: '<span class="current-location-dot"></span>',
+          iconSize: [22, 22], iconAnchor: [11, 11],
+        }),
+      }).addTo(map);
+    }
+  }
+  updateWalkingGuide();
+}
+
 function setPickup(pos, label, center = false) {
   myPos = pos;
   pickupLabel = label || 'نقطة الالتقاط';
@@ -501,6 +663,7 @@ function setPickup(pos, label, center = false) {
     pickupMarker.bindPopup(pickupLabel);
     if (center) map.setView(myPos, Math.max(map.getZoom(), 15));
   }
+  updateWalkingGuide();
   updateRideInfo();
 }
 
@@ -517,8 +680,18 @@ function locateMe(center = true) {
     (pos) => {
       btn?.classList.remove('loading');
       btn?.removeAttribute('aria-busy');
-      setPickup([pos.coords.latitude, pos.coords.longitude], 'موقعي الحالي', center);
+      const here = [pos.coords.latitude, pos.coords.longitude];
+      setCurrentPos(here);
+      setPickup(here, 'موقعي الحالي', center);
       hint.textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+      // تتبع موقع العميل أثناء المشي لتحديث الخط المنقط دون تحريك نقطة الالتقاط
+      if (locationWatchId === null && navigator.geolocation.watchPosition) {
+        locationWatchId = navigator.geolocation.watchPosition(
+          (next) => setCurrentPos([next.coords.latitude, next.coords.longitude]),
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 10000 }
+        );
+      }
     },
     () => {
       btn?.classList.remove('loading');
