@@ -3,10 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>سكة</title>
+  <title>Sikka Safe Speed — سكة</title>
+  <meta name="theme-color" content="#0b0b0f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sikka" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="assets/sikka-logo-circle.png" />
+  <link rel="apple-touch-icon" href="assets/sikka-logo-circle.png" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/features.css" />
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -113,6 +122,9 @@
         </label>
         <label>رقم الموبايل (لازم يكون عليه واتساب)
           <input name="phone" type="tel" required placeholder="01xxxxxxxxx" inputmode="numeric" />
+        </label>
+        <label>كود دعوة صديق (اختياري)
+          <input name="referral_code" type="text" placeholder="SIKKA-XXXXXX" autocomplete="off" />
         </label>
         <label>الإيميل (هنبعت عليه كود تأكيد)
           <input name="email" type="email" required placeholder="name@email.com" autocomplete="email" />
@@ -425,6 +437,20 @@
         <div id="adminSupport"></div>
       </div>
       <div class="card form" style="margin-top:14px;">
+        <h2>طلبات سحب المحفظة</h2>
+        <p class="muted">التحويل للمحفظة المصرية يدوي؛ علّم «تم» بعد التحويل الفعلي فقط.</p>
+        <div id="adminWithdrawals"></div>
+      </div>
+      <div class="card form" style="margin-top:14px;">
+        <h2>توثيق السواقين</h2>
+        <p class="muted">مراجعة بيانات وصفية فقط، ليست تحققًا حكوميًا ولا تُحفظ صور مستندات هنا.</p>
+        <div id="adminVerifications"></div>
+      </div>
+      <div class="card form" style="margin-top:14px;">
+        <h2>تنبيهات الأمان</h2>
+        <div id="adminSafetyAlerts"></div>
+      </div>
+      <div class="card form" style="margin-top:14px;">
         <h2>أحدث الرحلات</h2>
         <input id="adminRideSearch" type="text" placeholder="ابحث باسم الراكب أو السواق أو المكان" />
         <select id="adminRideStatus">
@@ -597,5 +623,7 @@
   <script src="js/driver.js"></script>
   <script src="js/admin.js"></script>
   <script src="js/drawer.js"></script>
+  <script src="js/features.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>

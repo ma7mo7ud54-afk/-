@@ -108,6 +108,11 @@ async function loadAvailableRides() {
 function buildAvailableCard(ride) {
   const card = document.createElement('div');
   card.className = 'card';
+  card.dataset.rideId = ride.id;
+  card.dataset.rideStatus = ride.status || 'requested';
+  card.dataset.rideRole = 'driver-available';
+  if (ride.driver_earning != null) card.dataset.driverEarning = ride.driver_earning;
+  if (ride.commission_percent != null) card.dataset.commissionPercent = ride.commission_percent;
   card.style.marginBottom = '12px';
 
   const title = document.createElement('div');
@@ -120,14 +125,28 @@ function buildAvailableCard(ride) {
   meta.style.margin = '6px 0 10px';
   const date = new Date(ride.created_at);
   meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
+  const earn = document.createElement('div');
+  earn.className = 'muted'; earn.style.margin = '6px 0 10px';
+  earn.textContent = [
+    ride.suggested_price && ride.suggested_price !== ride.price ? `المقترح ${ride.suggested_price} وسعر العميل ${ride.price}` : null,
+    ride.driver_earning != null ? `صافيك ${ride.driver_earning} جنيه بعد عمولة ${ride.commission_percent}%` : null,
+    ride.pickup_distance_km != null ? `الالتقاط على بعد ${ride.pickup_distance_km} كم` : null,
+    ride.is_scheduled ? `مجدولة ${new Date(ride.scheduled_for).toLocaleString('ar-EG')}` : null,
+    ride.directed_to_me ? 'موجهة ليك الأول' : null,
+    ride.stops?.length ? `محطات: ${ride.stops.map((st) => st.label).join(' ← ')}` : null,
+    ride.preference_labels?.length ? ride.preference_labels.join('، ') : null,
+    ride.rider_rating ? `تقييم الراكب ★ ${Number(ride.rider_rating).toFixed(2)} (${ride.rider_ratings_count})` : null,
+  ].filter(Boolean).join(' • ');
 
   const btn = document.createElement('button');
   btn.className = 'btn-primary';
-  btn.textContent = 'اقبل الرحلة';
+  btn.textContent = ride.price && ride.suggested_price && ride.price !== ride.suggested_price
+    ? `اقبل بسعر العميل ${ride.price} جنيه` : 'اقبل الرحلة';
   btn.addEventListener('click', () => acceptRide(ride.id, btn));
 
   card.appendChild(title);
   card.appendChild(meta);
+  card.appendChild(earn);
   card.appendChild(btn);
   const offerRow = document.createElement('div'); offerRow.className = 'offer-row';
   const input = document.createElement('input'); input.type = 'number'; input.min = '5'; input.step = '1';
@@ -205,6 +224,9 @@ async function loadDriverRides() {
 function buildDriverRideCard(ride) {
   const card = document.createElement('div');
   card.className = 'card';
+  card.dataset.rideId = ride.id;
+  card.dataset.rideStatus = ride.status;
+  card.dataset.rideRole = 'driver';
   card.style.marginBottom = '12px';
 
   const title = document.createElement('div');
@@ -242,8 +264,13 @@ function buildDriverRideCard(ride) {
       arrivedBtn.addEventListener('click', () => rideAction(ride.id, 'arrived', arrivedBtn)); card.appendChild(arrivedBtn);
     }
     if (ride.status === 'arrived') {
-      const startBtn = document.createElement('button'); startBtn.className = 'btn-primary'; startBtn.style.marginTop = '10px'; startBtn.textContent = 'بدء الرحلة';
-      startBtn.addEventListener('click', () => rideAction(ride.id, 'start', startBtn)); card.appendChild(startBtn);
+      const pinInput = document.createElement('input');
+      pinInput.type = 'text'; pinInput.inputMode = 'numeric'; pinInput.maxLength = 4;
+      pinInput.placeholder = 'كود PIN من العميل'; pinInput.style.marginTop = '10px';
+      pinInput.setAttribute('aria-label', 'كود PIN من العميل');
+      const startBtn = document.createElement('button'); startBtn.className = 'btn-primary'; startBtn.style.marginTop = '10px'; startBtn.textContent = 'بدء الرحلة بالكود';
+      startBtn.addEventListener('click', () => rideAction(ride.id, 'start', startBtn, { pin: pinInput.value.trim() }));
+      card.append(pinInput, startBtn);
     }
     const doneBtn = document.createElement('button');
     doneBtn.className = 'btn-primary';
@@ -263,10 +290,14 @@ function buildDriverRideCard(ride) {
   return card;
 }
 
-async function rideAction(id, action, btn) {
+async function rideAction(id, action, btn, body) {
   btn.disabled = true;
   try {
-    const res = await fetch(`/api/rides/${id}/${action}`, { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('sikka_token') } });
+    const res = await fetch(`/api/rides/${id}/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') },
+      body: body ? JSON.stringify(body) : undefined,
+    });
     const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
     loadDriverRides();
   } catch (err) { alert(err.message); btn.disabled = false; }

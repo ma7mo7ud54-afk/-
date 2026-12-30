@@ -63,6 +63,10 @@ async function loadAdmin() {
       statCard('إجمالي قيمة الرحلات', `${stats.money.gross_egp || 0} جنيه`),
       statCard('عمولة محفظة محصلة', `${(stats.money.collected_commission_cents / 100).toFixed(2)} جنيه`),
       statCard('عمولة كاش مستحقة', `${(stats.money.cash_commission_due_cents / 100).toFixed(2)} جنيه`),
+      statCard('سحب معلق', stats.extras?.pending_withdrawals || 0),
+      statCard('توثيق معلق', stats.extras?.pending_verifications || 0),
+      statCard('تنبيهات أمان مفتوحة', stats.extras?.open_safety_alerts || 0),
+      statCard('سواقون موثقون', stats.extras?.verified_drivers || 0),
     );
     const byStatus = document.createElement('p');
     byStatus.className = 'muted admin-status-line';
@@ -134,6 +138,7 @@ async function loadAdmin() {
       });
     }
 
+    loadAdminFeatures();
     ridesBox.innerHTML = '';
     if (!ridesData.rides.length) ridesBox.innerHTML = '<p class="muted">مفيش رحلات مطابقة</p>';
     ridesData.rides.forEach((ride) => {
@@ -146,5 +151,91 @@ async function loadAdmin() {
     statsBox.innerHTML = '';
     const p = document.createElement('p'); p.className = 'error'; p.textContent = err.message;
     statsBox.appendChild(p);
+  }
+}
+
+async function adminPatch(path, body) {
+  const res = await fetch(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+  return data;
+}
+
+function adminActionRow(text, actions) {
+  const row = document.createElement('div'); row.className = 'admin-row';
+  const label = document.createElement('div'); label.textContent = text;
+  const box = document.createElement('div'); box.className = 'admin-support-actions';
+  for (const [labelText, handler] of actions) {
+    const btn = document.createElement('button');
+    btn.className = 'btn-outline small'; btn.textContent = labelText;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { await handler(); loadAdmin(); }
+      catch (err) { alert(err.message); btn.disabled = false; }
+    });
+    box.appendChild(btn);
+  }
+  row.append(label, box);
+  return row;
+}
+
+async function loadAdminFeatures() {
+  if (window.currentUser?.role !== 'admin') return;
+  const [withdrawals, verifications, alerts] = await Promise.all([
+    adminFetch('/api/admin/withdrawals').catch(() => ({ withdrawals: [] })),
+    adminFetch('/api/admin/driver-verifications').catch(() => ({ verifications: [] })),
+    adminFetch('/api/admin/safety-alerts').catch(() => ({ alerts: [] })),
+  ]);
+  const wBox = document.getElementById('adminWithdrawals');
+  if (wBox) {
+    wBox.innerHTML = '';
+    const rows = withdrawals.withdrawals || withdrawals.requests || [];
+    if (!rows.length) wBox.innerHTML = '<p class="muted">مفيش طلبات سحب</p>';
+    rows.forEach((item) => {
+      const actions = item.status === 'pending' ? [
+        ['تم التحويل', () => adminPatch(`/api/admin/withdrawals/${item.id}`, { status: 'paid' })],
+        ['رفض ورد الرصيد', () => adminPatch(`/api/admin/withdrawals/${item.id}`, { status: 'rejected' })],
+      ] : [];
+      wBox.appendChild(adminActionRow(
+        `#${item.id} ${item.full_name || item.user_id} — ${(item.amount_cents / 100).toFixed(2)} جنيه إلى ${item.wallet_provider} ${item.wallet_phone} — ${item.status}`,
+        actions,
+      ));
+    });
+  }
+  const vBox = document.getElementById('adminVerifications');
+  if (vBox) {
+    vBox.innerHTML = '';
+    const rows = verifications.verifications || [];
+    if (!rows.length) vBox.innerHTML = '<p class="muted">مفيش طلبات توثيق</p>';
+    rows.forEach((item) => {
+      const actions = item.status === 'pending' ? [
+        ['توثيق', () => adminPatch(`/api/admin/driver-verifications/${item.id}`, { status: 'verified' })],
+        ['رفض', () => adminPatch(`/api/admin/driver-verifications/${item.id}`, { status: 'rejected' })],
+      ] : [];
+      vBox.appendChild(adminActionRow(
+        `#${item.id} ${item.full_name || item.user_id} — بطاقة •••${item.national_id_last4} رخصة •••${item.license_last4} لوحة ${item.vehicle_plate} — ${item.status}`,
+        actions,
+      ));
+    });
+  }
+  const aBox = document.getElementById('adminSafetyAlerts');
+  if (aBox) {
+    aBox.innerHTML = '';
+    const rows = alerts.alerts || [];
+    if (!rows.length) aBox.innerHTML = '<p class="muted">مفيش تنبيهات أمان</p>';
+    rows.forEach((item) => {
+      const actions = item.status !== 'resolved' ? [
+        ['تم الاستلام', () => adminPatch(`/api/admin/safety-alerts/${item.id}`, { status: 'acknowledged' })],
+        ['اتحل', () => adminPatch(`/api/admin/safety-alerts/${item.id}`, { status: 'resolved' })],
+      ] : [];
+      aBox.appendChild(adminActionRow(
+        `#${item.id} رحلة ${item.ride_id} — ${item.full_name || item.user_id} — ${item.status}: ${item.message || 'تنبيه أمان'}`,
+        actions,
+      ));
+    });
   }
 }

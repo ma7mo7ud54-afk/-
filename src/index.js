@@ -9,6 +9,11 @@ const { createAuthRouter } = require('./auth');
 const { createAccountRouter } = require('./account');
 const { createNotifier } = require('./notifications');
 const { verificationState } = require('./verification');
+const crypto = require('crypto');
+const rules = require('./ride-rules');
+const { createMoneyRouter } = require('./features-money');
+const { createTrustRouter } = require('./features-trust');
+const { createProfileRouter } = require('./features-profile');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('JWT_SECRET مش موجود في ملف .env');
@@ -22,7 +27,7 @@ const OSRM_FOOT_BASE_URL = (process.env.OSRM_FOOT_BASE_URL || 'https://routing.o
 const app = express();
 app.set('trust proxy', 1);
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '1mb' })); // يتسع لصورة ملف مصغرة مضغوطة (حدها الصارم في features-profile)
 
 app.get('/health', async (req, res) => {
   try {
@@ -55,6 +60,14 @@ function publicUser(u) {
     emergency_contact_phone: u.emergency_contact_phone || null,
     wallet_balance_cents: Number(u.wallet_balance_cents || 0),
     wallet_balance: Number(u.wallet_balance_cents || 0) / 100,
+    loyalty_points: Number(u.loyalty_points || 0),
+    referral_code: u.referral_code || null,
+    driver_verification_status: u.driver_verification_status || 'unverified',
+    driver_verified: u.driver_verification_status === 'verified',
+    avatar_data_url: u.avatar_data_url || null,
+    has_avatar: Boolean(u.avatar_data_url),
+    city: u.city || null,
+    driver_types: Array.isArray(u.driver_types) ? u.driver_types : ['city', 'intercity'],
   };
 }
 
@@ -74,20 +87,52 @@ function emitRide(ride, type, message, extra = {}) {
 
 const ACTIVE_RIDE_STATUSES = ['accepted', 'arrived', 'started'];
 
-async function rideWithParties(ride, client) {
+function ridePin(ride) {
+  const digest = crypto.createHmac('sha256', JWT_SECRET)
+    .update(`sikka-ride-pin:${ride.id}:${ride.rider_id}`).digest();
+  return String(1000 + (digest.readUInt32BE(0) % 9000));
+}
+
+async function rideWithParties(ride, client, viewerId = null) {
   if (!ride) return ride;
   const out = { ...ride, final_price: ride.final_price ?? ride.price };
+  out.suggested_price = ride.suggested_price ?? ride.price;
+  out.rider_fare = ride.rider_fare ?? ride.price;
+  out.price_locked = ride.price_locked === true;
+  out.stops = Array.isArray(ride.stops) ? ride.stops : [];
+  out.preferences = Array.isArray(ride.preferences) ? ride.preferences : [];
+  out.preference_labels = out.preferences.map((key) => rules.PREFERENCE_LABELS[key] || key);
+  out.commission_percent = COMMISSION_PERCENT;
+  const split = rules.commissionSplit(out.final_price, COMMISSION_PERCENT);
+  out.commission_cents_preview = split.commissionCents;
+  out.driver_earning_cents_preview = split.driverEarningCents;
+  // PIN يظهر للراكب صاحب الرحلة فقط، أبدًا للسواق.
+  if (viewerId && viewerId === ride.rider_id && ['requested','accepted','arrived'].includes(ride.status)) {
+    out.ride_pin = ridePin(ride);
+  }
   if (ride.driver_id) {
     out.driver = await one(
-      'SELECT id, full_name, phone, vehicle_model, vehicle_color, plate_number FROM users WHERE id = $1',
+      `SELECT id, full_name, phone, vehicle_model, vehicle_color, plate_number,
+              avatar_data_url, city, driver_verification_status,
+              (driver_verification_status = 'verified') AS driver_verified
+       FROM users WHERE id = $1`,
       [ride.driver_id], client,
     );
+    if (out.driver) {
+      const agg = await one(
+        `SELECT COUNT(rating)::int AS ratings_count, AVG(rating) AS rating_avg
+         FROM rides WHERE driver_id = $1 AND rating IS NOT NULL`,
+        [ride.driver_id], client,
+      );
+      out.driver.ratings_count = Number(agg?.ratings_count || 0);
+      out.driver.rating = agg?.rating_avg == null ? null : Math.round(Number(agg.rating_avg) * 100) / 100;
+    }
   } else out.driver = null;
   return out;
 }
 
-async function ridesWithParties(rides) {
-  return Promise.all(rides.map((ride) => rideWithParties(ride)));
+async function ridesWithParties(rides, viewerId = null) {
+  return Promise.all(rides.map((ride) => rideWithParties(ride, undefined, viewerId)));
 }
 
 function validId(value) {
@@ -170,6 +215,9 @@ const otpService = createOtpService({ query, one });
 
 app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, publicUser, requireAuth }));
 app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken }));
+app.use('/api', createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, commissionPercent: COMMISSION_PERCENT }));
+app.use('/api', createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
+app.use('/api', createProfileRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, otpService, notifier }));
 
 // ---------- البحث عن الأماكن والطريق ----------
 const geoCache = new Map();
@@ -177,7 +225,7 @@ function validCoords(point) {
   return point && Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
     point.lat >= -90 && point.lat <= 90 && point.lng >= -180 && point.lng <= 180;
 }
-function fareForKm(km) { return Math.max(15, Math.round(km * 8 + 10)); }
+const fareForKm = rules.fareForKm;
 async function fetchJson(url, timeoutMs = 6000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -217,9 +265,15 @@ app.post('/api/geo/route', requireAuth, async (req, res) => {
   const { pickup, dest } = req.body || {};
   const walking = req.body?.profile === 'foot';
   if (!validCoords(pickup) || !validCoords(dest)) return res.status(400).json({ error: 'إحداثيات الطريق مش صحيحة' });
-  const straightKm = distanceKm(pickup.lat, pickup.lng, dest.lat, dest.lng);
+  const stops = walking ? [] : rules.normalizeStops(req.body?.stops, validCoords);
+  if (!stops) return res.status(400).json({ error: 'المحطات مش صحيحة (حد أقصى 3)' });
+  const points = [pickup, ...stops, dest];
+  let straightKm = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    straightKm += distanceKm(points[i - 1].lat, points[i - 1].lng, points[i].lat, points[i].lng);
+  }
   try {
-    const coords = `${pickup.lng},${pickup.lat};${dest.lng},${dest.lat}`;
+    const coords = points.map((pt) => `${pt.lng},${pt.lat}`).join(';');
     const base = walking ? OSRM_FOOT_BASE_URL : OSRM_BASE_URL;
     const data = await fetchJson(`${base}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`);
     const route = data.routes && data.routes[0];
@@ -229,7 +283,7 @@ app.post('/api/geo/route', requireAuth, async (req, res) => {
     const geometry = (route.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng]).filter(([lat, lng]) => validCoords({ lat, lng }));
     return res.json({
       source: walking ? 'osrm-foot' : 'osrm', distance_km: km, duration_min: durationMin,
-      price: fareForKm(km), geometry,
+      price: rules.suggestedPriceEgp({ routeKm: km, stops }), geometry, stops,
     });
   } catch {
     const durationMin = walking
@@ -237,7 +291,8 @@ app.post('/api/geo/route', requireAuth, async (req, res) => {
       : Math.max(3, (straightKm / 30) * 60);
     return res.json({
       source: 'fallback', distance_km: straightKm, duration_min: durationMin,
-      price: fareForKm(straightKm), geometry: [[pickup.lat, pickup.lng], [dest.lat, dest.lng]],
+      price: rules.suggestedPriceEgp({ routeKm: straightKm, stops }),
+      geometry: points.map((pt) => [pt.lat, pt.lng]), stops,
     });
   }
 });
@@ -309,7 +364,14 @@ app.get('/api/admin/stats', requireAuth, requireAdmin, async (req, res) => {
   for (const row of [users, money]) {
     for (const key of Object.keys(row)) row[key] = Number(row[key] || 0);
   }
-  return res.json({ users, rides_by_status: ridesByStatus, money, commission_percent: COMMISSION_PERCENT });
+  const extras = await one(
+    `SELECT
+       (SELECT COUNT(*)::int FROM withdrawal_requests WHERE status = 'pending') AS pending_withdrawals,
+       (SELECT COUNT(*)::int FROM driver_verifications WHERE status = 'pending') AS pending_verifications,
+       (SELECT COUNT(*)::int FROM safety_alerts WHERE status = 'open') AS open_safety_alerts,
+       (SELECT COUNT(*)::int FROM users WHERE driver_verification_status = 'verified') AS verified_drivers`,
+  );
+  return res.json({ users, rides_by_status: ridesByStatus, money, extras, commission_percent: COMMISSION_PERCENT });
 });
 
 app.get('/api/admin/users', requireAuth, requireAdmin, async (req, res) => {
@@ -406,17 +468,36 @@ function distanceKm(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-// طلب مشوار (للركاب)
+// طلب مشوار (للركاب): سعر عميل اختياري، مجدولة، محطات، اختيارات،
+// سواق مفضل، استبدال نقاط، ودفع عائلي. السعر يثبت نهائيًا عند القبول.
 app.post('/api/rides', requireAuth, async (req, res) => {
   if (req.user.role !== 'rider') {
     return res.status(403).json({ error: 'الطلب ده للركاب بس' });
   }
-
   const { pickup, dest } = req.body || {};
   if (!validCoords(pickup) || !validCoords(dest)) {
     return res.status(400).json({ error: 'إحداثيات الرحلة مش صحيحة' });
   }
-  const paymentMethod = req.body.payment_method || 'cash';
+  const stops = rules.normalizeStops(req.body.stops, validCoords);
+  if (!stops) return res.status(400).json({ error: 'المحطات مش صحيحة (حد أقصى 3 محطات بإحداثيات صحيحة)' });
+  const preferences = rules.normalizePreferences(req.body.preferences);
+  if (!preferences) return res.status(400).json({ error: 'اختيارات الرحلة مش صحيحة' });
+
+  let scheduledFor = null;
+  if (req.body.scheduled_for) {
+    const when = new Date(req.body.scheduled_for);
+    if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() + 10 * 60 * 1000) {
+      return res.status(400).json({ error: 'موعد الرحلة المجدولة لازم يكون بعد 10 دقائق على الأقل' });
+    }
+    if (when.getTime() > Date.now() + 30 * 24 * 3600 * 1000) {
+      return res.status(400).json({ error: 'الحجز المجدول متاح لحد 30 يوم قدام بس' });
+    }
+    scheduledFor = when;
+  }
+
+  const familyPayerId = req.body.family_payer_id ? validId(req.body.family_payer_id) : null;
+  if (req.body.family_payer_id && !familyPayerId) return res.status(400).json({ error: 'حساب العائلة مش صحيح' });
+  const paymentMethod = familyPayerId ? 'wallet' : (req.body.payment_method || 'cash');
   if (!['cash', 'wallet'].includes(paymentMethod)) return res.status(400).json({ error: 'طريقة الدفع مش صحيحة' });
   const cleanLabel = (value, fallback) => {
     if (value === undefined || value === null || value === '') return fallback;
@@ -427,34 +508,130 @@ app.post('/api/rides', requireAuth, async (req, res) => {
   const destLabel = cleanLabel(req.body.dest_label, 'الوجهة');
   if (!pickupLabel || !destLabel) return res.status(400).json({ error: 'أسماء الأماكن مش صحيحة' });
 
-  const straightKm = distanceKm(pickup.lat, pickup.lng, dest.lat, dest.lng);
+  const points = [pickup, ...stops, dest];
+  let straightKm = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    straightKm += distanceKm(points[i - 1].lat, points[i - 1].lng, points[i].lat, points[i].lng);
+  }
   let routeKm = Number(req.body.route_distance_km);
   let routeDuration = Number(req.body.route_duration_min);
   if (!Number.isFinite(routeKm) || routeKm <= 0 || routeKm > 500 || routeKm > straightKm * 3 + 10) routeKm = straightKm;
   if (!Number.isFinite(routeDuration) || routeDuration <= 0 || routeDuration > 24 * 60) {
     routeDuration = Math.max(3, (routeKm / 30) * 60);
   }
-  const price = fareForKm(routeKm);
-  if (paymentMethod === 'wallet' && Number(req.dbUser.wallet_balance_cents || 0) < price * 100) {
-    return res.status(402).json({ error: 'رصيد المحفظة مش كفاية للسعر التقديري، اختار كاش أو اشحن المحفظة' });
-  }
+  const suggested = rules.suggestedPriceEgp({ routeKm, stops, preferences });
+  const fareCheck = rules.validRiderFare(req.body.rider_fare, suggested);
+  if (fareCheck.error) return res.status(400).json({ error: fareCheck.error });
+  const price = fareCheck.fare;
 
-  const inserted = await one(
-    `INSERT INTO rides
-       (rider_id, pickup_lat, pickup_lng, dest_lat, dest_lng, distance_km, price,
-        pickup_label, dest_label, route_distance_km, route_duration_min, payment_method)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-     RETURNING *`,
-    [req.user.id, pickup.lat, pickup.lng, dest.lat, dest.lng, routeKm, price,
-      pickupLabel, destLabel, routeKm, routeDuration, paymentMethod],
-  );
+  const rideType = ['city', 'intercity'].includes(req.body.ride_type) ? req.body.ride_type : 'city';
+  const preferredDriverId = req.body.preferred_driver_id ? validId(req.body.preferred_driver_id) : null;
+  if (req.body.preferred_driver_id && !preferredDriverId) return res.status(400).json({ error: 'السواق المفضل مش صحيح' });
 
-  const ride = await rideWithParties(inserted);
-  await notifier.notifyDrivers({
-    type: 'ride_requested', message: `طلب مشوار جديد: ${price} جنيه`, rideId: ride.id,
-    dedupeKeyFor: (driverId) => `ride:${ride.id}:ride_requested:user:${driverId}`,
-    extra: { status: ride.status, price, pickup_label: pickupLabel, dest_label: destLabel },
+  const result = await tx(async (client) => {
+    const me = await one('SELECT * FROM users WHERE id = $1 FOR UPDATE', [req.user.id], client);
+    const redeem = rules.loyaltyRedemption(
+      req.body.loyalty_points_to_redeem, Number(me.loyalty_points || 0), price,
+    );
+    if (redeem.error) return { status: 400, error: redeem.error };
+    const netCents = price * 100 - redeem.discountCents;
+
+    let payer = null;
+    if (familyPayerId) {
+      const link = await one(
+        `SELECT * FROM family_members
+         WHERE owner_id = $1 AND member_id = $2 AND status = 'accepted'`,
+        [familyPayerId, req.user.id], client,
+      );
+      if (!link) return { status: 403, error: 'حساب العائلة ده مش موافق يدفع لرحلاتك' };
+      payer = await one('SELECT * FROM users WHERE id = $1 FOR UPDATE', [familyPayerId], client);
+      if (!payer || payer.is_active === false) return { status: 409, error: 'حساب العائلة مش متاح' };
+      if (Number(payer.wallet_balance_cents) < netCents) {
+        return { status: 402, error: 'رصيد محفظة حساب العائلة مش كفاية' };
+      }
+      if (link.monthly_limit_cents != null) {
+        const spent = await one(
+          `SELECT COALESCE(SUM(amount_cents),0)::bigint AS total FROM (
+             SELECT -amount_cents AS amount_cents FROM wallet_transactions
+             WHERE user_id = $1 AND type = 'family_debit'
+               AND created_at >= date_trunc('month', NOW())
+           ) s`,
+          [familyPayerId], client,
+        );
+        if (Number(spent.total) + netCents > Number(link.monthly_limit_cents)) {
+          return { status: 402, error: 'الرحلة هتعدي الحد الشهري اللي حدده حساب العائلة' };
+        }
+      }
+    } else if (paymentMethod === 'wallet' && Number(me.wallet_balance_cents || 0) < netCents) {
+      return { status: 402, error: 'رصيد المحفظة مش كفاية للسعر، اختار كاش أو اشحن المحفظة' };
+    }
+
+    if (preferredDriverId) {
+      const fav = await one(
+        'SELECT id FROM favorite_drivers WHERE rider_id = $1 AND driver_id = $2',
+        [req.user.id, preferredDriverId], client,
+      );
+      if (!fav) return { status: 400, error: 'السواق ده مش في مفضلتك' };
+    }
+
+    const inserted = await one(
+      `INSERT INTO rides
+         (rider_id, pickup_lat, pickup_lng, dest_lat, dest_lng, distance_km, price,
+          suggested_price, rider_fare, pickup_label, dest_label, route_distance_km,
+          route_duration_min, payment_method, scheduled_for, stops, preferences,
+          loyalty_points_redeemed, loyalty_discount_cents, payer_id,
+          preferred_driver_id, preferred_until, ride_type)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,$17::jsonb,
+               $18,$19,$20,$21, CASE WHEN $21::int IS NULL THEN NULL ELSE NOW() + INTERVAL '2 minutes' END, $22)
+       RETURNING *`,
+      [req.user.id, pickup.lat, pickup.lng, dest.lat, dest.lng, routeKm, price,
+        suggested, price, pickupLabel, destLabel, routeKm, routeDuration, paymentMethod,
+        scheduledFor, JSON.stringify(stops), JSON.stringify(preferences),
+        redeem.points, redeem.discountCents, familyPayerId, preferredDriverId, rideType],
+      client,
+    );
+    if (redeem.points > 0) {
+      const after = await one(
+        `UPDATE users SET loyalty_points = loyalty_points - $1
+         WHERE id = $2 AND loyalty_points >= $1 RETURNING loyalty_points`,
+        [redeem.points, req.user.id], client,
+      );
+      if (!after) return { status: 409, error: 'نقاطك اتغيرت، حدّث الصفحة وحاول تاني' };
+      await query(
+        `INSERT INTO loyalty_transactions (user_id, ride_id, type, points, balance_after, description)
+         VALUES ($1,$2,'redeem',$3,$4,$5)`,
+        [req.user.id, inserted.id, -redeem.points, after.loyalty_points,
+          `خصم ${redeem.discountCents / 100} جنيه على رحلة ${inserted.id}`],
+        client,
+      );
+    }
+    return { ride: inserted };
   });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+
+  const ride = await rideWithParties(result.ride, undefined, req.user.id);
+  const dueSoon = !scheduledFor || scheduledFor.getTime() <= Date.now() + 60 * 60 * 1000;
+  if (scheduledFor) {
+    await notifier.notifyUser(req.user.id, {
+      type: 'ride_scheduled',
+      message: `رحلتك مجدولة ${scheduledFor.toLocaleString('ar-EG')} بسعر ${price} جنيه`,
+      rideId: ride.id, dedupeKey: `ride:${ride.id}:scheduled:user:${req.user.id}`,
+      extra: { scheduled_for: scheduledFor.toISOString() },
+    });
+  }
+  if (dueSoon && preferredDriverId) {
+    await notifier.notifyUser(preferredDriverId, {
+      type: 'ride_requested', message: `طلب موجه ليك الأول: ${price} جنيه`,
+      rideId: ride.id, dedupeKey: `ride:${ride.id}:preferred:user:${preferredDriverId}`,
+      extra: { status: ride.status, price, pickup_label: pickupLabel, dest_label: destLabel },
+    });
+  } else if (dueSoon) {
+    await notifier.notifyDrivers({
+      type: 'ride_requested', message: `طلب مشوار جديد: ${price} جنيه`, rideId: ride.id,
+      dedupeKeyFor: (driverId) => `ride:${ride.id}:ride_requested:user:${driverId}`,
+      extra: { status: ride.status, price, pickup_label: pickupLabel, dest_label: destLabel },
+    });
+  }
   return res.status(201).json({ ride });
 });
 
@@ -468,7 +645,11 @@ app.get('/api/rides/mine', requireAuth, async (req, res) => {
   const offerRows = requestedIds.length ? await many(
     `SELECT o.ride_id, o.id, o.price, o.status, o.created_at, o.updated_at,
             u.id AS driver_id, u.full_name AS driver_name,
-            u.vehicle_model, u.vehicle_color, u.plate_number
+            u.vehicle_model, u.vehicle_color, u.plate_number,
+            u.driver_verification_status,
+            (u.driver_verification_status = 'verified') AS driver_verified,
+            (SELECT AVG(r2.rating) FROM rides r2 WHERE r2.driver_id = u.id AND r2.rating IS NOT NULL) AS driver_rating,
+            (SELECT COUNT(r2.rating)::int FROM rides r2 WHERE r2.driver_id = u.id AND r2.rating IS NOT NULL) AS driver_ratings_count
      FROM ride_offers o JOIN users u ON u.id = o.driver_id
      WHERE o.ride_id = ANY($1::int[]) AND o.status = 'pending'
      ORDER BY o.ride_id, o.price ASC, o.id ASC`,
@@ -480,41 +661,137 @@ app.get('/api/rides/mine', requireAuth, async (req, res) => {
     offersByRide.get(offer.ride_id).push(offer);
   }
   const rides = await Promise.all(rideRows.map(async (ride) => {
-    const out = await rideWithParties(ride);
+    const out = await rideWithParties(ride, undefined, req.user.id);
     out.offers = offersByRide.get(ride.id) || [];
     return out;
   }));
   return res.json({ rides });
 });
 
-// الرحلات المتاحة للسواق
+// الرحلات المتاحة للسواق: المجدولة تظهر قبل موعدها بساعة، والموجهة
+// لسواق مفضل تظهر له وحده أول دقيقتين. مع صافي الربح قبل القبول.
 app.get('/api/rides/available', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
     return res.status(403).json({ error: 'الصفحة دي للسواقين بس' });
   }
-  const rides = await many(
-    `SELECT r.id, r.distance_km, r.route_distance_km, r.route_duration_min, r.price,
-            r.final_price, r.payment_method, r.pickup_label, r.dest_label,
-            r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng, r.created_at,
-            o.id AS my_offer_id, o.price AS my_offer_price
+  // إشعار كسول عند دخول رحلة مجدولة/موجهة نافذة الإتاحة العامة
+  const due = await many(
+    `SELECT * FROM rides WHERE status = 'requested' AND scheduled_notified_at IS NULL
+       AND ((scheduled_for IS NOT NULL AND scheduled_for <= NOW() + INTERVAL '60 minutes')
+         OR (preferred_driver_id IS NOT NULL AND preferred_until <= NOW()))
+     LIMIT 20`,
+  );
+  for (const dueRide of due) {
+    const marked = await one(
+      `UPDATE rides SET scheduled_notified_at = NOW()
+       WHERE id = $1 AND scheduled_notified_at IS NULL RETURNING id`,
+      [dueRide.id],
+    );
+    if (marked) {
+      await notifier.notifyDrivers({
+        type: 'ride_requested',
+        message: dueRide.scheduled_for ? `رحلة مجدولة قربت: ${dueRide.price} جنيه` : `طلب مشوار متاح: ${dueRide.price} جنيه`,
+        rideId: dueRide.id,
+        dedupeKeyFor: (driverId) => `ride:${dueRide.id}:ride_requested:user:${driverId}`,
+        extra: { status: 'requested', price: dueRide.price },
+      });
+    }
+  }
+  const rows = await many(
+    `SELECT r.id, r.rider_id, r.distance_km, r.route_distance_km, r.route_duration_min, r.price,
+            r.suggested_price, r.rider_fare, r.final_price, r.payment_method,
+            r.pickup_label, r.dest_label, r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng,
+            r.scheduled_for, r.stops, r.preferences, r.preferred_driver_id, r.created_at,
+            o.id AS my_offer_id, o.price AS my_offer_price,
+            rider.full_name AS rider_name,
+            (SELECT AVG(r2.rider_rating) FROM rides r2 WHERE r2.rider_id = r.rider_id AND r2.rider_rating IS NOT NULL) AS rider_rating,
+            (SELECT COUNT(r2.rider_rating)::int FROM rides r2 WHERE r2.rider_id = r.rider_id AND r2.rider_rating IS NOT NULL) AS rider_ratings_count
      FROM rides r
+     JOIN users rider ON rider.id = r.rider_id
      LEFT JOIN ride_offers o
        ON o.ride_id = r.id AND o.driver_id = $1 AND o.status = 'pending'
      WHERE r.status = 'requested'
+       AND (r.scheduled_for IS NULL OR r.scheduled_for <= NOW() + INTERVAL '60 minutes')
+       AND (r.preferred_driver_id IS NULL OR r.preferred_driver_id = $1 OR r.preferred_until <= NOW())
+       AND COALESCE(r.ride_type, 'city') = ANY(
+         SELECT jsonb_array_elements_text(COALESCE(
+           (SELECT driver_types FROM users WHERE id = $1), '["city","intercity"]'::jsonb)))
      ORDER BY r.id DESC`,
     [req.user.id],
   );
-  return res.json({ rides });
+  const driverLat = Number(req.query.lat); const driverLng = Number(req.query.lng);
+  const rides = rows.map((ride) => {
+    const split = rules.commissionSplit(ride.price, COMMISSION_PERCENT);
+    return {
+      ...ride,
+      stops: Array.isArray(ride.stops) ? ride.stops : [],
+      preferences: Array.isArray(ride.preferences) ? ride.preferences : [],
+      preference_labels: (Array.isArray(ride.preferences) ? ride.preferences : [])
+        .map((key) => rules.PREFERENCE_LABELS[key] || key),
+      is_scheduled: Boolean(ride.scheduled_for),
+      directed_to_me: ride.preferred_driver_id === req.user.id,
+      commission_percent: COMMISSION_PERCENT,
+      commission_cents: split.commissionCents,
+      driver_earning_cents: split.driverEarningCents,
+      driver_earning: split.driverEarningCents / 100,
+      pickup_distance_km: validCoords({ lat: driverLat, lng: driverLng })
+        ? Math.round(distanceKm(driverLat, driverLng, ride.pickup_lat, ride.pickup_lng) * 10) / 10
+        : null,
+    };
+  });
+  return res.json({ rides, commission_percent: COMMISSION_PERCENT });
 });
 
+// خريطة أماكن الطلب العالي: تجميع تقريبي (~1 كم) دون عناوين دقيقة.
+app.get('/api/driver/demand-heatmap', requireAuth, async (req, res) => {
+  if (req.user.role !== 'driver') return res.status(403).json({ error: 'الخريطة دي للسواقين بس' });
+  const cells = await many(
+    `SELECT ROUND(pickup_lat::numeric, 2)::float AS lat,
+            ROUND(pickup_lng::numeric, 2)::float AS lng,
+            COUNT(*)::int AS count
+     FROM rides
+     WHERE created_at > NOW() - INTERVAL '2 hours'
+       AND status IN ('requested','accepted','arrived')
+       AND (scheduled_for IS NULL OR scheduled_for <= NOW() + INTERVAL '60 minutes')
+     GROUP BY 1, 2 ORDER BY count DESC LIMIT 50`,
+  );
+  return res.json({
+    cells: cells.map((cell) => ({ ...cell, label: `منطقة طلب تقريبية: ${cell.count} طلب` })),
+    note: 'مواقع تقريبية مجمعة لحماية خصوصية العملاء، من غير عناوين دقيقة.',
+  });
+});
+
+async function paidSplitCents(rideId, client) {
+  const row = await one(
+    `SELECT COALESCE(SUM(amount_cents),0)::bigint AS total
+     FROM fare_split_shares WHERE ride_id = $1 AND status = 'paid'`,
+    [rideId], client,
+  );
+  return Number(row?.total || 0);
+}
+function netPayableCents(ride, finalPrice, splitPaidCents = 0) {
+  return Math.max(0, finalPrice * 100 - Number(ride.loyalty_discount_cents || 0) - splitPaidCents);
+}
 async function walletCanCover(ride, finalPrice, client) {
   if (ride.payment_method !== 'wallet') return true;
-  const rider = await one(
+  const payerId = ride.payer_id || ride.rider_id;
+  const payer = await one(
     'SELECT wallet_balance_cents, is_active FROM users WHERE id = $1',
-    [ride.rider_id], client,
+    [payerId], client,
   );
-  return Boolean(rider && rider.is_active !== false &&
-    Number(rider.wallet_balance_cents) >= finalPrice * 100);
+  const needed = netPayableCents(ride, finalPrice, await paidSplitCents(ride.id, client));
+  return Boolean(payer && payer.is_active !== false &&
+    Number(payer.wallet_balance_cents) >= needed);
+}
+function rideAvailabilityError(ride, driverId) {
+  if (ride.scheduled_for && new Date(ride.scheduled_for).getTime() > Date.now() + 60 * 60 * 1000) {
+    return 'الرحلة مجدولة ولسه ما دخلتش وقت الإتاحة للسواقين';
+  }
+  if (ride.preferred_driver_id && ride.preferred_driver_id !== driverId
+      && ride.preferred_until && new Date(ride.preferred_until).getTime() > Date.now()) {
+    return 'الرحلة موجهة لسواق مفضل الأول، هتتاح للكل بعد دقيقتين';
+  }
+  return null;
 }
 
 // السواق يقبل رحلة
@@ -529,11 +806,14 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
     const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
     if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
     if (ride.status !== 'requested') return { status: 409, error: 'الرحلة دي اتقبلت قبل كده' };
+    const unavailable = rideAvailabilityError(ride, req.user.id);
+    if (unavailable) return { status: 409, error: unavailable };
     if (!(await walletCanCover(ride, ride.price, client))) {
-      return { status: 402, error: 'رصيد محفظة الراكب مش كفاية' };
+      return { status: 402, error: 'رصيد المحفظة مش كفاية' };
     }
     const updated = await one(
-      `UPDATE rides SET status = 'accepted', driver_id = $1, final_price = price
+      `UPDATE rides SET status = 'accepted', driver_id = $1, final_price = price,
+              price_locked = TRUE, price_locked_at = NOW()
        WHERE id = $2 AND status = 'requested' RETURNING *`,
       [req.user.id, ride.id], client,
     );
@@ -561,8 +841,11 @@ app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
     const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
     if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
     if (ride.status !== 'requested') return { status: 409, error: 'الرحلة دي مش متاحة لعروض جديدة' };
-    const min = Math.max(5, Math.floor(ride.price * 0.5));
-    const max = Math.max(ride.price * 3, ride.price + 100);
+    const unavailable = rideAvailabilityError(ride, req.user.id);
+    if (unavailable) return { status: 409, error: unavailable };
+    const base = ride.suggested_price ?? ride.price;
+    const min = Math.max(5, Math.floor(base * 0.5));
+    const max = Math.max(base * 3, base + 100);
     if (!Number.isInteger(price) || price < min || price > max) {
       return { status: 400, error: `السعر لازم يكون رقم صحيح بين ${min} و ${max} جنيه` };
     }
@@ -594,7 +877,9 @@ app.get('/api/rides/:id/offers', requireAuth, async (req, res) => {
   const offers = await many(
     `SELECT o.id, o.price, o.status, o.created_at, o.updated_at,
             u.id AS driver_id, u.full_name AS driver_name,
-            u.vehicle_model, u.vehicle_color, u.plate_number
+            u.vehicle_model, u.vehicle_color, u.plate_number,
+            u.driver_verification_status,
+            (u.driver_verification_status = 'verified') AS driver_verified
      FROM ride_offers o JOIN users u ON u.id = o.driver_id
      WHERE o.ride_id = $1 AND o.status = 'pending'
      ORDER BY o.price ASC, o.id ASC`,
@@ -634,7 +919,8 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
 
     const updated = await one(
       `UPDATE rides
-       SET status = 'accepted', driver_id = $1, final_price = $2, accepted_offer_id = $3
+       SET status = 'accepted', driver_id = $1, final_price = $2, accepted_offer_id = $3,
+           price_locked = TRUE, price_locked_at = NOW()
        WHERE id = $4 AND status = 'requested'
        RETURNING *`,
       [offer.driver_id, offer.price, offer.id, ride.id], client,
@@ -649,7 +935,7 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
        WHERE ride_id = $1 AND id <> $2 AND status = 'pending'`,
       [ride.id, offer.id], client,
     );
-    return { ride: await rideWithParties(updated, client) };
+    return { ride: await rideWithParties(updated, client, req.user.id) };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
   await emitRide(result.ride, 'offer_accepted', 'تم قبول عرض السعر والرحلة اتأكدت');
@@ -693,9 +979,46 @@ function driverTransition(from, to, stampCol) {
   };
 }
 app.post('/api/rides/:id/arrived', requireAuth, driverTransition(['accepted'], 'arrived', 'arrived_at'));
-app.post('/api/rides/:id/start', requireAuth, driverTransition(['arrived', 'accepted'], 'started', 'started_at'));
 
-// السواق يخلص رحلة ويسوّي الدفع ذريًا
+// بدء الرحلة بكود PIN يقوله العميل للسواق (إلزامي، 5 محاولات كحد أقصى)
+app.post('/api/rides/:id/start', requireAuth, async (req, res) => {
+  if (req.user.role !== 'driver') return res.status(403).json({ error: 'الخطوة دي للسواقين بس' });
+  const rideId = validId(req.params.id);
+  if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+  const pin = String(req.body?.pin || '').trim();
+  const result = await tx(async (client) => {
+    const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
+    if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
+    if (ride.driver_id !== req.user.id) return { status: 403, error: 'الرحلة دي مش من رحلاتك' };
+    if (!['arrived', 'accepted'].includes(ride.status)) {
+      return { status: 409, error: 'الرحلة مش في الحالة المناسبة للبدء' };
+    }
+    if (Number(ride.pin_attempts || 0) >= 5) {
+      return { status: 429, error: 'محاولات كود PIN خلصت، تواصل مع الدعم' };
+    }
+    const expected = ridePin(ride);
+    const ok = pin.length === 4 && crypto.timingSafeEqual(Buffer.from(pin), Buffer.from(expected));
+    if (!ok) {
+      await query('UPDATE rides SET pin_attempts = pin_attempts + 1 WHERE id = $1', [ride.id], client);
+      return { status: 400, error: 'كود PIN غلط، اسأل العميل عن الكود اللي ظاهر عنده' };
+    }
+    const updated = await one(
+      `UPDATE rides SET status = 'started', started_at = NOW(), pin_verified_at = NOW()
+       WHERE id = $1 AND driver_id = $2 AND status IN ('arrived','accepted')
+       RETURNING *`,
+      [ride.id, req.user.id], client,
+    );
+    if (!updated) return { status: 409, error: 'الرحلة مش في الحالة المناسبة للبدء' };
+    return { ride: await rideWithParties(updated, client) };
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  await emitRide(result.ride, 'ride_started', 'الرحلة بدأت');
+  return res.json({ ride: result.ride });
+});
+
+// السواق يخلص رحلة ويسوّي الدفع ذريًا: خصم صافٍ بعد خصم النقاط وحصص
+// التقسيم المدفوعة، من الراكب أو حساب العائلة، وصافي السواق بعد عمولة
+// ثابتة معلنة من الإجمالي. ثم نقاط ولاء ومكافأة إحالة أول رحلة.
 app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
     return res.status(403).json({ error: 'إنهاء الرحلات للسواقين بس' });
@@ -715,27 +1038,41 @@ app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
     }
 
     const finalPrice = ride.final_price ?? ride.price;
-    const grossCents = finalPrice * 100;
-    const commissionCents = Math.round(grossCents * COMMISSION_PERCENT / 100);
-    const driverEarningCents = grossCents - commissionCents;
+    const { grossCents, commissionCents, driverEarningCents } =
+      rules.commissionSplit(finalPrice, COMMISSION_PERCENT);
+    const splitPaid = await paidSplitCents(ride.id, client);
+    const netCents = netPayableCents(ride, finalPrice, splitPaid);
+    const payerId = ride.payer_id || ride.rider_id;
 
     if (ride.payment_method === 'wallet' && ride.payment_status !== 'paid') {
-      // Lock both wallets in ID order to avoid deadlocks between settlements.
+      const ids = [...new Set([payerId, ride.driver_id])];
       const lockedUsers = await many(
         'SELECT * FROM users WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE',
-        [[ride.rider_id, ride.driver_id]], client,
+        [ids], client,
       );
-      const rider = lockedUsers.find((user) => user.id === ride.rider_id);
-      if (!rider || Number(rider.wallet_balance_cents) < grossCents) {
-        return { status: 402, error: 'رصيد محفظة الراكب مش كفاية لإنهاء الرحلة' };
+      const payer = lockedUsers.find((user) => user.id === payerId);
+      if (!payer || Number(payer.wallet_balance_cents) < netCents) {
+        return { status: 402, error: 'رصيد المحفظة مش كفاية لإنهاء الرحلة' };
       }
-      const riderAfter = await one(
-        `UPDATE users SET wallet_balance_cents = wallet_balance_cents - $1
-         WHERE id = $2 AND wallet_balance_cents >= $1
-         RETURNING wallet_balance_cents`,
-        [grossCents, ride.rider_id], client,
-      );
-      if (!riderAfter) return { status: 402, error: 'رصيد محفظة الراكب مش كفاية لإنهاء الرحلة' };
+      if (netCents > 0) {
+        const payerAfter = await one(
+          `UPDATE users SET wallet_balance_cents = wallet_balance_cents - $1
+           WHERE id = $2 AND wallet_balance_cents >= $1
+           RETURNING wallet_balance_cents`,
+          [netCents, payerId], client,
+        );
+        if (!payerAfter) return { status: 402, error: 'رصيد المحفظة مش كفاية لإنهاء الرحلة' };
+        await query(
+          `INSERT INTO wallet_transactions
+             (user_id, ride_id, type, amount_cents, balance_after_cents, description)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (user_id, ride_id, type) DO NOTHING`,
+          [payerId, ride.id, ride.payer_id ? 'family_debit' : 'ride_debit',
+            -netCents, payerAfter.wallet_balance_cents,
+            `دفع رحلة رقم ${ride.id} من المحفظة${splitPaid ? ' بعد حصص التقسيم' : ''}${ride.loyalty_discount_cents ? ' بعد خصم النقاط' : ''}`],
+          client,
+        );
+      }
       const driverAfter = await one(
         `UPDATE users SET wallet_balance_cents = wallet_balance_cents + $1
          WHERE id = $2 RETURNING wallet_balance_cents`,
@@ -744,16 +1081,11 @@ app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
       await query(
         `INSERT INTO wallet_transactions
            (user_id, ride_id, type, amount_cents, balance_after_cents, description)
-         VALUES ($1, $2, 'ride_debit', $3, $4, $5)`,
-        [ride.rider_id, ride.id, -grossCents, riderAfter.wallet_balance_cents,
-          `دفع رحلة رقم ${ride.id} من المحفظة`], client,
-      );
-      await query(
-        `INSERT INTO wallet_transactions
-           (user_id, ride_id, type, amount_cents, balance_after_cents, description)
-         VALUES ($1, $2, 'ride_credit', $3, $4, $5)`,
+         VALUES ($1, $2, 'ride_credit', $3, $4, $5)
+         ON CONFLICT (user_id, ride_id, type) DO NOTHING`,
         [ride.driver_id, ride.id, driverEarningCents, driverAfter.wallet_balance_cents,
-          `أرباح رحلة رقم ${ride.id} بعد عمولة ${COMMISSION_PERCENT}%`], client,
+          `أرباح رحلة رقم ${ride.id} بعد عمولة ${COMMISSION_PERCENT}%`],
+        client,
       );
     }
 
@@ -768,6 +1100,68 @@ app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
       [paymentStatus, commissionCents, driverEarningCents, ride.payment_method, ride.id], client,
     );
     if (!updated) return { status: 409, error: 'حالة الرحلة اتغيرت' };
+
+    // حصص تقسيم غير مدفوعة تنتهي؛ الراكب/العائلة دفع الباقي كله.
+    await query(
+      `UPDATE fare_split_shares SET status = 'expired'
+       WHERE ride_id = $1 AND status = 'invited'`,
+      [ride.id], client,
+    );
+    await query(
+      `UPDATE fare_splits SET status = 'settled', updated_at = NOW() WHERE ride_id = $1`,
+      [ride.id], client,
+    );
+
+    // نقاط ولاء للراكب عن رحلة مكتملة (نقطة/10 جنيه)، مرة واحدة.
+    const earn = rules.loyaltyEarnPoints(finalPrice);
+    if (earn > 0) {
+      const after = await one(
+        `UPDATE users SET loyalty_points = loyalty_points + $1 WHERE id = $2
+         RETURNING loyalty_points`,
+        [earn, ride.rider_id], client,
+      );
+      await query(
+        `INSERT INTO loyalty_transactions (user_id, ride_id, type, points, balance_after, description)
+         VALUES ($1,$2,'earn',$3,$4,$5) ON CONFLICT (user_id, ride_id, type) DO NOTHING`,
+        [ride.rider_id, ride.id, earn, after.loyalty_points, `نقاط رحلة ${ride.id}`],
+        client,
+      );
+    }
+
+    // مكافأة إحالة بعد أول رحلة مكتملة للمدعو: 20 جنيه لكل طرف، مرة واحدة.
+    const referral = await one(
+      `SELECT * FROM referrals WHERE referred_id = $1 AND status = 'pending' FOR UPDATE`,
+      [ride.rider_id], client,
+    );
+    if (referral) {
+      const prior = await one(
+        `SELECT COUNT(*)::int AS count FROM rides
+         WHERE rider_id = $1 AND status = 'completed' AND id <> $2`,
+        [ride.rider_id, ride.id], client,
+      );
+      if (Number(prior.count) === 0) {
+        for (const userId of [referral.referrer_id, referral.referred_id]) {
+          const after = await one(
+            `UPDATE users SET wallet_balance_cents = wallet_balance_cents + $1
+             WHERE id = $2 RETURNING wallet_balance_cents`,
+            [referral.reward_cents, userId], client,
+          );
+          await query(
+            `INSERT INTO wallet_transactions
+               (user_id, ride_id, type, amount_cents, balance_after_cents, description)
+             VALUES ($1,$2,'referral_bonus',$3,$4,'مكافأة دعوة صديق بعد أول رحلة')
+             ON CONFLICT (user_id, ride_id, type) DO NOTHING`,
+            [userId, ride.id, referral.reward_cents, after.wallet_balance_cents],
+            client,
+          );
+        }
+        await query(
+          `UPDATE referrals SET status = 'rewarded', ride_id = $1, rewarded_at = NOW()
+           WHERE id = $2`,
+          [ride.id, referral.id], client,
+        );
+      }
+    }
     return { ride: await rideWithParties(updated, client), already: false };
   });
 
@@ -802,7 +1196,48 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
        WHERE ride_id = $1 AND status = 'pending'`,
       [ride.id], client,
     );
-    return { previousStatus: ride.status, ride: await rideWithParties(updated, client) };
+    // رد نقاط مستبدلة وحصص تقسيم مدفوعة عند الإلغاء، مرة واحدة.
+    if (Number(ride.loyalty_points_redeemed || 0) > 0 && !ride.loyalty_refunded) {
+      const after = await one(
+        `UPDATE users SET loyalty_points = loyalty_points + $1 WHERE id = $2
+         RETURNING loyalty_points`,
+        [ride.loyalty_points_redeemed, ride.rider_id], client,
+      );
+      await query(
+        `INSERT INTO loyalty_transactions (user_id, ride_id, type, points, balance_after, description)
+         VALUES ($1,$2,'refund',$3,$4,'رد نقاط رحلة ملغاة')
+         ON CONFLICT (user_id, ride_id, type) DO NOTHING`,
+        [ride.rider_id, ride.id, ride.loyalty_points_redeemed, after.loyalty_points], client,
+      );
+      await query('UPDATE rides SET loyalty_refunded = TRUE WHERE id = $1', [ride.id], client);
+    }
+    const paidShares = await many(
+      `SELECT * FROM fare_split_shares WHERE ride_id = $1 AND status = 'paid' FOR UPDATE`,
+      [ride.id], client,
+    );
+    for (const share of paidShares) {
+      const after = await one(
+        `UPDATE users SET wallet_balance_cents = wallet_balance_cents + $1
+         WHERE id = $2 RETURNING wallet_balance_cents`,
+        [share.amount_cents, share.user_id], client,
+      );
+      await query(
+        `INSERT INTO wallet_transactions
+           (user_id, ride_id, type, amount_cents, balance_after_cents, description)
+         VALUES ($1,$2,'adjustment',$3,$4,'رد حصة تقسيم رحلة ملغاة')`,
+        [share.user_id, ride.id, share.amount_cents, after.wallet_balance_cents], client,
+      );
+    }
+    await query(
+      `UPDATE fare_split_shares SET status = 'cancelled'
+       WHERE ride_id = $1 AND status IN ('invited','paid')`,
+      [ride.id], client,
+    );
+    await query(
+      `UPDATE fare_splits SET status = 'cancelled', updated_at = NOW() WHERE ride_id = $1`,
+      [ride.id], client,
+    );
+    return { previousStatus: ride.status, ride: await rideWithParties(updated, client, req.user.id) };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
   await emitRide(result.ride, 'ride_cancelled', 'الرحلة اتلغت');
@@ -840,6 +1275,27 @@ app.post('/api/rides/:id/rate', requireAuth, async (req, res) => {
     [rating, ride.id, req.user.id],
   );
   if (!updated) return res.status(409).json({ error: 'الرحلة دي اتقيمت قبل كده' });
+  return res.json({ ok: true, rating });
+});
+
+// السواق يقيّم الراكب بعد رحلة مكتملة، مرة واحدة
+app.post('/api/rides/:id/rate-rider', requireAuth, async (req, res) => {
+  if (req.user.role !== 'driver') return res.status(403).json({ error: 'تقييم الراكب للسواقين بس' });
+  const rating = req.body?.rating;
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ error: 'التقييم لازم يكون من 1 لـ 5' });
+  }
+  const ride = await getRide(req.params.id);
+  if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+  if (ride.driver_id !== req.user.id) return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
+  if (ride.status !== 'completed') return res.status(409).json({ error: 'تقدر تقيّم الراكب بعد ما الرحلة تخلص بس' });
+  const updated = await one(
+    `UPDATE rides SET rider_rating = $1
+     WHERE id = $2 AND driver_id = $3 AND status = 'completed' AND rider_rating IS NULL
+     RETURNING id`,
+    [rating, ride.id, req.user.id],
+  );
+  if (!updated) return res.status(409).json({ error: 'قيّمت الراكب في الرحلة دي قبل كده' });
   return res.json({ ok: true, rating });
 });
 

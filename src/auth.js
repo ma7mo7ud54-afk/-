@@ -176,16 +176,39 @@ function createAuthRouter({
       return res.json(verificationPayload(user));
     }
 
+    // كود إحالة اختياري: يربط المدعو بصاحب الكود، والمكافأة بعد أول رحلة.
+    let referrer = null;
+    const referralCode = typeof req.body?.referral_code === 'string'
+      ? req.body.referral_code.trim().toUpperCase() : '';
+    if (referralCode) {
+      referrer = await one('SELECT id, phone FROM users WHERE referral_code = $1', [referralCode]);
+      if (!referrer) return res.status(400).json({ error: 'كود الإحالة مش صحيح' });
+      if (referrer.phone === phone) return res.status(400).json({ error: 'مش ممكن تدعو نفسك' });
+    }
     const hash = await bcrypt.hash(password, 10);
     let user;
     try {
-      user = await one(
-        `INSERT INTO users
-           (full_name, phone, email, password_hash, role, is_driver, verified, phone_verified, email_verified)
-         VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, FALSE)
-         RETURNING *`,
-        [String(full_name).trim(), phone, email, hash, role, role === 'driver'],
-      );
+      user = await tx(async (client) => {
+        const created = await one(
+          `INSERT INTO users
+             (full_name, phone, email, password_hash, role, is_driver, verified,
+              phone_verified, email_verified, referred_by, referral_code)
+           VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, FALSE, $7,
+                   'SIKKA-' || upper(substr(md5(random()::text || $2), 1, 6)))
+           RETURNING *`,
+          [String(full_name).trim(), phone, email, hash, role, role === 'driver',
+            referrer ? referrer.id : null],
+          client,
+        );
+        if (referrer) {
+          await query(
+            `INSERT INTO referrals (referrer_id, referred_id, code)
+             VALUES ($1, $2, $3) ON CONFLICT (referred_id) DO NOTHING`,
+            [referrer.id, created.id, referralCode], client,
+          );
+        }
+        return created;
+      });
     } catch (err) {
       if (err.code === '23505') return accountExists(res);
       throw err;

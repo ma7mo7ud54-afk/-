@@ -51,6 +51,11 @@ async function loadRides() {
 function buildRideCard(ride) {
   const card = document.createElement('div');
   card.className = 'card ride-item';
+  card.dataset.rideId = ride.id;
+  card.dataset.rideStatus = ride.status;
+  card.dataset.rideRole = 'rider';
+  if (ride.ride_pin) card.dataset.ridePin = ride.ride_pin;
+  if (ride.driver_id) card.dataset.driverId = ride.driver_id;
 
   const top = document.createElement('div');
   top.className = 'ride-top';
@@ -74,11 +79,23 @@ function buildRideCard(ride) {
 
   card.appendChild(top);
   card.appendChild(meta);
+  const extras = [];
+  if (ride.scheduled_for) extras.push(`مجدولة: ${new Date(ride.scheduled_for).toLocaleString('ar-EG')}`);
+  if (ride.stops?.length) extras.push(`محطات: ${ride.stops.map((st) => st.label).join(' ← ')}`);
+  if (ride.preference_labels?.length) extras.push(ride.preference_labels.join('، '));
+  if (ride.price_locked) extras.push('السعر مثبت');
+  if (ride.ride_pin && ['requested','accepted','arrived'].includes(ride.status)) extras.push(`كود PIN: ${ride.ride_pin}`);
+  if (extras.length) {
+    const ex = document.createElement('div');
+    ex.className = 'muted'; ex.style.marginTop = '6px';
+    ex.textContent = extras.join(' • ');
+    card.appendChild(ex);
+  }
   if (ride.driver) {
     const d = document.createElement('div');
     d.className = 'muted'; d.style.marginTop = '8px';
     const car = [ride.driver.vehicle_model, ride.driver.vehicle_color, ride.driver.plate_number].filter(Boolean).join(' • ');
-    d.textContent = `السواق: ${ride.driver.full_name}${car ? ' — ' + car : ''}`;
+    d.textContent = `السواق: ${ride.driver.full_name}${ride.driver.driver_verified ? ' ✓ موثّق' : ''}${ride.driver.rating ? ` — ★ ${ride.driver.rating} (${ride.driver.ratings_count})` : ''}${car ? ' — ' + car : ''}`;
     card.appendChild(d);
   }
   if (ride.status === 'requested' && ride.offers?.length) card.appendChild(buildOffersBlock(ride));
@@ -121,6 +138,7 @@ function buildOffersBlock(ride) {
     text.textContent = `${offer.driver_name} — ${offer.price} جنيه${car ? ' • ' + car : ''}`;
     const btn = document.createElement('button'); btn.className = 'btn-primary small'; btn.textContent = 'قبول العرض';
     btn.addEventListener('click', () => acceptOffer(ride.id, offer.id, btn));
+    if (offer.driver_verified) text.textContent += ' ✓ موثّق';
     row.append(text, btn); wrap.appendChild(row);
   });
   return wrap;

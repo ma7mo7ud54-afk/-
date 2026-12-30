@@ -69,9 +69,12 @@
       const starSpan = document.createElement('span');
       starSpan.textContent = stars(profile.rating) + ' ';
       const value = document.createElement('b');
-      value.textContent = profile.rating == null
-        ? 'لا تقييمات بعد'
-        : `${Number(profile.rating).toFixed(2)} (${profile.ratings_count})`;
+      value.textContent = [
+        profile.rating == null ? 'سواق: لا تقييمات' : `سواق ${Number(profile.rating).toFixed(2)} (${profile.ratings_count})`,
+        profile.rider_rating == null ? 'راكب: لا تقييمات' : `راكب ${Number(profile.rider_rating).toFixed(2)} (${profile.rider_ratings_count})`,
+        profile.driver_verified ? '✓ موثّق' : null,
+        profile.loyalty_points ? `${profile.loyalty_points} نقطة` : null,
+      ].filter(Boolean).join(' • ');
       ratingEl.append(starSpan, value);
       const trips = (profile.rider_trips || 0) + (profile.driver_trips || 0);
       document.getElementById('drawerTrips').textContent =

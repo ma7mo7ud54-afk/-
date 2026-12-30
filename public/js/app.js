@@ -128,6 +128,7 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     email: form.email.value.trim(),
     password: form.password.value,
     role: form.role.value,
+    referral_code: form.referral_code?.value.trim() || undefined,
   };
 
   const submitButton = form.querySelector('button[type="submit"]');
@@ -149,6 +150,13 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     }
   });
 });
+
+// كود إحالة من رابط دعوة ?ref=SIKKA-XXXXXX
+try {
+  const refCode = new URLSearchParams(location.search).get('ref');
+  const refInput = document.querySelector('#registerForm input[name="referral_code"]');
+  if (refCode && refInput) refInput.value = refCode.trim().toUpperCase();
+} catch {}
 
 document.getElementById('registerGoLogin').addEventListener('click', () => showScreen('login'));
 document.getElementById('registerGoRecovery').addEventListener('click', () => showScreen('forgotPassword'));
@@ -1074,6 +1082,11 @@ async function updateRideInfo(options = {}) {
   loadWallet();
 }
 
+window.getSikkaDestination = () => (destPos
+  ? { lat: destPos[0], lng: destPos[1], label: destLabel || 'محطة في الطريق' }
+  : null);
+window.getSikkaSuggestedFare = () => routeEstimate?.price ?? null;
+
 document.getElementById('requestBtn').addEventListener('click', async () => {
   const btn = document.getElementById('requestBtn');
   const hint = document.getElementById('rideHint');
@@ -1107,13 +1120,15 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
         route_distance_km: routeEstimate?.distance_km,
         route_duration_min: routeEstimate?.duration_min,
         payment_method: document.getElementById('paymentMethod').value,
+        ride_type: rideType,
+        ...(window.collectSikkaFeatures ? window.collectSikkaFeatures() : {}),
       }),
     });
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
-    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
+    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
     showToast('تم إرسال طلب المشوار للسواقين');
   } catch (err) {
     hint.textContent = err.message;

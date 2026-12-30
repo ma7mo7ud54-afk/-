@@ -319,6 +319,247 @@ const SCHEMA_SQL = `
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
   CREATE INDEX IF NOT EXISTS idx_ride_shares_ride ON ride_shares(ride_id, id DESC);
+
+  -- ===== حزم السعر العادل / الأمان والثقة / الراحة / السواقين =====
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS loyalty_points INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER REFERENCES users(id);
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_verification_status TEXT NOT NULL DEFAULT 'unverified';
+  DO $$
+  BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='users_driver_verification_status_check') THEN
+      ALTER TABLE users ADD CONSTRAINT users_driver_verification_status_check
+        CHECK (driver_verification_status IN ('unverified','pending','verified','rejected'));
+    END IF;
+  END $$;
+  UPDATE users SET referral_code = 'SIKKA-' || upper(substr(md5(id::text || ':' || phone), 1, 6))
+   WHERE referral_code IS NULL;
+  CREATE UNIQUE INDEX IF NOT EXISTS users_referral_code_unique ON users(referral_code);
+
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS suggested_price INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rider_fare INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS price_locked BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS price_locked_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS scheduled_for TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS scheduled_notified_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS stops JSONB NOT NULL DEFAULT '[]'::jsonb;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT '[]'::jsonb;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS pin_attempts INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS pin_verified_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rider_rating INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS tip_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS loyalty_points_redeemed INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS loyalty_discount_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS loyalty_refunded BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS payer_id INTEGER REFERENCES users(id);
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS preferred_driver_id INTEGER REFERENCES users(id);
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS preferred_until TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS ride_type TEXT NOT NULL DEFAULT 'city';
+  DO $$
+  BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='rides_rider_rating_check') THEN
+      ALTER TABLE rides ADD CONSTRAINT rides_rider_rating_check
+        CHECK (rider_rating IS NULL OR rider_rating BETWEEN 1 AND 5);
+    END IF;
+  END $$;
+  CREATE INDEX IF NOT EXISTS idx_rides_scheduled ON rides(status, scheduled_for);
+  CREATE INDEX IF NOT EXISTS idx_rides_payer ON rides(payer_id, id DESC);
+
+  DO $$
+  DECLARE cname text;
+  BEGIN
+    SELECT conname INTO cname FROM pg_constraint
+     WHERE conrelid = 'wallet_transactions'::regclass AND contype = 'c'
+       AND pg_get_constraintdef(oid) LIKE '%test_topup%';
+    IF cname IS NOT NULL AND cname <> 'wallet_transactions_type_check_v2' THEN
+      EXECUTE 'ALTER TABLE wallet_transactions DROP CONSTRAINT ' || quote_ident(cname);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='wallet_transactions_type_check_v2') THEN
+      ALTER TABLE wallet_transactions ADD CONSTRAINT wallet_transactions_type_check_v2 CHECK (type IN (
+        'test_topup','ride_debit','ride_credit','adjustment','tip_debit','tip_credit',
+        'split_debit','referral_bonus','withdrawal_hold','withdrawal_refund','family_debit'));
+    END IF;
+  END $$;
+
+  CREATE TABLE IF NOT EXISTS fare_splits (
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL UNIQUE REFERENCES rides(id) ON DELETE CASCADE,
+    created_by INTEGER NOT NULL REFERENCES users(id),
+    total_cents INTEGER NOT NULL CHECK (total_cents > 0),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','settled','cancelled')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE IF NOT EXISTS fare_split_shares (
+    id SERIAL PRIMARY KEY,
+    split_id INTEGER NOT NULL REFERENCES fare_splits(id) ON DELETE CASCADE,
+    ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    phone TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    status TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','paid','expired','cancelled')),
+    token TEXT NOT NULL UNIQUE,
+    paid_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (split_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_split_shares_user ON fare_split_shares(user_id, id DESC);
+
+  CREATE TABLE IF NOT EXISTS loyalty_transactions (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ride_id INTEGER REFERENCES rides(id) ON DELETE SET NULL,
+    type TEXT NOT NULL CHECK (type IN ('earn','redeem','refund','adjustment')),
+    points INTEGER NOT NULL,
+    balance_after INTEGER NOT NULL CHECK (balance_after >= 0),
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, ride_id, type)
+  );
+  CREATE INDEX IF NOT EXISTS idx_loyalty_user ON loyalty_transactions(user_id, id DESC);
+
+  CREATE TABLE IF NOT EXISTS referrals (
+    id SERIAL PRIMARY KEY,
+    referrer_id INTEGER NOT NULL REFERENCES users(id),
+    referred_id INTEGER NOT NULL UNIQUE REFERENCES users(id),
+    code TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','rewarded')),
+    reward_cents INTEGER NOT NULL DEFAULT 2000,
+    ride_id INTEGER REFERENCES rides(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    rewarded_at TIMESTAMPTZ,
+    CHECK (referrer_id <> referred_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS withdrawal_requests (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    wallet_phone TEXT NOT NULL,
+    wallet_provider TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','rejected')),
+    admin_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    processed_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS idx_withdrawals_user ON withdrawal_requests(user_id, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawal_requests(status, id DESC);
+
+  CREATE TABLE IF NOT EXISTS driver_verifications (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    national_id_last4 TEXT NOT NULL,
+    license_last4 TEXT NOT NULL,
+    vehicle_plate TEXT NOT NULL,
+    vehicle_model TEXT,
+    vehicle_color TEXT,
+    documents_note TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','verified','rejected')),
+    admin_note TEXT,
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    reviewed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE TABLE IF NOT EXISTS safety_alerts (
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    message TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','acknowledged','resolved')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_safety_alerts_status ON safety_alerts(status, id DESC);
+
+  CREATE TABLE IF NOT EXISTS ride_audio_sessions (
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL UNIQUE REFERENCES rides(id) ON DELETE CASCADE,
+    rider_consent BOOLEAN NOT NULL DEFAULT FALSE,
+    driver_consent BOOLEAN NOT NULL DEFAULT FALSE,
+    status TEXT NOT NULL DEFAULT 'consent_pending'
+      CHECK (status IN ('consent_pending','ready','recording_local','stopped','declined')),
+    started_by INTEGER REFERENCES users(id),
+    started_at TIMESTAMPTZ,
+    stopped_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+
+  CREATE TABLE IF NOT EXISTS favorite_drivers (
+    id SERIAL PRIMARY KEY,
+    rider_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (rider_id, driver_id),
+    CHECK (rider_id <> driver_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS lost_item_reports (
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL UNIQUE REFERENCES rides(id) ON DELETE CASCADE,
+    rider_id INTEGER NOT NULL REFERENCES users(id),
+    driver_id INTEGER NOT NULL REFERENCES users(id),
+    description TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','found','closed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE IF NOT EXISTS lost_item_messages (
+    id SERIAL PRIMARY KEY,
+    report_id INTEGER NOT NULL REFERENCES lost_item_reports(id) ON DELETE CASCADE,
+    sender_id INTEGER NOT NULL REFERENCES users(id),
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_lost_messages_report ON lost_item_messages(report_id, id);
+
+  CREATE TABLE IF NOT EXISTS family_members (
+    id SERIAL PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    member_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    monthly_limit_cents INTEGER CHECK (monthly_limit_cents IS NULL OR monthly_limit_cents >= 0),
+    status TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','accepted','declined')),
+    share_rides BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (owner_id, member_id),
+    CHECK (owner_id <> member_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_family_member ON family_members(member_id, status);
+
+  -- صفحة الحساب: صورة مصغرة مضغوطة بحد صارم في DB (لا تخزين ملفات إنتاج بعد)،
+  -- مدينة حالية، أنواع رحلات السائق، وطلبات تغيير إيميل/موبايل.
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_data_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_updated_at TIMESTAMPTZ;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS city TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_types JSONB NOT NULL DEFAULT '["city","intercity"]'::jsonb;
+  CREATE TABLE IF NOT EXISTS contact_change_requests (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    channel TEXT NOT NULL CHECK (channel IN ('email','phone')),
+    new_value TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    consumed_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS idx_contact_change_user ON contact_change_requests(user_id, channel, id DESC);
+  DO $$
+  DECLARE cname text;
+  BEGIN
+    SELECT conname INTO cname FROM pg_constraint
+     WHERE conrelid = 'otps'::regclass AND contype = 'c'
+       AND pg_get_constraintdef(oid) LIKE '%password_reset%';
+    IF cname IS NOT NULL AND cname <> 'otps_purpose_check_v2' THEN
+      EXECUTE 'ALTER TABLE otps DROP CONSTRAINT ' || quote_ident(cname);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='otps_purpose_check_v2') THEN
+      ALTER TABLE otps ADD CONSTRAINT otps_purpose_check_v2 CHECK (purpose IN (
+        'verification','password_reset','email_change','phone_change','password_change'));
+    END IF;
+  END $$;
 `;
 
 let initPromise;

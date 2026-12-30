@@ -55,12 +55,19 @@ function normalizeChannel(channel) {
   return channel === 'email' ? 'email' : 'whatsapp';
 }
 
+const OTP_PURPOSES = ['verification', 'password_reset', 'email_change', 'phone_change', 'password_change'];
 function normalizePurpose(purpose) {
-  return purpose === 'password_reset' ? 'password_reset' : 'verification';
+  return OTP_PURPOSES.includes(purpose) ? purpose : 'verification';
 }
 
 function codeLabel(purpose) {
-  return normalizePurpose(purpose) === 'password_reset' ? 'كود الاستعادة' : 'كود التأكيد';
+  const labels = {
+    password_reset: 'كود الاستعادة',
+    email_change: 'كود تغيير الإيميل',
+    phone_change: 'كود تغيير رقم الموبايل',
+    password_change: 'كود تغيير كلمة المرور',
+  };
+  return labels[normalizePurpose(purpose)] || 'كود التأكيد';
 }
 
 
