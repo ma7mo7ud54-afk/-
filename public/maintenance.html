@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#0b0b0f" />
+  <title>صيانة مؤقتة | Sikka Safe Speed — سكة</title>
+  <!-- صفحة مستقلة تمامًا: لا خطوط ولا صور ولا سكربتات خارجية،
+       حتى تعمل حتى لو الخدمة نفسها واقفة وتُقدَّم من الاستضافة/CDN. -->
+  <style>
+    :root {
+      --bg: #0b0b0f;
+      --card: #171114;
+      --line: #2b2025;
+      --text: #f7eef0;
+      --muted: #d8c9ce;
+      --accent: #d61c4e;
+      --accent-soft: #f0567c;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background:
+        radial-gradient(600px 320px at 85% -5%, rgba(214, 28, 78, .28), transparent 60%),
+        radial-gradient(520px 300px at 8% 105%, rgba(214, 28, 78, .16), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      text-align: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 40px 28px 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+    }
+    .mark {
+      width: 84px; height: 84px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      background: #100b0e;
+      border: 2px solid var(--accent);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .brand { margin: 0; font-size: 15px; letter-spacing: .4px; color: var(--muted); }
+    .brand strong { color: var(--text); }
+    h1 { margin: 14px 0 10px; font-size: 28px; line-height: 1.4; }
+    p.lead { margin: 0 0 8px; font-size: 16px; line-height: 1.9; color: var(--muted); }
+    p.note { margin: 0 0 26px; font-size: 14px; line-height: 1.9; color: var(--muted); }
+    .road {
+      height: 6px; border-radius: 3px; margin: 22px 0;
+      background: repeating-linear-gradient(to left, var(--accent) 0 26px, transparent 26px 44px);
+      opacity: .85;
+    }
+    button {
+      appearance: none; border: 0; cursor: pointer;
+      background: var(--accent); color: #fff;
+      font: inherit; font-size: 16px; font-weight: 700;
+      padding: 13px 34px; border-radius: 999px;
+      transition: background .15s ease, transform .15s ease;
+    }
+    button:hover, button:focus-visible { background: var(--accent-soft); }
+    button:active { transform: scale(.98); }
+    button:focus-visible { outline: 3px solid rgba(240, 86, 124, .55); outline-offset: 3px; }
+    .foot { margin-top: 24px; font-size: 13px; color: var(--muted); }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark" aria-hidden="true">
+      <!-- علامة Sikka: حرف S على هيئة طريق ونقطة وصول، SVG مضمّن بلا ملفات خارجية -->
+      <svg width="46" height="46" viewBox="0 0 48 48" fill="none" role="img" aria-label="Sikka">
+        <path d="M34 10c-2.5-2.6-6-4-10-4-6.6 0-11 3.9-11 9.2 0 11.4 22 6.4 22 15 0 5-4.6 8.8-11.4 8.8-4.4 0-8.4-1.8-10.8-4.8"
+              stroke="#d61c4e" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="36" cy="38" r="4" fill="#f7eef0"/>
+      </svg>
+    </div>
+    <p class="brand"><strong>Sikka Safe Speed</strong> · سكة</p>
+    <h1 id="title">بنعمل صيانة سريعة 🛠️</h1>
+    <p class="lead" id="lead">المنصة واقفة مؤقتًا عشان نطوّرها ونرجع لك أحسن.</p>
+    <div class="road" aria-hidden="true"></div>
+    <p class="note">بياناتك وحسابك ومحفظتك في أمان، ومفيش حاجة هتضيع. جرّب تاني بعد شوية.</p>
+    <button type="button" id="retry">جرّب تاني دلوقتي</button>
+    <p class="foot">منصة توصيل ركاب مصرية من Storexia</p>
+  </main>
+  <script>
+    // نفس الصفحة تصلح لخطأ عام: maintenance.html?error=1 أو #error
+    if (/[?#&]error\b/.test(location.search + location.hash)) {
+      document.title = 'حصل خطأ | Sikka Safe Speed — سكة';
+      document.getElementById('title').textContent = 'حصل خطأ غير متوقع';
+      document.getElementById('lead').textContent = 'معلش، حاجة وقعت من عندنا. جرّب تاني، ولو استمرت المشكلة كلّم الدعم من صفحة التواصل بعد ما الخدمة ترجع.';
+    }
+    document.getElementById('retry').addEventListener('click', function () {
+      location.reload();
+    });
+  </script>
+</body>
+</html>

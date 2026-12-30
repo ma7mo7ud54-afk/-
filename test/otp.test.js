@@ -4,6 +4,10 @@ const { createOtpService, toE164Egypt, OtpError } = require('../src/otp');
 const { verificationState } = require('../src/verification');
 
 delete process.env.RESEND_API_KEY;
+for (const name of [
+  'WHATSAPP_PROVIDER', 'WHATSAPP_CLOUD_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID',
+  'WHATSAPP_TEMPLATE_NAME', 'WHATSAPP_TEMPLATE_LANGUAGE', 'WHATSAPP_API_VERSION',
+]) delete process.env[name];
 
 function fakeDb() {
   const rows = new Map();
@@ -801,4 +805,292 @@ test('password reset email is branded, hashed, expiring, and attempt-limited', a
   assert.deepEqual(logs, []);
   assert.ok(!logs.join(' ').includes(code));
   assert.ok(!logs.join(' ').includes('user@example.com'));
+});
+
+// ---------- WhatsApp Cloud API (اختياري) ----------
+
+const CLOUD_DEPS = {
+  whatsappProvider: 'cloud',
+  whatsappCloudToken: 'cloud-test-token-not-real',
+  whatsappPhoneNumberId: '123456789012345',
+  whatsappTemplateName: 'sikka_otp',
+};
+
+function extractCloudCode(call) {
+  return call.body.template.components[0].parameters[0].text;
+}
+
+test('Cloud send uses authentication template, hashes code, verifies locally', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const logs = [];
+  const events = [];
+  const startedAt = 1_700_000_000_000;
+  const service = createOtpService({
+    // مفتاح OTP.com موجود أيضًا: اختيار cloud صراحةً يجب أن يغلبه.
+    apiKey: 'otp-test-key',
+    ...CLOUD_DEPS,
+    query: db.query,
+    one: db.one,
+    now: () => startedAt,
+    logger: {
+      log: (...args) => logs.push(args.join(' ')),
+      error: (...args) => logs.push(args.join(' ')),
+    },
+    onServiceEvent: (event) => events.push(event),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options, body: JSON.parse(options.body) });
+      return jsonResponse(200, { messages: [{ id: 'wamid.test123' }] });
+    },
+  });
+
+  assert.equal(service.whatsappProvider, 'cloud');
+  assert.equal(service.whatsappCloudEnabled, true);
+  await service.send('01012345678', { channel: 'whatsapp' });
+
+  assert.equal(calls.length, 1);
+  // الافتراضي: v21.0 ولغة القالب ar.
+  assert.equal(calls[0].url, 'https://graph.facebook.com/v21.0/123456789012345/messages');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer cloud-test-token-not-real');
+  const code = extractCloudCode(calls[0]);
+  assert.match(code, /^[0-9]{6}$/);
+  assert.deepEqual(calls[0].body, {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: '201012345678',
+    type: 'template',
+    template: {
+      name: 'sikka_otp',
+      language: { code: 'ar' },
+      components: [
+        { type: 'body', parameters: [{ type: 'text', text: code }] },
+        {
+          type: 'button', sub_type: 'url', index: '0',
+          parameters: [{ type: 'text', text: code }],
+        },
+      ],
+    },
+  });
+
+  const row = db.rows.get('01012345678|whatsapp|verification');
+  assert.equal(row.code, null);
+  assert.match(row.code_hash, /^scrypt\$/);
+  assert.ok(!row.code_hash.includes(code));
+  assert.equal(row.provider_otp_id, null);
+  assert.equal(row.expires_at, startedAt + 5 * 60 * 1000);
+
+  // التحقق محلي hashed: لا طلبات شبكة إضافية، والكود المستهلك لا يعاد استخدامه.
+  const wrongCode = code === '000000' ? '000001' : '000000';
+  assert.deepEqual(await service.verify('01012345678', wrongCode),
+    { ok: false, status: 400, error: 'الكود غلط' });
+  assert.deepEqual(await service.verify('01012345678', code), { ok: true });
+  assert.equal((await service.verify('01012345678', code)).ok, false);
+  assert.equal(calls.length, 1);
+
+  assert.deepEqual(events, [{
+    type: 'whatsapp_otp', provider: 'cloud', channel: 'whatsapp',
+    purpose: 'verification', action: 'send', status: 'sent',
+    providerMessageId: 'wamid.test123',
+  }]);
+  const visible = `${logs.join(' ')} ${JSON.stringify(events)}`;
+  assert.ok(!visible.includes(code));
+  assert.ok(!visible.includes('cloud-test-token-not-real'));
+  assert.ok(!visible.includes('01012345678'));
+  assert.ok(!visible.includes('201012345678'));
+});
+
+test('Cloud resend generates a fresh code and honours language/version overrides', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const events = [];
+  const service = createOtpService({
+    apiKey: '',
+    ...CLOUD_DEPS,
+    whatsappTemplateLanguage: 'en_US',
+    whatsappApiVersion: 'v20.0',
+    query: db.query,
+    one: db.one,
+    logger: { error: () => {} },
+    onServiceEvent: async (event) => events.push(event),
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      return jsonResponse(200, { messages: [{ id: `wamid.${calls.length}` }] });
+    },
+  });
+
+  await service.send('01012345678');
+  const firstCode = extractCloudCode(calls[0]);
+  const firstHash = db.rows.get('01012345678|whatsapp|verification').code_hash;
+  await service.resend('01012345678');
+
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((call) => call.url === 'https://graph.facebook.com/v20.0/123456789012345/messages'));
+  assert.ok(calls.every((call) => call.body.template.language.code === 'en_US'));
+  assert.notEqual(db.rows.get('01012345678|whatsapp|verification').code_hash, firstHash);
+  const secondCode = extractCloudCode(calls[1]);
+  if (secondCode !== firstCode) {
+    assert.equal((await service.verify('01012345678', firstCode)).ok, false);
+  }
+  assert.deepEqual(await service.verify('01012345678', secondCode), { ok: true });
+  assert.deepEqual(events.map((event) => [event.action, event.status]),
+    [['send', 'sent'], ['resend', 'sent']]);
+});
+
+test('Cloud retries 429/5xx with same code; throwing onServiceEvent is harmless', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const sleeps = [];
+  const logs = [];
+  const statuses = [429, 503, 200];
+  const service = createOtpService({
+    apiKey: '',
+    ...CLOUD_DEPS,
+    query: db.query,
+    one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
+    sleep: async (ms) => sleeps.push(ms),
+    retryDelaysMs: [10, 20],
+    onServiceEvent: () => { throw new Error('recorder down'); },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      return jsonResponse(statuses[calls.length - 1], { error: { message: 'provider detail' } });
+    },
+  });
+
+  await service.send('01012345678');
+  assert.equal(calls.length, 3);
+  assert.deepEqual(sleeps, [10, 20]);
+  assert.equal(extractCloudCode(calls[0]), extractCloudCode(calls[2]));
+  assert.deepEqual(logs, [
+    'WhatsAppCloud provider request failed: channel=whatsapp status=429 attempt=1',
+    'WhatsAppCloud provider request failed: channel=whatsapp status=503 attempt=2',
+  ]);
+  assert.deepEqual(
+    await service.verify('01012345678', extractCloudCode(calls[2])),
+    { ok: true },
+  );
+  assert.ok(!logs.join(' ').includes('cloud-test-token-not-real'));
+  assert.ok(!logs.join(' ').includes('01012345678'));
+});
+
+test('Cloud auth/template errors are safe, invalidate code, and never leak secrets', async () => {
+  const db = fakeDb();
+  const logs = [];
+  const events = [];
+  let calls = 0;
+  const service = createOtpService({
+    apiKey: '',
+    ...CLOUD_DEPS,
+    query: db.query,
+    one: db.one,
+    logger: { error: (...args) => logs.push(args.join(' ')) },
+    onServiceEvent: (event) => events.push(event),
+    fetchImpl: async () => {
+      calls += 1;
+      return jsonResponse(401, {
+        error: { message: 'bad token cloud-test-token-not-real for 201012345678' },
+      });
+    },
+  });
+
+  await assert.rejects(
+    () => service.send('01012345678'),
+    (err) => err instanceof OtpError
+      && err.status === 502
+      && /واتساب/.test(err.message)
+      && !err.message.includes('cloud-test-token-not-real')
+      && !err.message.includes('201012345678'),
+  );
+  assert.equal(calls, 1); // 401 لا يعاد
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').code_hash, null);
+  assert.deepEqual(logs, ['WhatsAppCloud provider request failed: channel=whatsapp status=401 attempt=1']);
+  assert.deepEqual(events, [{
+    type: 'whatsapp_otp', provider: 'cloud', channel: 'whatsapp',
+    purpose: 'verification', action: 'send', status: 'failed', httpStatus: 401,
+  }]);
+  const visible = `${logs.join(' ')} ${JSON.stringify(events)}`;
+  assert.ok(!visible.includes('cloud-test-token-not-real'));
+  assert.ok(!visible.includes('01012345678'));
+});
+
+test('Cloud is not activated without its variables', async () => {
+  // provider=cloud لكن التوكن ناقص ومفتاح OTP.com موجود => يبقى OTP.com.
+  const db = fakeDb();
+  const calls = [];
+  const fallback = createOtpService({
+    apiKey: 'otp-test-key',
+    whatsappProvider: 'cloud',
+    whatsappCloudToken: '',
+    whatsappPhoneNumberId: '123456789012345',
+    whatsappTemplateName: 'sikka_otp',
+    query: db.query,
+    one: db.one,
+    logger: { error: () => {} },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      return jsonResponse(200, { otp_id: 'otp_fallback', channel: 'whatsapp', status: 'pending' });
+    },
+  });
+  assert.equal(fallback.whatsappProvider, 'otpcom');
+  assert.equal(fallback.whatsappCloudEnabled, false);
+  await fallback.send('01012345678');
+  assert.equal(calls[0].url, 'https://api.otp.com/api/v1/otp/send');
+
+  // provider=cloud بلا متغيرات وبلا OTP.com => خطأ آمن، لا إرسال ولا كود محلي.
+  const emptyDb = fakeDb();
+  const events = [];
+  const unconfigured = createOtpService({
+    apiKey: '',
+    whatsappProvider: 'cloud',
+    query: emptyDb.query,
+    one: emptyDb.one,
+    logger: { error: () => {}, log: () => { throw new Error('must not log a local code'); } },
+    onServiceEvent: (event) => events.push(event),
+    fetchImpl: async () => { throw new Error('fetch must not be called'); },
+  });
+  assert.equal(unconfigured.whatsappProvider, 'cloud-unconfigured');
+  assert.equal(unconfigured.whatsappCloudEnabled, false);
+  await assert.rejects(
+    () => unconfigured.send('01012345678'),
+    (err) => err instanceof OtpError && err.status === 503 && /واتساب/.test(err.message),
+  );
+  await assert.rejects(() => unconfigured.resend('01012345678'), OtpError);
+  assert.equal(emptyDb.rows.size, 0);
+  assert.deepEqual(events.map((event) => [event.action, event.status, event.reason]),
+    [['send', 'failed', 'not_configured'], ['resend', 'failed', 'not_configured']]);
+});
+
+test('default provider is OTP.com when its key exists, else Cloud when complete', async () => {
+  const db = fakeDb();
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    return url.includes('graph.facebook.com')
+      ? jsonResponse(200, { messages: [{ id: 'wamid.default' }] })
+      : jsonResponse(200, { otp_id: 'otp_default', channel: 'whatsapp', status: 'pending' });
+  };
+  const withOtpComKey = createOtpService({
+    apiKey: 'otp-test-key',
+    whatsappCloudToken: CLOUD_DEPS.whatsappCloudToken,
+    whatsappPhoneNumberId: CLOUD_DEPS.whatsappPhoneNumberId,
+    whatsappTemplateName: CLOUD_DEPS.whatsappTemplateName,
+    query: db.query, one: db.one, logger: { error: () => {} }, fetchImpl,
+  });
+  assert.equal(withOtpComKey.whatsappProvider, 'otpcom');
+  await withOtpComKey.send('01012345678');
+
+  const cloudOnly = createOtpService({
+    apiKey: '',
+    whatsappCloudToken: CLOUD_DEPS.whatsappCloudToken,
+    whatsappPhoneNumberId: CLOUD_DEPS.whatsappPhoneNumberId,
+    whatsappTemplateName: CLOUD_DEPS.whatsappTemplateName,
+    query: db.query, one: db.one, logger: { error: () => {} }, fetchImpl,
+  });
+  assert.equal(cloudOnly.whatsappProvider, 'cloud');
+  await cloudOnly.send('01012345678');
+
+  assert.deepEqual(urls, [
+    'https://api.otp.com/api/v1/otp/send',
+    'https://graph.facebook.com/v21.0/123456789012345/messages',
+  ]);
 });

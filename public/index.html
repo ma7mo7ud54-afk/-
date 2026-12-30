@@ -40,6 +40,7 @@
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/growth.css" />
   <!-- CSS الخريطة والمزايا غير حرج للـlanding: يتحمّل بالتوازي من غير ما يعطّل أول رسم -->
   <link rel="preload" as="style" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /></noscript>
@@ -106,6 +107,10 @@
         <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8 9.5h8M8 13h5"/></svg></span>
         <span>الدعم</span>
       </button>
+      <button type="button" class="drawer-item" data-growth-open="deliveries">
+        <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg></span>
+        <span>خدمات Sikka</span>
+      </button>
       <button type="button" class="drawer-item" data-drawer-action="wallet">
         <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 7h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M4 7l13-2.4A2 2 0 0 1 19.4 6.5V8"/><circle cx="16.5" cy="13" r="1.3"/></svg></span>
         <span>المحفظة</span>
@@ -116,6 +121,8 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/><path d="M12 14.4V20M4.2 9.5l5.6 1.4M19.8 9.5l-5.6 1.4"/></svg>
       <span id="drawerDriverLabel">وضع السائق</span>
     </button>
+
+    <div class="growth-slot" id="growthDrawerSlot" data-growth-placement="drawer" hidden></div>
 
     <div class="drawer-social" aria-label="مشاركة المنصة">
       <button type="button" data-share-platform="whatsapp" aria-label="مشاركة عبر واتساب" title="مشاركة عبر واتساب">
@@ -161,6 +168,11 @@
         <button class="landing-install-btn" type="button" id="landingInstallBtn">
           <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
         </button>
+        <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
+          <span>خدمات Sikka<small>توصيل طرود · اشتراكات · حسابات شركات · شحن محفظة</small></span>
+          <span class="growth-hub-arrow" aria-hidden="true">‹</span>
+        </button>
+        <div class="growth-slot" id="growthLandingSlot" data-growth-placement="landing" hidden></div>
         <img class="landing-car" src="assets/ride-car-city.webp" alt="عربية Sikka لمشاوير داخل المدينة" width="800" height="272" decoding="async" />
         <ul class="landing-trust">
           <li>سعر واضح قبل الطلب</li>
@@ -530,6 +542,11 @@
           </div>
           <button class="btn-primary rider-request" id="requestBtn" disabled>اطلب سكة</button>
         </div>
+        <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
+          <span>خدمات Sikka<small>وصّل طرد، اشترك، أو اشحن محفظتك</small></span>
+          <span class="growth-hub-arrow" aria-hidden="true">‹</span>
+        </button>
+        <div class="growth-slot" id="growthRiderSheetSlot" data-growth-placement="rider_sheet" hidden></div>
       </div>
     </section>
 
@@ -540,6 +557,8 @@
         <h2>رحلاتي</h2>
       </header>
       <div id="ridesList"></div>
+      <div class="growth-slot" id="growthWaitingSlot" data-growth-placement="waiting_offers" data-growth-dynamic="waiting" hidden></div>
+      <div class="growth-slot" id="growthPostRideSlot" data-growth-placement="post_ride" data-growth-dynamic="post_ride" hidden></div>
     </section>
 
     <!-- شاشة تتبع السواق (للراكب) -->
@@ -639,6 +658,7 @@
           <button type="submit" class="btn-primary full">حفظ عرض السواقين الجدد</button>
         </form>
       </div>
+      <div id="growthAdmin" class="growth-admin" aria-label="إدارة النمو والخدمات"></div>
       <div class="card form" id="adminRidesCard" style="margin-top:14px;">
         <h2>أحدث الرحلات</h2>
         <input id="adminRideSearch" type="text" placeholder="ابحث باسم الراكب أو السواق أو المكان" />
@@ -657,6 +677,7 @@
     <section id="history" class="screen">
       <header class="top-bar"><button class="back" data-go="ride">→</button><h2>سجل الطلبات</h2></header>
       <div id="historyList"><p class="muted center">جاري التحميل...</p></div>
+      <div class="growth-slot" id="growthHistorySlot" data-growth-placement="history_empty" data-growth-dynamic="history_empty" hidden></div>
     </section>
 
     <!-- الأماكن المحفوظة -->
@@ -752,6 +773,7 @@
         <p class="success" id="changePasswordInfo"></p>
         <button type="submit" class="btn-primary full">تغيير كلمة المرور</button>
       </form>
+      <div class="growth-slot" id="growthAccountSlot" data-growth-placement="account" hidden></div>
       <button class="btn-outline full" id="settingsLogoutBtn" type="button" style="margin-top:14px;">تسجيل الخروج</button>
     </section>
 
@@ -802,6 +824,7 @@
         <h2>رحلاتي كسواق</h2>
       </header>
       <div id="driverRidesList"></div>
+      <div class="growth-slot" id="growthDriverIdleSlot" data-growth-placement="driver_idle" data-growth-dynamic="driver_idle" hidden></div>
     </section>
 
   </div>
@@ -816,5 +839,6 @@
   <script defer src="js/drawer.js"></script>
   <script defer src="js/features.js"></script>
   <script defer src="js/pwa.js"></script>
+  <script defer src="js/growth.js"></script>
 </body>
 </html>

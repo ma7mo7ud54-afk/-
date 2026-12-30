@@ -289,7 +289,8 @@ function createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, no
       // يُحصّل من المشاركين أكثر مما يدفعه الراكب فعليًا.
       const fareCents = Math.max(0, grossFareCents
         - Number(ride.loyalty_discount_cents || 0)
-        - Number(ride.coupon_discount_cents || 0));
+        - Number(ride.coupon_discount_cents || 0)
+        - Number(ride.subscription_discount_cents || 0));
       if (!Number.isFinite(grossFareCents) || grossFareCents <= 0 || fareCents <= 0) {
         return { status: 409, error: 'أجرة الرحلة الصافية مش محددة أو الخصومات غطتها كلها' };
       }

@@ -1,0 +1,26 @@
+# أسرار وبيئة محلية — لا تدخل الصورة أبدًا
+.env
+.env.*
+!.env.example
+
+# Git وتاريخه
+.git
+.gitignore
+.github
+
+# تبعيات محلية (تُبنى داخل الصورة بـ npm ci)
+node_modules
+npm-debug.log*
+
+# نسخ احتياطية وملفات قواعد بيانات
+backups
+*.dump
+*.dump.manifest.json
+
+# اختبارات ووثائق ومحررات
+test
+docs
+coverage
+.DS_Store
+.vscode
+.idea

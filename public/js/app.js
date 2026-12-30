@@ -1144,7 +1144,8 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
         route_duration_min: routeEstimate?.duration_min,
         payment_method: document.getElementById('paymentMethod').value,
         ride_type: rideType,
-        ...(window.collectSikkaFeatures ? window.collectSikkaFeatures() : {}),
+         ...(window.collectSikkaFeatures ? window.collectSikkaFeatures() : {}),
+        ...(window.collectSikkaGrowthRideOptions ? window.collectSikkaGrowthRideOptions() : {}),
         ...(collectCouponCode() ? { coupon_code: collectCouponCode() } : {}),
       }),
     });
@@ -1153,7 +1154,7 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
     clearCoupon(false);
-    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
+    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه${data.ride.subscription_discount_cents ? ` — خصم اشتراك ${data.ride.subscription_discount_cents / 100} جنيه` : ''}${data.ride.company_id ? ' — الدفع من محفظة الشركة' : ''}${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
     showToast('تم إرسال طلب المشوار للسواقين');
   } catch (err) {
     hint.textContent = err.message;

@@ -2,6 +2,9 @@ const crypto = require('crypto');
 const net = require('net');
 
 const DEFAULT_BASE_URL = 'https://api.otp.com/api/v1';
+const WHATSAPP_GRAPH_BASE_URL = 'https://graph.facebook.com';
+const DEFAULT_WHATSAPP_API_VERSION = 'v21.0';
+const DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE = 'ar';
 const BREVO_EMAIL_URL = 'https://api.brevo.com/v3/smtp/email';
 const RESEND_EMAIL_URL = 'https://api.resend.com/emails';
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -128,6 +131,16 @@ function brandedEmailContent({ code, fromName, purpose = 'verification' }) {
 
 function createOtpService({
   apiKey = process.env.OTP_COM_API_KEY,
+  // مزود واتساب: 'otpcom' (الافتراضي إن وجد مفتاحه) أو 'cloud' (WhatsApp Cloud API الرسمي).
+  // Cloud لا يُفعَّل إلا باكتمال التوكن ورقم الهاتف التعريفي واسم القالب معًا.
+  whatsappProvider = process.env.WHATSAPP_PROVIDER,
+  whatsappCloudToken = process.env.WHATSAPP_CLOUD_TOKEN,
+  whatsappPhoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID,
+  whatsappTemplateName = process.env.WHATSAPP_TEMPLATE_NAME,
+  whatsappTemplateLanguage = process.env.WHATSAPP_TEMPLATE_LANGUAGE || DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE,
+  whatsappApiVersion = process.env.WHATSAPP_API_VERSION || DEFAULT_WHATSAPP_API_VERSION,
+  // Callback اختياري لتسجيل أحداث إرسال واتساب Cloud (نجاح/فشل) دون أي سر أو رقم كامل أو كود.
+  onServiceEvent,
   resendApiKey = process.env.RESEND_API_KEY,
   brevoApiKey = process.env.BREVO_API_KEY,
   emailFromAddress = process.env.EMAIL_FROM_ADDRESS || 'no-reply@storexia.site',
@@ -155,6 +168,41 @@ function createOtpService({
   const resendEnabled = Boolean(resendKey);
   const brevoEnabled = Boolean(brevoKey);
   const root = String(baseUrl).replace(/\/$/, '');
+
+  const cloudToken = String(whatsappCloudToken || '').trim();
+  const cloudPhoneNumberId = String(whatsappPhoneNumberId || '').trim();
+  const cloudTemplateName = String(whatsappTemplateName || '').trim();
+  const cloudTemplateLanguage = String(whatsappTemplateLanguage || '').trim()
+    || DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE;
+  const cloudApiVersionRaw = String(whatsappApiVersion || '').trim();
+  const cloudApiVersion = /^v\d+\.\d+$/.test(cloudApiVersionRaw)
+    ? cloudApiVersionRaw
+    : DEFAULT_WHATSAPP_API_VERSION;
+  const cloudConfigured = Boolean(cloudToken && cloudPhoneNumberId && cloudTemplateName);
+  const requestedWhatsappProvider = String(whatsappProvider || '').trim().toLowerCase();
+  // اختيار المزود:
+  // - cloud صراحةً + متغيرات كاملة => cloud.
+  // - cloud صراحةً + متغيرات ناقصة => لا يُفعَّل؛ نرجع لـ OTP.com إن وجد مفتاحه،
+  //   وإلا خطأ آمن واضح (لا نسجل الكود محليًا كأن الخدمة شغالة).
+  // - otpcom صراحةً => otpcom (وبلا مفتاح يبقى وضع التجربة المحلي الحالي).
+  // - غير مضبوط => otpcom إن وجد مفتاحه، وإلا cloud إن اكتملت متغيراته، وإلا otpcom/محلي.
+  let resolvedWhatsappProvider;
+  if (requestedWhatsappProvider === 'cloud') {
+    resolvedWhatsappProvider = cloudConfigured ? 'cloud' : (enabled ? 'otpcom' : 'cloud-unconfigured');
+  } else if (requestedWhatsappProvider === 'otpcom') {
+    resolvedWhatsappProvider = 'otpcom';
+  } else {
+    resolvedWhatsappProvider = enabled ? 'otpcom' : (cloudConfigured ? 'cloud' : 'otpcom');
+  }
+  const whatsappCloudEnabled = resolvedWhatsappProvider === 'cloud';
+
+  function recordServiceEvent(event) {
+    if (typeof onServiceEvent !== 'function') return;
+    try {
+      const result = onServiceEvent(event);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch { /* تسجيل الحدث اختياري ولا يكسر إرسال الكود أبدًا */ }
+  }
 
   const retryDelays = (Array.isArray(retryDelaysMs) ? retryDelaysMs : [])
     .map((value) => Math.min(MAX_RETRY_DELAY_MS, Math.max(0, Number(value) || 0)));
@@ -307,8 +355,87 @@ function createOtpService({
     throw providerError(502, 'email');
   }
 
+  // WhatsApp Cloud API الرسمي: لا يوجد verify endpoint عند Meta، لذلك نولّد الكود
+  // محليًا ونحفظه hashed فقط (مثل الإيميل) ونرسله في قالب authentication معتمد:
+  // مكوّن body فيه الكود + زر copy code (sub_type=url) فيه نفس الكود.
+  // إعادة الإرسال تولّد كودًا جديدًا دائمًا وتبطل القديم.
+  async function sendWhatsAppCloud(phone, { purpose = 'verification', ttlMs = OTP_TTL_MS, isResend = false } = {}) {
+    const action = isResend ? 'resend' : 'send';
+    const to = toE164Egypt(phone).slice(1); // Meta تريد الرقم الدولي دون +
+    const code = String(crypto.randomInt(100000, 1000000));
+    await store(phone, {
+      channel: 'whatsapp', purpose, recipient: phone, codeHash: hashEmailCode(code), ttlMs,
+    });
+    const url = `${WHATSAPP_GRAPH_BASE_URL}/${cloudApiVersion}/${encodeURIComponent(cloudPhoneNumberId)}/messages`;
+    const payload = {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to,
+      type: 'template',
+      template: {
+        name: cloudTemplateName,
+        language: { code: cloudTemplateLanguage },
+        components: [
+          { type: 'body', parameters: [{ type: 'text', text: code }] },
+          {
+            type: 'button',
+            sub_type: 'url',
+            index: '0',
+            parameters: [{ type: 'text', text: code }],
+          },
+        ],
+      },
+    };
+
+    async function fail(status, attempt) {
+      await invalidateLocalCode(phone, 'whatsapp', purpose);
+      logProviderFailure(status, 'whatsapp', attempt, 'WhatsAppCloud');
+      recordServiceEvent({
+        type: 'whatsapp_otp', provider: 'cloud', channel: 'whatsapp',
+        purpose, action, status: 'failed', httpStatus: status || null,
+      });
+      throw providerError(status, 'whatsapp');
+    }
+
+    if (typeof fetchImpl !== 'function') return fail(0, 1);
+
+    const maxAttempts = retryDelays.length + 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let response;
+      try {
+        response = await fetchImpl(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${cloudToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch {
+        return fail(0, attempt);
+      }
+      let data = {};
+      try { data = await response.json(); } catch { /* جسم فارغ أو غير JSON: يعالج بالحالة */ }
+      if (response.ok) {
+        recordServiceEvent({
+          type: 'whatsapp_otp', provider: 'cloud', channel: 'whatsapp',
+          purpose, action, status: 'sent',
+          providerMessageId: data?.messages?.[0]?.id || null,
+        });
+        return { channel: 'whatsapp', purpose };
+      }
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt === maxAttempts) return fail(response.status, attempt);
+      logProviderFailure(response.status, 'whatsapp', attempt, 'WhatsAppCloud');
+      await sleep(retryDelay(response, attempt));
+    }
+    return fail(502, maxAttempts);
+  }
+
   async function send(phone, {
     clientIp, channel: rawChannel = 'whatsapp', recipient, purpose: rawPurpose = 'verification',
+    isResend = false,
   } = {}) {
     const channel = normalizeChannel(rawChannel);
     const purpose = normalizePurpose(rawPurpose);
@@ -320,6 +447,21 @@ function createOtpService({
 
     if (channel === 'email' && resendEnabled) return sendBrandedEmail(phone, destination, 'Resend', purpose);
     if (channel === 'email' && brevoEnabled) return sendBrandedEmail(phone, destination, 'Brevo', purpose);
+
+    if (channel === 'whatsapp' && whatsappCloudEnabled) {
+      return sendWhatsAppCloud(phone, { purpose, ttlMs, isResend });
+    }
+    if (channel === 'whatsapp' && resolvedWhatsappProvider === 'cloud-unconfigured') {
+      // طُلب Cloud صراحةً لكن متغيراته ناقصة ولا يوجد OTP.com بديل: خطأ آمن
+      // دون كشف أي متغير ناقص، ودون تسجيل كود محليًا كأن الإرسال نجح.
+      logProviderFailure(0, 'whatsapp', 1, 'WhatsAppCloud');
+      recordServiceEvent({
+        type: 'whatsapp_otp', provider: 'cloud', channel: 'whatsapp',
+        purpose, action: isResend ? 'resend' : 'send', status: 'failed',
+        httpStatus: null, reason: 'not_configured',
+      });
+      throw new OtpError('خدمة إرسال كود واتساب غير مهيأة حاليًا، حاول تاني بعد شوية أو تواصل مع الدعم', 503);
+    }
 
     if (!enabled) {
       const code = String(crypto.randomInt(100000, 1000000));
@@ -361,6 +503,11 @@ function createOtpService({
     const purpose = normalizePurpose(rawPurpose);
     if (channel === 'email' && (resendEnabled || brevoEnabled)) {
       return send(phone, { clientIp, channel, recipient, purpose });
+    }
+    // Cloud لا يعيد إرسال نفس الكود؛ كل resend يولّد كودًا جديدًا ويبطل القديم.
+    if (channel === 'whatsapp'
+      && (whatsappCloudEnabled || resolvedWhatsappProvider === 'cloud-unconfigured')) {
+      return send(phone, { clientIp, channel, recipient, purpose, isResend: true });
     }
     if (!enabled) return send(phone, { clientIp, channel, recipient, purpose });
 
@@ -463,11 +610,16 @@ function createOtpService({
     return recordFailure();
   }
 
-  return { enabled, resendEnabled, brevoEnabled, send, resend, verify };
+  return {
+    enabled, resendEnabled, brevoEnabled,
+    whatsappProvider: resolvedWhatsappProvider, whatsappCloudEnabled,
+    send, resend, verify,
+  };
 }
 
 module.exports = {
   createOtpService, toE164Egypt, normalizeClientIp, OtpError,
   BREVO_EMAIL_URL, RESEND_EMAIL_URL, EMAIL_OTP_TTL_MS, EMAIL_OTP_MAX_ATTEMPTS,
   OTP_MAX_ATTEMPTS, PASSWORD_RESET_OTP_TTL_MS, normalizePurpose,
+  WHATSAPP_GRAPH_BASE_URL, DEFAULT_WHATSAPP_API_VERSION, DEFAULT_WHATSAPP_TEMPLATE_LANGUAGE,
 };
