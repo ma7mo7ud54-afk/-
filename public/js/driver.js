@@ -3,7 +3,7 @@ const originalShowHome = window.showHome;
 window.showHome = function (user) {
   originalShowHome(user);
   const isDriver = user.role === 'driver';
-  document.getElementById('riderActions').style.display = isDriver ? 'none' : '';
+  document.getElementById('riderActions').style.display = user.role === 'rider' ? '' : 'none';
   document.getElementById('driverActions').style.display = isDriver ? '' : 'none';
   if (isDriver) {
     const form = document.getElementById('vehicleForm');
@@ -113,13 +113,13 @@ function buildAvailableCard(ride) {
   const title = document.createElement('div');
   title.style.fontWeight = '700';
   title.style.color = 'var(--red-dark)';
-  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه`;
+  title.textContent = `مشوار ${(ride.route_distance_km ?? ride.distance_km).toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
 
   const meta = document.createElement('div');
   meta.className = 'muted';
   meta.style.margin = '6px 0 10px';
-  const date = new Date(ride.created_at.replace(' ', 'T') + 'Z');
-  meta.textContent = date.toLocaleString('ar-EG');
+  const date = new Date(ride.created_at);
+  meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
 
   const btn = document.createElement('button');
   btn.className = 'btn-primary';
@@ -210,13 +210,13 @@ function buildDriverRideCard(ride) {
   const title = document.createElement('div');
   title.style.fontWeight = '700';
   title.style.color = 'var(--red-dark)';
-  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.price} جنيه`;
+  title.textContent = `مشوار ${(ride.route_distance_km ?? ride.distance_km).toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
 
   const meta = document.createElement('div');
   meta.className = 'muted';
   meta.style.margin = '6px 0 10px';
   const STATUS = { accepted: 'في الطريق للراكب 🚕', arrived: 'وصلت لنقطة الانطلاق 📍', started: 'الرحلة شغالة 🛣️', completed: 'خلصت ✅', cancelled: 'اتلغت ❌' };
-  meta.textContent = STATUS[ride.status] || ride.status;
+  meta.textContent = `${STATUS[ride.status] || ride.status} — ${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`;
 
   card.appendChild(title);
   card.appendChild(meta);

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
+  <div id="toastBox" aria-live="polite"></div>
   <div class="app">
 
     <!-- شاشة الترحيب -->
@@ -98,6 +99,15 @@
         <h2 id="welcomeName">أهلاً</h2>
         <p class="muted" id="roleText"></p>
       </div>
+      <div class="card wallet-card" id="walletCard">
+        <div class="ride-top"><h2>المحفظة الداخلية</h2><strong id="walletBalance">0 جنيه</strong></div>
+        <p class="muted">الدفع الحالي كاش أو من رصيد المحفظة الداخلية فقط.</p>
+        <button class="btn-outline full" id="testTopupBtn" style="display:none; margin-top:10px;">شحن تجريبي للاختبار</button>
+        <div id="walletTransactions" class="wallet-transactions"></div>
+      </div>
+      <div id="adminActions" style="display:none;">
+        <button class="btn-primary full" data-go="admin">لوحة الإدارة</button>
+      </div>
 
       <!-- أزرار الراكب -->
       <div id="riderActions">
@@ -126,10 +136,24 @@
         <button class="back" data-go="home">→</button>
         <h2>اطلب مشوارك</h2>
       </header>
+      <div class="card form search-card">
+        <label>ابحث عن الوجهة بالاسم
+          <input id="placeSearch" type="text" placeholder="مثال: جامعة أسيوط" autocomplete="off" />
+        </label>
+        <div id="placeResults" class="place-results"></div>
+        <p class="muted" id="placeSearchMsg"></p>
+      </div>
       <div id="map"></div>
       <div class="card ride-card">
-        <p class="muted" id="rideHint">اضغط على الخريطة عشان تحدد وجهتك</p>
+        <p class="muted" id="rideHint">ابحث عن وجهتك أو اضغط على الخريطة</p>
         <p id="rideInfo"></p>
+        <label class="payment-label">طريقة الدفع
+          <select id="paymentMethod">
+            <option value="cash">كاش</option>
+            <option value="wallet">المحفظة الداخلية</option>
+          </select>
+        </label>
+        <p class="muted" id="rideWalletBalance"></p>
         <button class="btn-primary" id="requestBtn" disabled>اطلب سكة</button>
       </div>
     </section>
@@ -164,6 +188,35 @@
       <div id="driversList"></div>
     </section>
 
+    <!-- لوحة الإدارة -->
+    <section id="admin" class="screen admin-screen">
+      <header class="top-bar">
+        <button class="back" data-go="home">→</button>
+        <h2>لوحة الإدارة</h2>
+      </header>
+      <div id="adminStats" class="admin-stats"></div>
+      <div class="card form">
+        <h2>المستخدمون</h2>
+        <input id="adminUserSearch" type="text" placeholder="ابحث بالاسم أو الموبايل أو الإيميل" />
+        <select id="adminRoleFilter">
+          <option value="">كل الأدوار</option><option value="rider">ركاب</option>
+          <option value="driver">سواقون</option><option value="admin">إدارة</option>
+        </select>
+        <div id="adminUsers"></div>
+      </div>
+      <div class="card form" style="margin-top:14px;">
+        <h2>أحدث الرحلات</h2>
+        <input id="adminRideSearch" type="text" placeholder="ابحث باسم الراكب أو السواق أو المكان" />
+        <select id="adminRideStatus">
+          <option value="">كل الحالات</option><option value="requested">مطلوبة</option>
+          <option value="accepted">مقبولة</option><option value="arrived">السواق وصل</option>
+          <option value="started">جارية</option><option value="completed">مكتملة</option>
+          <option value="cancelled">ملغية</option>
+        </select>
+        <div id="adminRides"></div>
+      </div>
+    </section>
+
     <!-- شاشة رحلات السواق اللي قبلها -->
     <section id="driverRides" class="screen">
       <header class="top-bar">
@@ -179,5 +232,6 @@
   <script src="js/app.js"></script>
   <script src="js/rides.js"></script>
   <script src="js/driver.js"></script>
+  <script src="js/admin.js"></script>
 </body>
 </html>

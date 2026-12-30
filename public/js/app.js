@@ -1,6 +1,9 @@
 const API = '/api/auth';
 const TOKEN_KEY = 'sikka_token';
 let pendingPhone = null;
+window.currentUser = null;
+let eventSource = null;
+let eventReconnectTimer = null;
 
 // ---------- التنقل بين الشاشات ----------
 function showScreen(id) {
@@ -124,14 +127,107 @@ function saveSession({ token, user }) {
   showHome(user);
 }
 
+function showToast(message) {
+  const box = document.getElementById('toastBox');
+  if (!box || !message) return;
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.textContent = message;
+  box.appendChild(toast);
+  setTimeout(() => toast.remove(), 6000);
+}
+window.showToast = showToast;
+
+async function authFetch(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { ...(options.headers || {}), Authorization: 'Bearer ' + localStorage.getItem(TOKEN_KEY) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
+  return data;
+}
+window.authFetch = authFetch;
+
+async function loadWallet() {
+  if (!localStorage.getItem(TOKEN_KEY)) return;
+  try {
+    const data = await authFetch('/api/wallet');
+    const balance = Number(data.balance || 0).toFixed(2);
+    document.getElementById('walletBalance').textContent = `${balance} جنيه`;
+    const rideBalance = document.getElementById('rideWalletBalance');
+    if (rideBalance) rideBalance.textContent = `رصيد المحفظة الداخلية: ${balance} جنيه`;
+    document.getElementById('testTopupBtn').style.display = data.test_topup_enabled ? '' : 'none';
+    const box = document.getElementById('walletTransactions');
+    box.innerHTML = '';
+    (data.transactions || []).slice(0, 5).forEach((tx) => {
+      const row = document.createElement('div');
+      row.className = 'wallet-tx muted';
+      const amount = (tx.amount_cents / 100).toFixed(2);
+      row.textContent = `${tx.description || tx.type}: ${tx.amount_cents >= 0 ? '+' : ''}${amount} جنيه`;
+      box.appendChild(row);
+    });
+  } catch {}
+}
+window.loadWallet = loadWallet;
+
+document.getElementById('testTopupBtn').addEventListener('click', async () => {
+  const amount = Number(prompt('مبلغ الشحن التجريبي بالجنيه؟'));
+  if (!amount) return;
+  try {
+    await authFetch('/api/wallet/test-topup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount }),
+    });
+    showToast('تم الشحن التجريبي');
+    loadWallet();
+  } catch (err) { alert(err.message); }
+});
+
+async function connectEvents() {
+  if (!localStorage.getItem(TOKEN_KEY) || eventSource) return;
+  try {
+    const { ticket } = await authFetch('/api/events/ticket', { method: 'POST' });
+    eventSource = new EventSource('/api/events?ticket=' + encodeURIComponent(ticket));
+    eventSource.addEventListener('ride', (event) => {
+      let data = {};
+      try { data = JSON.parse(event.data); } catch {}
+      if (data.message) showToast(data.message);
+      if (typeof loadRides === 'function' && document.getElementById('rides').classList.contains('active')) loadRides();
+      if (typeof loadAvailableRides === 'function' && document.getElementById('drivers').classList.contains('active')) loadAvailableRides();
+      if (typeof loadDriverRides === 'function' && document.getElementById('driverRides').classList.contains('active')) loadDriverRides();
+      if (data.type === 'ride_completed') loadWallet();
+    });
+    eventSource.onerror = () => {
+      eventSource.close(); eventSource = null;
+      clearTimeout(eventReconnectTimer);
+      if (localStorage.getItem(TOKEN_KEY)) eventReconnectTimer = setTimeout(connectEvents, 5000);
+    };
+  } catch {
+    clearTimeout(eventReconnectTimer);
+    if (localStorage.getItem(TOKEN_KEY)) eventReconnectTimer = setTimeout(connectEvents, 5000);
+  }
+}
+function disconnectEvents() {
+  clearTimeout(eventReconnectTimer);
+  if (eventSource) eventSource.close();
+  eventSource = null;
+}
+
 function showHome(user) {
+  window.currentUser = user;
   document.getElementById('welcomeName').textContent = `أهلاً يا ${user.full_name} 👋`;
   document.getElementById('roleText').textContent =
-    user.role === 'driver' ? 'حسابك: سواق' : 'حسابك: راكب';
+    user.role === 'driver' ? 'حسابك: سواق' : user.role === 'admin' ? 'حسابك: إدارة' : 'حسابك: راكب';
+  document.getElementById('adminActions').style.display = user.role === 'admin' ? '' : 'none';
+  document.getElementById('walletCard').style.display = user.role === 'admin' ? 'none' : '';
   showScreen('home');
+  loadWallet();
+  connectEvents();
 }
 
 document.getElementById('logoutBtn').addEventListener('click', () => {
+  disconnectEvents();
+  window.currentUser = null;
   localStorage.removeItem(TOKEN_KEY);
   showScreen('welcome');
 });
@@ -158,6 +254,13 @@ let map = null;
 let myPos = null;
 let destPos = null;
 let destMarker = null;
+let pickupMarker = null;
+let routeLine = null;
+let pickupLabel = 'نقطة الانطلاق';
+let destLabel = 'الوجهة';
+let routeEstimate = null;
+let routeRequestSeq = 0;
+let placeSearchTimer = null;
 
 function initRideMap() {
   if (map) {
@@ -176,8 +279,9 @@ function initRideMap() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         myPos = [pos.coords.latitude, pos.coords.longitude];
+        pickupLabel = 'موقعي الحالي';
         map.setView(myPos, 15);
-        L.marker(myPos).addTo(map).bindPopup('أنت هنا').openPopup();
+        pickupMarker = L.marker(myPos).addTo(map).bindPopup('أنت هنا').openPopup();
         updateRideInfo();
       },
       () => {
@@ -189,16 +293,54 @@ function initRideMap() {
   }
 
   map.on('click', (e) => {
-    destPos = [e.latlng.lat, e.latlng.lng];
-    if (destMarker) {
-      destMarker.setLatLng(destPos);
-    } else {
-      destMarker = L.marker(destPos).addTo(map);
-    }
-    document.getElementById('rideHint').textContent = 'تمام، الوجهة اتحددت';
-    updateRideInfo();
+    setDestination([e.latlng.lat, e.latlng.lng], 'وجهة محددة من الخريطة');
   });
 }
+
+function setDestination(pos, label) {
+  destPos = pos;
+  destLabel = label || 'الوجهة';
+  if (map) {
+    if (destMarker) destMarker.setLatLng(destPos);
+    else destMarker = L.marker(destPos).addTo(map);
+    destMarker.bindPopup(destLabel).openPopup();
+  }
+  document.getElementById('rideHint').textContent = `الوجهة: ${destLabel}`;
+  updateRideInfo();
+}
+
+document.getElementById('placeSearch').addEventListener('input', (e) => {
+  clearTimeout(placeSearchTimer);
+  const q = e.target.value.trim();
+  const results = document.getElementById('placeResults');
+  const msg = document.getElementById('placeSearchMsg');
+  results.innerHTML = '';
+  if (q.length < 3) { msg.textContent = q ? 'اكتب 3 حروف على الأقل' : ''; return; }
+  msg.textContent = 'جاري البحث...';
+  placeSearchTimer = setTimeout(async () => {
+    try {
+      const start = myPos || (map ? [map.getCenter().lat, map.getCenter().lng] : null);
+      const params = new URLSearchParams({ q });
+      if (start) { params.set('lat', start[0]); params.set('lng', start[1]); }
+      const data = await authFetch('/api/geo/search?' + params);
+      results.innerHTML = '';
+      msg.textContent = data.places.length ? 'اختار الوجهة:' : 'مفيش نتائج، جرّب اسم أوضح أو حدد من الخريطة';
+      data.places.forEach((place) => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'place-result'; btn.textContent = place.label;
+        btn.addEventListener('click', () => {
+          document.getElementById('placeSearch').value = place.label;
+          results.innerHTML = ''; msg.textContent = '';
+          if (map) map.setView([place.lat, place.lng], 15);
+          setDestination([place.lat, place.lng], place.label);
+        });
+        results.appendChild(btn);
+      });
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  }, 450);
+});
 
 function distanceKm(a, b) {
   const R = 6371;
@@ -211,22 +353,41 @@ function distanceKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-function updateRideInfo() {
+async function updateRideInfo() {
   const info = document.getElementById('rideInfo');
   const btn = document.getElementById('requestBtn');
-
   const start = myPos || [map.getCenter().lat, map.getCenter().lng];
   if (!destPos) {
     info.textContent = '';
     btn.disabled = true;
+    routeEstimate = null;
     return;
   }
-
-  const km = distanceKm(start, destPos);
-  const price = Math.max(15, Math.round(km * 8 + 10));
-
-  info.textContent = `المسافة: ${km.toFixed(1)} كم — السعر التقديري: ${price} جنيه`;
+  const seq = ++routeRequestSeq;
+  btn.disabled = true;
+  info.textContent = 'جاري حساب الطريق والوقت...';
+  const straightKm = distanceKm(start, destPos);
+  let estimate = {
+    source: 'fallback', distance_km: straightKm,
+    duration_min: Math.max(3, (straightKm / 30) * 60),
+    price: Math.max(15, Math.round(straightKm * 8 + 10)),
+    geometry: [start, destPos],
+  };
+  try {
+    estimate = await authFetch('/api/geo/route', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pickup: { lat: start[0], lng: start[1] }, dest: { lat: destPos[0], lng: destPos[1] } }),
+    });
+  } catch {}
+  if (seq !== routeRequestSeq) return;
+  routeEstimate = estimate;
+  if (routeLine) routeLine.remove();
+  routeLine = L.polyline(estimate.geometry || [start, destPos], { color: '#A8173A', weight: 5 }).addTo(map);
+  map.fitBounds(routeLine.getBounds(), { padding: [35, 35] });
+  const mins = Math.max(1, Math.round(estimate.duration_min));
+  info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — السعر: ${estimate.price} جنيه${estimate.source === 'fallback' ? ' (تقدير مباشر)' : ''}`;
   btn.disabled = false;
+  loadWallet();
 }
 
 document.getElementById('requestBtn').addEventListener('click', async () => {
@@ -255,13 +416,19 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
       body: JSON.stringify({
         pickup: { lat: start[0], lng: start[1] },
         dest: { lat: destPos[0], lng: destPos[1] },
+        pickup_label: pickupLabel,
+        dest_label: destLabel,
+        route_distance_km: routeEstimate?.distance_km,
+        route_duration_min: routeEstimate?.duration_min,
+        payment_method: document.getElementById('paymentMethod').value,
       }),
     });
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
-    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه`;
+    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
+    showToast('تم إرسال طلب المشوار للسواقين');
   } catch (err) {
     hint.textContent = err.message;
   } finally {

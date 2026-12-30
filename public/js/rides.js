@@ -57,7 +57,7 @@ function buildRideCard(ride) {
 
   const title = document.createElement('div');
   title.className = 'ride-title';
-  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه`;
+  title.textContent = `مشوار ${(ride.route_distance_km ?? ride.distance_km).toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
 
   const badge = document.createElement('span');
   badge.className = `status-badge status-${ride.status}`;
@@ -69,8 +69,8 @@ function buildRideCard(ride) {
   const meta = document.createElement('div');
   meta.className = 'muted';
   meta.style.marginTop = '8px';
-  const date = new Date(ride.created_at.replace(' ', 'T') + 'Z');
-  meta.textContent = date.toLocaleString('ar-EG');
+  const date = new Date(ride.created_at);
+  meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
 
   card.appendChild(top);
   card.appendChild(meta);
@@ -205,7 +205,7 @@ async function fetchTrack(rideId) {
       L.marker(driverPos).addTo(trackLayer).bindPopup('السواق 🚕');
 
       if (data.location_at) {
-        const t = new Date(data.location_at.replace(' ', 'T') + 'Z');
+        const t = new Date(data.location_at);
         info.textContent = `آخر تحديث للمكان: ${t.toLocaleTimeString('ar-EG')}`;
       } else {
         info.textContent = 'السواق بعت مكانه';

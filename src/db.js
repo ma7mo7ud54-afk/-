@@ -1,84 +1,211 @@
-const Database = require('better-sqlite3');
+const { Pool } = require('pg');
 
-const db = new Database(process.env.DB_PATH || 'sikka.db');
-db.pragma('journal_mode = WAL');
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  throw new Error('DATABASE_URL مش موجود. عيّنه لرابط PostgreSQL من Neon أو قاعدة محلية.');
+}
 
-db.exec(`
+function sslConfig(connectionString) {
+  if (process.env.PGSSLMODE === 'disable') return false;
+  try {
+    const url = new URL(connectionString);
+    const sslMode = url.searchParams.get('sslmode');
+    if (sslMode === 'disable') return false;
+    if (['localhost', '127.0.0.1', '::1'].includes(url.hostname) && !sslMode) return false;
+  } catch {
+    // Let pg report a malformed connection string when the pool is first used.
+  }
+  // Neon and most hosted Postgres providers require TLS. Their pooled URLs
+  // normally include sslmode=require; this also protects URLs without it.
+  return { rejectUnauthorized: process.env.PGSSL_REJECT_UNAUTHORIZED !== 'false' };
+}
+
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: sslConfig(DATABASE_URL),
+  max: Math.max(1, Number(process.env.PG_POOL_MAX || 5)),
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+});
+
+pool.on('error', (err) => {
+  console.error('PostgreSQL pool error:', err.message);
+});
+
+async function query(text, params = [], client = pool) {
+  return client.query(text, params);
+}
+
+async function one(text, params = [], client = pool) {
+  const result = await query(text, params, client);
+  return result.rows[0] || null;
+}
+
+async function many(text, params = [], client = pool) {
+  const result = await query(text, params, client);
+  return result.rows;
+}
+
+async function tx(callback) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await callback(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* preserve original error */ }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id SERIAL PRIMARY KEY,
     full_name TEXT NOT NULL,
     phone TEXT UNIQUE NOT NULL,
     email TEXT UNIQUE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('rider', 'driver')),
-    created_at TEXT DEFAULT (datetime('now'))
-  );
-
-  CREATE TABLE IF NOT EXISTS rides (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    rider_id INTEGER NOT NULL,
-    pickup_lat REAL NOT NULL,
-    pickup_lng REAL NOT NULL,
-    dest_lat REAL NOT NULL,
-    dest_lng REAL NOT NULL,
-    distance_km REAL NOT NULL,
-    price INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'requested',
-    created_at TEXT DEFAULT (datetime('now')),
-    FOREIGN KEY (rider_id) REFERENCES users(id)
+    role TEXT NOT NULL CHECK (role IN ('rider', 'driver', 'admin')),
+    verified BOOLEAN NOT NULL DEFAULT TRUE,
+    vehicle_model TEXT,
+    vehicle_color TEXT,
+    plate_number TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    wallet_balance_cents INTEGER NOT NULL DEFAULT 0 CHECK (wallet_balance_cents >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
 
   CREATE TABLE IF NOT EXISTS otps (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    phone TEXT NOT NULL,
+    id SERIAL PRIMARY KEY,
+    phone TEXT UNIQUE NOT NULL,
     code TEXT NOT NULL,
-    expires_at INTEGER NOT NULL
+    expires_at BIGINT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
-`);
 
-// إضافة الأعمدة الجديدة لو مش موجودة
-const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-if (!userCols.includes('verified')) {
-  db.exec('ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 1');
-}
+  CREATE TABLE IF NOT EXISTS rides (
+    id SERIAL PRIMARY KEY,
+    rider_id INTEGER NOT NULL REFERENCES users(id),
+    driver_id INTEGER REFERENCES users(id),
+    pickup_lat DOUBLE PRECISION NOT NULL,
+    pickup_lng DOUBLE PRECISION NOT NULL,
+    dest_lat DOUBLE PRECISION NOT NULL,
+    dest_lng DOUBLE PRECISION NOT NULL,
+    distance_km DOUBLE PRECISION NOT NULL,
+    price INTEGER NOT NULL CHECK (price >= 0),
+    final_price INTEGER CHECK (final_price IS NULL OR final_price >= 0),
+    accepted_offer_id INTEGER,
+    status TEXT NOT NULL DEFAULT 'requested'
+      CHECK (status IN ('requested', 'accepted', 'arrived', 'started', 'completed', 'cancelled')),
+    rating INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+    driver_lat DOUBLE PRECISION,
+    driver_lng DOUBLE PRECISION,
+    location_at TIMESTAMPTZ,
+    arrived_at TIMESTAMPTZ,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    pickup_label TEXT,
+    dest_label TEXT,
+    route_distance_km DOUBLE PRECISION,
+    route_duration_min DOUBLE PRECISION,
+    payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash', 'wallet')),
+    payment_status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (payment_status IN ('pending', 'paid', 'cash_due')),
+    commission_cents INTEGER NOT NULL DEFAULT 0 CHECK (commission_cents >= 0),
+    driver_earning_cents INTEGER NOT NULL DEFAULT 0 CHECK (driver_earning_cents >= 0),
+    paid_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
 
-for (const col of ['vehicle_model', 'vehicle_color', 'plate_number']) {
-  if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
-}
-
-const rideCols = db.prepare('PRAGMA table_info(rides)').all().map((c) => c.name);
-if (!rideCols.includes('driver_id')) {
-  db.exec('ALTER TABLE rides ADD COLUMN driver_id INTEGER');
-}
-if (!rideCols.includes('rating')) {
-  db.exec('ALTER TABLE rides ADD COLUMN rating INTEGER');
-}
-if (!rideCols.includes('driver_lat')) {
-  db.exec('ALTER TABLE rides ADD COLUMN driver_lat REAL');
-}
-if (!rideCols.includes('driver_lng')) {
-  db.exec('ALTER TABLE rides ADD COLUMN driver_lng REAL');
-}
-if (!rideCols.includes('location_at')) {
-  db.exec('ALTER TABLE rides ADD COLUMN location_at TEXT');
-}
-
-for (const [col, type] of [['final_price','INTEGER'],['accepted_offer_id','INTEGER'],['arrived_at','TEXT'],['started_at','TEXT'],['completed_at','TEXT']]) {
-  if (!rideCols.includes(col)) db.exec(`ALTER TABLE rides ADD COLUMN ${col} ${type}`);
-}
-
-db.exec(`
   CREATE TABLE IF NOT EXISTS ride_offers (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ride_id INTEGER NOT NULL REFERENCES rides(id),
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
     driver_id INTEGER NOT NULL REFERENCES users(id),
-    price INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected','withdrawn')),
-    created_at TEXT DEFAULT (datetime('now')),
-    updated_at TEXT DEFAULT (datetime('now')),
-    UNIQUE(ride_id, driver_id)
+    price INTEGER NOT NULL CHECK (price >= 0),
+    status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending', 'accepted', 'rejected', 'withdrawn')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (ride_id, driver_id)
   );
-  CREATE INDEX IF NOT EXISTS idx_ride_offers_ride ON ride_offers(ride_id, status);
-`);
 
-module.exports = db;
+  CREATE TABLE IF NOT EXISTS wallet_transactions (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    ride_id INTEGER REFERENCES rides(id),
+    type TEXT NOT NULL CHECK (type IN ('test_topup', 'ride_debit', 'ride_credit', 'adjustment')),
+    amount_cents INTEGER NOT NULL,
+    balance_after_cents INTEGER NOT NULL CHECK (balance_after_cents >= 0),
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, ride_id, type)
+  );
+
+  -- Additive, idempotent migrations for databases created by an earlier
+  -- PostgreSQL version of this schema.
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT TRUE;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_model TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_color TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_number TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_id INTEGER REFERENCES users(id);
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rating INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_lat DOUBLE PRECISION;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_lng DOUBLE PRECISION;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS location_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS final_price INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS accepted_offer_id INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS arrived_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS pickup_label TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS dest_label TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS route_distance_km DOUBLE PRECISION;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS route_duration_min DOUBLE PRECISION;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NULL DEFAULT 'cash';
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'pending';
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS commission_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_earning_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'rides_accepted_offer_id_fk'
+    ) THEN
+      ALTER TABLE rides
+        ADD CONSTRAINT rides_accepted_offer_id_fk
+        FOREIGN KEY (accepted_offer_id) REFERENCES ride_offers(id);
+    END IF;
+  END $$;
+
+  CREATE INDEX IF NOT EXISTS idx_rides_status_created ON rides(status, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_rides_rider_created ON rides(rider_id, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_rides_driver_created ON rides(driver_id, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_ride_offers_ride ON ride_offers(ride_id, status);
+  CREATE INDEX IF NOT EXISTS idx_wallet_transactions_user ON wallet_transactions(user_id, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
+`;
+
+let initPromise;
+function initDb() {
+  if (!initPromise) {
+    initPromise = pool.query(SCHEMA_SQL).then(() => undefined).catch((err) => {
+      initPromise = undefined;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+async function healthCheck() {
+  await pool.query('SELECT 1');
+  return true;
+}
+
+module.exports = { pool, query, one, many, tx, initDb, healthCheck };
