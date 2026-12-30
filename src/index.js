@@ -2,10 +2,10 @@ require('dotenv').config();
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query, one, many, tx, initDb, healthCheck } = require('./db');
-const { createOtpService, OtpError } = require('./otp');
+const { createOtpService } = require('./otp');
+const { createAuthRouter } = require('./auth');
 const { verificationState } = require('./verification');
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -32,9 +32,6 @@ app.get('/health', async (req, res) => {
 // الواجهة (مجلد public)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
-const PHONE_RE = /^01[0125][0-9]{8}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
 function signToken(user) {
   return jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
 }
@@ -52,10 +49,6 @@ function publicUser(u) {
     wallet_balance_cents: Number(u.wallet_balance_cents || 0),
     wallet_balance: Number(u.wallet_balance_cents || 0) / 100,
   };
-}
-
-function normalizeEmail(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
 // ---------- إشعارات SSE ----------
@@ -166,257 +159,12 @@ app.get('/api/events', async (req, res, next) => {
 });
 
 // ---------- كودا التحقق: واتساب + إيميل ----------
-// واتساب عبر OTP.com بوجود OTP_COM_API_KEY. الإيميل عبر Brevo باسم
-// Sikka Safe Speed بوجود BREVO_API_KEY، ويُحفظ الكود hashed فقط.
-// من غير مفاتيح الإرسال يبقى وضع التجربة المحلي في سجل السيرفر فقط.
+// واتساب عبر OTP.com بوجود OTP_COM_API_KEY. الإيميل عبر Resend ثم Brevo
+// باسم Sikka Safe Speed، ويُحفظ الكود المحلي hashed فقط. أكواد تأكيد
+// التسجيل منفصلة عن أكواد استعادة كلمة المرور بـ purpose في قاعدة البيانات.
 const otpService = createOtpService({ query, one });
 
-function verificationPayload(user, extra = {}) {
-  const verification = verificationState(user);
-  return {
-    needs_verification: !verification.verified,
-    phone: user.phone,
-    email: user.email,
-    verification,
-    channels: (otpService.enabled || otpService.brevoEnabled) ? ['whatsapp', 'email'] : ['local'],
-    ...extra,
-  };
-}
-
-async function sendPendingCodes(user, clientIp) {
-  const state = verificationState(user);
-  const errors = [];
-  if (!state.phone_verified) {
-    try {
-      await otpService.send(user.phone, { clientIp, channel: 'whatsapp' });
-    } catch (err) { errors.push(err); }
-  }
-  if (!state.email_verified) {
-    if (!user.email) {
-      errors.push(new OtpError('لازم تسجل الإيميل الأول عشان نبعت كود تأكيده', 400));
-    } else {
-      try {
-        await otpService.send(user.phone, { clientIp, channel: 'email', recipient: user.email });
-      } catch (err) { errors.push(err); }
-    }
-  }
-  if (errors.length) throw errors[0];
-}
-
-function sendOtpError(res, err, user) {
-  if (err instanceof OtpError) {
-    return res.status(err.status).json({
-      error: err.message,
-      ...(user ? verificationPayload(user) : {}),
-    });
-  }
-  throw err;
-}
-
-// ---------- الحسابات ----------
-
-app.post('/api/auth/register', async (req, res) => {
-  const { full_name, phone, password, role = 'rider' } = req.body || {};
-  const email = normalizeEmail(req.body?.email);
-
-  if (!full_name || !phone || !email || !password) {
-    return res.status(400).json({ error: 'الاسم والموبايل والإيميل وكلمة السر مطلوبين' });
-  }
-  if (!PHONE_RE.test(phone)) {
-    return res.status(400).json({ error: 'رقم الموبايل مش صحيح' });
-  }
-  if (!EMAIL_RE.test(email)) {
-    return res.status(400).json({ error: 'الإيميل مش صحيح' });
-  }
-  if (typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: 'كلمة السر لازم تكون 8 حروف على الأقل' });
-  }
-  if (!['rider', 'driver'].includes(role)) {
-    return res.status(400).json({ error: 'نوع الحساب مش صحيح' });
-  }
-
-  const byPhone = await one('SELECT * FROM users WHERE phone = $1', [phone]);
-  const byEmail = await one('SELECT * FROM users WHERE lower(email) = $1', [email]);
-
-  if (byEmail && (!byPhone || byEmail.id !== byPhone.id)) {
-    return res.status(409).json({ error: 'الموبايل أو الإيميل مسجل قبل كده' });
-  }
-
-  if (byPhone) {
-    if (verificationState(byPhone).verified) {
-      return res.status(409).json({ error: 'الموبايل أو الإيميل مسجل قبل كده' });
-    }
-    // إعادة محاولة لحساب لم يكتمل تأكيده: حدّث الإيميل إن تغيّر وأعد
-    // تأكيده، ثم أرسل أكواد القنوات غير المؤكدة فقط.
-    const sameEmail = normalizeEmail(byPhone.email) === email;
-    const user = await one(
-      `UPDATE users
-          SET email = $1,
-              email_verified = CASE WHEN $2 THEN email_verified ELSE FALSE END,
-              verified = FALSE
-        WHERE id = $3 RETURNING *`,
-      [email, sameEmail, byPhone.id],
-    );
-    try {
-      await sendPendingCodes(user, req.ip);
-    } catch (err) {
-      return sendOtpError(res, err, user);
-    }
-    return res.json(verificationPayload(user));
-  }
-
-  const hash = await bcrypt.hash(password, 10);
-  let user;
-  try {
-    user = await one(
-      `INSERT INTO users
-         (full_name, phone, email, password_hash, role, verified, phone_verified, email_verified)
-       VALUES ($1, $2, $3, $4, $5, FALSE, FALSE, FALSE)
-       RETURNING *`,
-      [String(full_name).trim(), phone, email, hash, role],
-    );
-  } catch (err) {
-    if (err.code === '23505') return res.status(409).json({ error: 'الموبايل أو الإيميل مسجل قبل كده' });
-    throw err;
-  }
-
-  try {
-    await sendPendingCodes(user, req.ip);
-  } catch (err) {
-    // الحساب اتسجل غير مفعّل، لكن لا نرجع نجاحًا ما دام كود لم يُرسل؛
-    // الواجهة تفتح شاشة التأكيد ويمكن إعادة إرسال كل كود وحده.
-    return sendOtpError(res, err, user);
-  }
-  return res.status(201).json(verificationPayload(user));
-});
-
-app.post('/api/auth/verify', async (req, res) => {
-  const { phone, code } = req.body || {};
-  const channel = req.body?.channel === 'email' ? 'email' : 'whatsapp';
-  const existing = await one('SELECT * FROM users WHERE phone = $1', [phone || '']);
-  if (!existing) return res.status(404).json({ error: 'الحساب مش موجود' });
-  if (existing.is_active === false) return res.status(403).json({ error: 'الحساب متوقف، تواصل مع الإدارة' });
-
-  const before = verificationState(existing);
-  if (before.verified) {
-    return res.json({ token: signToken(existing), user: publicUser(existing), verification: before });
-  }
-  const already = channel === 'email' ? before.email_verified : before.phone_verified;
-  if (!already) {
-    const check = await otpService.verify(phone, code, { channel });
-    if (!check.ok) {
-      return res.status(check.status).json({ error: check.error, ...verificationPayload(existing) });
-    }
-  }
-
-  const column = channel === 'email' ? 'email_verified' : 'phone_verified';
-  const user = await tx(async (client) => {
-    const locked = await one('SELECT * FROM users WHERE phone = $1 FOR UPDATE', [phone], client);
-    if (!locked) return null;
-    const updated = await one(
-      `UPDATE users SET ${column} = TRUE WHERE id = $1 RETURNING *`,
-      [locked.id], client,
-    );
-    const state = verificationState(updated);
-    const finalUser = state.phone_verified && state.email_verified
-      ? await one('UPDATE users SET verified = TRUE WHERE id = $1 RETURNING *', [locked.id], client)
-      : updated;
-    await query('DELETE FROM otps WHERE phone = $1 AND channel = $2', [phone, channel], client);
-    return finalUser;
-  });
-  if (!user) return res.status(404).json({ error: 'الحساب مش موجود' });
-
-  const state = verificationState(user);
-  if (!state.verified) {
-    return res.json({
-      ok: true,
-      channel,
-      message: channel === 'email' ? 'تم تأكيد الإيميل، فاضل تأكيد واتساب' : 'تم تأكيد واتساب، فاضل تأكيد الإيميل',
-      ...verificationPayload(user),
-    });
-  }
-  return res.json({ token: signToken(user), user: publicUser(user), verification: state });
-});
-
-app.post('/api/auth/resend', async (req, res) => {
-  const { phone } = req.body || {};
-  const channel = req.body?.channel === 'email' ? 'email' : 'whatsapp';
-  const user = await one('SELECT * FROM users WHERE phone = $1', [phone || '']);
-  if (!user) return res.status(404).json({ error: 'الحساب مش موجود' });
-  const state = verificationState(user);
-  if (state.verified) return res.status(400).json({ error: 'الحساب متفعل قبل كده' });
-  if (channel === 'email' && state.email_verified) {
-    return res.status(400).json({ error: 'الإيميل متأكد قبل كده', ...verificationPayload(user) });
-  }
-  if (channel === 'whatsapp' && state.phone_verified) {
-    return res.status(400).json({ error: 'الموبايل متأكد قبل كده', ...verificationPayload(user) });
-  }
-  if (channel === 'email' && !user.email) {
-    return res.status(400).json({ error: 'لازم تسجل الإيميل الأول عشان نبعت كود تأكيده', ...verificationPayload(user) });
-  }
-  try {
-    await otpService.resend(phone, { clientIp: req.ip, channel, recipient: user.email });
-  } catch (err) {
-    return sendOtpError(res, err, user);
-  }
-  return res.json({
-    ok: true,
-    channel: (otpService.enabled || (channel === 'email' && otpService.brevoEnabled)) ? channel : 'local',
-    delivery_channel: channel,
-    ...verificationPayload(user),
-  });
-});
-
-app.post('/api/auth/login', async (req, res) => {
-  const { phone, password } = req.body || {};
-  const user = await one('SELECT * FROM users WHERE phone = $1', [phone || '']);
-  const ok = user && (await bcrypt.compare(password || '', user.password_hash));
-  if (!ok) return res.status(401).json({ error: 'الموبايل أو كلمة السر غلط' });
-  if (user.is_active === false) return res.status(403).json({ error: 'الحساب متوقف، تواصل مع الإدارة' });
-  if (!verificationState(user).verified) {
-    let sendError = null;
-    try {
-      await sendPendingCodes(user, req.ip);
-    } catch (err) {
-      if (!(err instanceof OtpError)) throw err;
-      sendError = err.message;
-    }
-    return res.status(403).json({
-      error: sendError || 'لازم تأكد الموبايل على واتساب والإيميل الأول',
-      ...verificationPayload(user),
-    });
-  }
-  return res.json({ token: signToken(user), user: publicUser(user) });
-});
-
-app.get('/api/auth/me', requireAuth, async (req, res) => {
-  const user = await one('SELECT * FROM users WHERE id = $1', [req.user.id]);
-  if (!user) return res.status(404).json({ error: 'المستخدم مش موجود' });
-  return res.json({ user: publicUser(user) });
-});
-
-// تحديث بيانات عربية السواق
-app.patch('/api/auth/profile', requireAuth, async (req, res) => {
-  if (req.user.role !== 'driver') return res.status(403).json({ error: 'بيانات العربية للسواقين بس' });
-  const fields = ['vehicle_model', 'vehicle_color', 'plate_number'];
-  const values = {};
-  for (const field of fields) {
-    if (req.body?.[field] === undefined) continue;
-    if (typeof req.body[field] !== 'string') return res.status(400).json({ error: 'بيانات العربية مش صحيحة' });
-    const value = req.body[field].trim();
-    if (value.length > 60) return res.status(400).json({ error: 'بيانات العربية طويلة زيادة' });
-    values[field] = value || null;
-  }
-  if (!Object.keys(values).length) return res.status(400).json({ error: 'مفيش بيانات للتحديث' });
-  const keys = Object.keys(values);
-  const sets = keys.map((field, index) => `${field} = $${index + 1}`).join(', ');
-  const user = await one(
-    `UPDATE users SET ${sets} WHERE id = $${keys.length + 1} RETURNING *`,
-    [...Object.values(values), req.user.id],
-  );
-  return res.json({ user: publicUser(user) });
-});
-
+app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, publicUser, requireAuth }));
 
 // ---------- البحث عن الأماكن والطريق ----------
 const geoCache = new Map();

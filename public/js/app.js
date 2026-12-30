@@ -71,12 +71,56 @@ async function runOnce(owner, button, loadingText, action) {
   }
 }
 
+// صور سيارات شبه واقعية شفافة تُضاف لاحقًا بنفس الأسماء؛ حتى تصل،
+// تبقى الأيقونة الاحتياطية ولا تظهر أيقونة صورة مكسورة.
+document.querySelectorAll('[data-car-image]').forEach((image) => {
+  const slot = image.closest('[data-car-image-slot]');
+  const showImage = () => {
+    image.hidden = false;
+    slot?.classList.add('has-image');
+  };
+  const hideImage = () => {
+    image.hidden = true;
+    slot?.classList.remove('has-image');
+  };
+  image.addEventListener('load', showImage);
+  image.addEventListener('error', hideImage);
+  if (image.complete && image.naturalWidth > 0) showImage();
+});
+
+// ---------- إظهار/إخفاء كلمة المرور ----------
+document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const field = button.closest('.password-field');
+    const input = field?.querySelector('input');
+    if (!input) return;
+    const willShow = input.type === 'password';
+    input.type = willShow ? 'text' : 'password';
+    button.classList.toggle('is-visible', willShow);
+    button.setAttribute('aria-pressed', String(willShow));
+    const label = willShow ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    input.focus({ preventScroll: true });
+  });
+});
+
+function prefillIdentifier(identifier) {
+  const value = String(identifier || '').trim();
+  if (!value) return;
+  document.querySelector('#loginForm [name="identifier"]').value = value;
+  document.querySelector('#forgotPasswordForm [name="identifier"]').value = value;
+  document.querySelector('#resetPasswordForm [name="identifier"]').value = value;
+}
+
 // ---------- إنشاء حساب ----------
 document.getElementById('registerForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target;
   const errorEl = document.getElementById('registerError');
+  const accountActions = document.getElementById('registerAccountActions');
   errorEl.textContent = '';
+  accountActions.hidden = true;
 
   const body = {
     full_name: form.full_name.value.trim(),
@@ -97,10 +141,17 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
         document.getElementById('verifyError').textContent = err.message;
       } else {
         errorEl.textContent = err.message;
+        if (err.data?.account_exists) {
+          prefillIdentifier(body.phone);
+          accountActions.hidden = false;
+        }
       }
     }
   });
 });
+
+document.getElementById('registerGoLogin').addEventListener('click', () => showScreen('login'));
+document.getElementById('registerGoRecovery').addEventListener('click', () => showScreen('forgotPassword'));
 
 // ---------- تسجيل الدخول ----------
 document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -113,7 +164,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   await runOnce(form, submitButton, 'جاري تسجيل الدخول...', async () => {
     try {
       const data = await post('/login', {
-        phone: form.phone.value.trim(),
+        identifier: form.identifier.value.trim(),
         password: form.password.value,
       });
       saveSession(data);
@@ -124,6 +175,73 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
       } else {
         errorEl.textContent = err.message;
       }
+    }
+  });
+});
+
+// ---------- استعادة كلمة المرور ----------
+async function requestRecovery(identifier, owner, button) {
+  const errorEl = document.getElementById('forgotPasswordError');
+  const infoEl = document.getElementById('forgotPasswordInfo');
+  errorEl.textContent = '';
+  infoEl.textContent = '';
+  let result = null;
+  await runOnce(owner, button, 'جاري إرسال كود الاستعادة...', async () => {
+    try {
+      result = await post('/forgot-password', { identifier });
+      prefillIdentifier(identifier);
+      document.getElementById('resetPasswordInfo').textContent = result.message
+        || 'دخّل كود الاستعادة اللي وصلك واختار كلمة مرور جديدة.';
+      document.getElementById('resetPasswordError').textContent = '';
+      showScreen('resetPassword');
+    } catch (err) {
+      errorEl.textContent = err.message;
+      document.getElementById('resetPasswordError').textContent = err.message;
+    }
+  });
+  return result;
+}
+
+document.getElementById('forgotPasswordForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  await requestRecovery(
+    form.identifier.value.trim(),
+    form,
+    form.querySelector('button[type="submit"]'),
+  );
+});
+
+document.getElementById('resendRecoveryBtn').addEventListener('click', async (e) => {
+  const form = document.getElementById('resetPasswordForm');
+  await requestRecovery(form.identifier.value.trim(), e.currentTarget, e.currentTarget);
+});
+
+document.getElementById('resetPasswordForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const errorEl = document.getElementById('resetPasswordError');
+  errorEl.textContent = '';
+  if (form.password.value !== form.confirm_password.value) {
+    errorEl.textContent = 'تأكيد كلمة السر مش زي كلمة السر الجديدة';
+    return;
+  }
+  const submitButton = form.querySelector('button[type="submit"]');
+  await runOnce(form, submitButton, 'جاري تعيين كلمة المرور...', async () => {
+    try {
+      const data = await post('/reset-password', {
+        identifier: form.identifier.value.trim(),
+        code: form.code.value.trim(),
+        password: form.password.value,
+        confirm_password: form.confirm_password.value,
+      });
+      form.code.value = '';
+      form.password.value = '';
+      form.confirm_password.value = '';
+      saveSession(data);
+      showToast(data.message || 'تم تعيين كلمة مرور جديدة');
+    } catch (err) {
+      errorEl.textContent = err.message;
     }
   });
 });

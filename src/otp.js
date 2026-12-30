@@ -7,6 +7,8 @@ const RESEND_EMAIL_URL = 'https://api.resend.com/emails';
 const OTP_TTL_MS = 5 * 60 * 1000;
 const EMAIL_OTP_TTL_MS = 10 * 60 * 1000;
 const EMAIL_OTP_MAX_ATTEMPTS = 5;
+const OTP_MAX_ATTEMPTS = 5;
+const PASSWORD_RESET_OTP_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_RETRY_DELAYS_MS = [1_500, 4_000];
 const MAX_RETRY_DELAY_MS = 8_000;
 
@@ -53,6 +55,14 @@ function normalizeChannel(channel) {
   return channel === 'email' ? 'email' : 'whatsapp';
 }
 
+function normalizePurpose(purpose) {
+  return purpose === 'password_reset' ? 'password_reset' : 'verification';
+}
+
+function codeLabel(purpose) {
+  return normalizePurpose(purpose) === 'password_reset' ? 'كود الاستعادة' : 'كود التأكيد';
+}
+
 
 function hashEmailCode(code) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -78,15 +88,20 @@ function escapeHtml(value) {
   }[ch]));
 }
 
-function brandedEmailContent({ code, fromName }) {
+function brandedEmailContent({ code, fromName, purpose = 'verification' }) {
   const safeName = escapeHtml(fromName);
-  const subject = `كود تأكيد حسابك في ${fromName}`;
+  const isReset = normalizePurpose(purpose) === 'password_reset';
+  const subject = isReset
+    ? `كود استعادة كلمة المرور في ${fromName}`
+    : `كود تأكيد حسابك في ${fromName}`;
   const textContent = [
     `أهلًا بيك في ${fromName}`,
     '',
-    `كود تأكيد الإيميل بتاعك هو: ${code}`,
+    isReset ? `كود استعادة كلمة المرور بتاعك هو: ${code}` : `كود تأكيد الإيميل بتاعك هو: ${code}`,
     'الكود صالح لمدة 10 دقائق.',
-    'ما تشاركش الكود ده مع أي حد. لو ما طلبتش إنشاء حساب، تجاهل الرسالة دي.',
+    isReset
+      ? 'ما تشاركش الكود ده مع أي حد. لو ما طلبتش استعادة كلمة المرور، تجاهل الرسالة دي وكلمة المرور الحالية هتفضل زي ما هي.'
+      : 'ما تشاركش الكود ده مع أي حد. لو ما طلبتش إنشاء حساب، تجاهل الرسالة دي.',
   ].join('\n');
   const htmlContent = `<!doctype html>
 <html lang="ar" dir="rtl"><body style="margin:0;background:#07131f;font-family:Arial,Tahoma,sans-serif;color:#102a43">
@@ -94,10 +109,10 @@ function brandedEmailContent({ code, fromName }) {
     <div style="background:#ffffff;border-radius:20px;padding:32px 28px;text-align:center;box-shadow:0 12px 35px rgba(0,0,0,.18)">
       <img src="https://sikka.storexia.site/assets/sikka-logo-circle.png" alt="${safeName}" width="88" height="88" style="display:block;margin:0 auto 16px;border-radius:50%">
       <h1 style="margin:0 0 8px;font-size:26px;color:#07131f">${safeName}</h1>
-      <p style="margin:0 0 24px;font-size:16px;line-height:1.8">أهلًا بيك في منصتنا. استخدم كود تأكيد الإيميل ده لإكمال إنشاء حسابك:</p>
+      <p style="margin:0 0 24px;font-size:16px;line-height:1.8">${isReset ? 'استخدم الكود ده لتعيين كلمة مرور جديدة لحسابك:' : 'أهلًا بيك في منصتنا. استخدم كود تأكيد الإيميل ده لإكمال إنشاء حسابك:'}</p>
       <div dir="ltr" style="display:inline-block;background:#eef8f7;border:2px dashed #0f766e;border-radius:14px;padding:16px 28px;font-size:34px;font-weight:700;letter-spacing:8px;color:#0f766e">${code}</div>
       <p style="margin:24px 0 8px;font-size:15px;line-height:1.8">الكود صالح لمدة <strong>10 دقائق</strong>.</p>
-      <p style="margin:0;font-size:14px;line-height:1.8;color:#52606d">ما تشاركش الكود ده مع أي حد. لو ما طلبتش إنشاء حساب، تجاهل الرسالة دي.</p>
+      <p style="margin:0;font-size:14px;line-height:1.8;color:#52606d">${isReset ? 'ما تشاركش الكود ده مع أي حد. لو ما طلبتش استعادة كلمة المرور، تجاهل الرسالة دي وكلمة المرور الحالية هتفضل زي ما هي.' : 'ما تشاركش الكود ده مع أي حد. لو ما طلبتش إنشاء حساب، تجاهل الرسالة دي.'}</p>
     </div>
   </div>
 </body></html>`;
@@ -194,39 +209,40 @@ function createOtpService({
   }
 
   async function store(phone, {
-    channel = 'whatsapp', recipient = phone, code = null, codeHash = null,
-    providerOtpId = null, ttlMs = OTP_TTL_MS,
+    channel = 'whatsapp', purpose: rawPurpose = 'verification', recipient = phone,
+    code = null, codeHash = null, providerOtpId = null, ttlMs = OTP_TTL_MS,
   }) {
+    const purpose = normalizePurpose(rawPurpose);
     await query(
-      `INSERT INTO otps (phone, channel, recipient, code, code_hash, provider_otp_id, attempts, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, $7)
-       ON CONFLICT (phone, channel) DO UPDATE
+      `INSERT INTO otps (phone, channel, purpose, recipient, code, code_hash, provider_otp_id, attempts, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8)
+       ON CONFLICT (phone, channel, purpose) DO UPDATE
        SET recipient = EXCLUDED.recipient,
            code = EXCLUDED.code,
            code_hash = EXCLUDED.code_hash,
            provider_otp_id = EXCLUDED.provider_otp_id,
            attempts = 0,
            expires_at = EXCLUDED.expires_at`,
-      [phone, channel, recipient, code, codeHash, providerOtpId, now() + ttlMs],
+      [phone, channel, purpose, recipient, code, codeHash, providerOtpId, now() + ttlMs],
     );
   }
 
-  async function invalidateLocalEmailCode(phone) {
+  async function invalidateLocalCode(phone, channel, purpose) {
     await query(
-      `UPDATE otps SET attempts = $3, code_hash = NULL
-        WHERE phone = $1 AND channel = $2`,
-      [phone, 'email', EMAIL_OTP_MAX_ATTEMPTS],
+      `UPDATE otps SET attempts = $4, code = NULL, code_hash = NULL, provider_otp_id = NULL
+        WHERE phone = $1 AND channel = $2 AND purpose = $3`,
+      [phone, channel, normalizePurpose(purpose), OTP_MAX_ATTEMPTS],
     );
   }
 
-  async function sendBrandedEmail(phone, destination, provider) {
+  async function sendBrandedEmail(phone, destination, provider, purpose = 'verification') {
     if (!fromAddress) throw providerError(0, 'email');
     const code = String(crypto.randomInt(100000, 1000000));
     await store(phone, {
-      channel: 'email', recipient: destination, codeHash: hashEmailCode(code),
+      channel: 'email', purpose, recipient: destination, codeHash: hashEmailCode(code),
       ttlMs: EMAIL_OTP_TTL_MS,
     });
-    const content = brandedEmailContent({ code, fromName });
+    const content = brandedEmailContent({ code, fromName, purpose });
     const isResend = provider === 'Resend';
     const url = isResend ? resendEmailUrl : brevoEmailUrl;
     const headers = isResend
@@ -249,7 +265,7 @@ function createOtpService({
       };
 
     if (typeof fetchImpl !== 'function') {
-      await invalidateLocalEmailCode(phone);
+      await invalidateLocalCode(phone, 'email', purpose);
       logProviderFailure(0, 'email', 1, provider);
       throw providerError(0, 'email');
     }
@@ -265,7 +281,7 @@ function createOtpService({
           signal: AbortSignal.timeout(10_000),
         });
       } catch {
-        await invalidateLocalEmailCode(phone);
+        await invalidateLocalCode(phone, 'email', purpose);
         logProviderFailure(0, 'email', attempt, provider);
         throw providerError(0, 'email');
       }
@@ -275,34 +291,40 @@ function createOtpService({
       logProviderFailure(response.status, 'email', attempt, provider);
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt === maxAttempts) {
-        await invalidateLocalEmailCode(phone);
+        await invalidateLocalCode(phone, 'email', purpose);
         throw providerError(response.status, 'email');
       }
       await sleep(retryDelay(response, attempt));
     }
-    await invalidateLocalEmailCode(phone);
+    await invalidateLocalCode(phone, 'email', purpose);
     throw providerError(502, 'email');
   }
 
-  async function send(phone, { clientIp, channel: rawChannel = 'whatsapp', recipient } = {}) {
+  async function send(phone, {
+    clientIp, channel: rawChannel = 'whatsapp', recipient, purpose: rawPurpose = 'verification',
+  } = {}) {
     const channel = normalizeChannel(rawChannel);
+    const purpose = normalizePurpose(rawPurpose);
     const destination = channel === 'email' ? String(recipient || '').trim().toLowerCase() : phone;
     if (channel === 'email' && !destination) throw new OtpError('الإيميل مطلوب لتأكيد الحساب', 400);
+    const ttlMs = purpose === 'password_reset'
+      ? PASSWORD_RESET_OTP_TTL_MS
+      : (channel === 'email' ? EMAIL_OTP_TTL_MS : OTP_TTL_MS);
 
-    if (channel === 'email' && resendEnabled) return sendBrandedEmail(phone, destination, 'Resend');
-    if (channel === 'email' && brevoEnabled) return sendBrandedEmail(phone, destination, 'Brevo');
+    if (channel === 'email' && resendEnabled) return sendBrandedEmail(phone, destination, 'Resend', purpose);
+    if (channel === 'email' && brevoEnabled) return sendBrandedEmail(phone, destination, 'Brevo', purpose);
 
     if (!enabled) {
       const code = String(crypto.randomInt(100000, 1000000));
-      if (channel === 'email') {
-        await store(phone, {
-          channel, recipient: destination, codeHash: hashEmailCode(code), ttlMs: EMAIL_OTP_TTL_MS,
-        });
+      await store(phone, {
+        channel, purpose, recipient: destination, codeHash: hashEmailCode(code), ttlMs,
+      });
+      if (purpose === 'password_reset') {
+        logger.log(`📲 ${codeLabel(purpose)} على ${channelLabel(channel)} اتجهز محليًا من غير تسجيل الكود`);
       } else {
-        await store(phone, { channel, recipient: destination, code });
+        logger.log(`📲 كود تأكيد ${channelLabel(channel)} للحساب ${phone} إلى ${destination}: ${code}`);
       }
-      logger.log(`📲 كود تأكيد ${channelLabel(channel)} للحساب ${phone} إلى ${destination}: ${code}`);
-      return { channel: 'local', delivery_channel: channel };
+      return { channel: 'local', delivery_channel: channel, purpose };
     }
 
     const body = {
@@ -319,18 +341,28 @@ function createOtpService({
       logProviderFailure(0, channel, 1);
       throw providerError(0, channel);
     }
-    await store(phone, { channel, recipient: destination, providerOtpId: String(providerOtpId) });
-    return { channel };
+    await store(phone, {
+      channel, purpose, recipient: destination, providerOtpId: String(providerOtpId), ttlMs,
+    });
+    return { channel, purpose };
   }
 
-  async function resend(phone, { clientIp, channel: rawChannel = 'whatsapp', recipient } = {}) {
+  async function resend(phone, {
+    clientIp, channel: rawChannel = 'whatsapp', recipient, purpose: rawPurpose = 'verification',
+  } = {}) {
     const channel = normalizeChannel(rawChannel);
-    if (channel === 'email' && (resendEnabled || brevoEnabled)) return send(phone, { clientIp, channel, recipient });
-    if (!enabled) return send(phone, { clientIp, channel, recipient });
+    const purpose = normalizePurpose(rawPurpose);
+    if (channel === 'email' && (resendEnabled || brevoEnabled)) {
+      return send(phone, { clientIp, channel, recipient, purpose });
+    }
+    if (!enabled) return send(phone, { clientIp, channel, recipient, purpose });
 
-    const existing = await one('SELECT * FROM otps WHERE phone = $1 AND channel = $2', [phone, channel]);
+    const existing = await one(
+      'SELECT * FROM otps WHERE phone = $1 AND channel = $2 AND purpose = $3',
+      [phone, channel, purpose],
+    );
     if (!existing?.provider_otp_id || now() > Number(existing.expires_at)) {
-      return send(phone, { clientIp, channel, recipient });
+      return send(phone, { clientIp, channel, recipient, purpose });
     }
 
     const data = await providerRequest('/otp/resend', {
@@ -340,56 +372,66 @@ function createOtpService({
     const providerOtpId = data.otp_id || data.otpId || existing.provider_otp_id;
     await store(phone, {
       channel,
+      purpose,
       recipient: recipient || existing.recipient || phone,
       providerOtpId: String(providerOtpId),
+      ttlMs: purpose === 'password_reset' ? PASSWORD_RESET_OTP_TTL_MS : OTP_TTL_MS,
     });
-    return { channel };
+    return { channel, purpose };
   }
 
-  async function verify(phone, code, { channel: rawChannel = 'whatsapp' } = {}) {
+  async function verify(phone, code, {
+    channel: rawChannel = 'whatsapp', purpose: rawPurpose = 'verification',
+  } = {}) {
     const channel = normalizeChannel(rawChannel);
-    const otp = await one('SELECT * FROM otps WHERE phone = $1 AND channel = $2', [phone || '', channel]);
-    if (!otp) return { ok: false, status: 400, error: `اطلب كود تأكيد ${channelLabel(channel)} جديد الأول` };
+    const purpose = normalizePurpose(rawPurpose);
+    const label = codeLabel(purpose);
+    const otp = await one(
+      'SELECT * FROM otps WHERE phone = $1 AND channel = $2 AND purpose = $3',
+      [phone || '', channel, purpose],
+    );
+    if (!otp) return { ok: false, status: 400, error: `اطلب ${label} جديد الأول` };
     if (now() > Number(otp.expires_at)) {
       return { ok: false, status: 400, error: 'الكود انتهت صلاحيته، اطلب كود جديد' };
     }
+    const attempts = Number(otp.attempts || 0);
+    if (attempts >= OTP_MAX_ATTEMPTS) {
+      return { ok: false, status: 400, error: 'محاولات التأكيد خلصت، اطلب كود جديد' };
+    }
 
-    if (otp.code_hash) {
-      const attempts = Number(otp.attempts || 0);
-      if (attempts >= EMAIL_OTP_MAX_ATTEMPTS) {
-        return { ok: false, status: 400, error: 'محاولات التأكيد خلصت، اطلب كود جديد' };
-      }
-      if (matchesEmailCode(code, otp.code_hash)) {
-        await query(
-          `UPDATE otps SET code_hash = NULL, attempts = $3
-            WHERE phone = $1 AND channel = $2`,
-          [phone || '', channel, EMAIL_OTP_MAX_ATTEMPTS],
-        );
-        return { ok: true };
-      }
+    async function recordFailure() {
       const nextAttempts = attempts + 1;
       await query(
-        `UPDATE otps SET attempts = $3,
-                code_hash = CASE WHEN $3 >= $4 THEN NULL ELSE code_hash END
-          WHERE phone = $1 AND channel = $2`,
-        [phone || '', channel, nextAttempts, EMAIL_OTP_MAX_ATTEMPTS],
+        `UPDATE otps SET attempts = $4,
+                code = CASE WHEN $4 >= $5 THEN NULL ELSE code END,
+                code_hash = CASE WHEN $4 >= $5 THEN NULL ELSE code_hash END,
+                provider_otp_id = CASE WHEN $4 >= $5 THEN NULL ELSE provider_otp_id END
+          WHERE phone = $1 AND channel = $2 AND purpose = $3`,
+        [phone || '', channel, purpose, nextAttempts, OTP_MAX_ATTEMPTS],
       );
-      return nextAttempts >= EMAIL_OTP_MAX_ATTEMPTS
+      return nextAttempts >= OTP_MAX_ATTEMPTS
         ? { ok: false, status: 400, error: 'محاولات التأكيد خلصت، اطلب كود جديد' }
         : { ok: false, status: 400, error: 'الكود غلط' };
     }
 
-    if (!enabled) {
-      if (!otp.code) {
-        return { ok: false, status: 400, error: `اطلب كود تأكيد ${channelLabel(channel)} جديد الأول` };
-      }
-      return otp.code === String(code || '')
-        ? { ok: true }
-        : { ok: false, status: 400, error: 'الكود غلط' };
+    async function consume() {
+      await query(
+        `UPDATE otps SET attempts = $4, code = NULL, code_hash = NULL, provider_otp_id = NULL
+          WHERE phone = $1 AND channel = $2 AND purpose = $3`,
+        [phone || '', channel, purpose, OTP_MAX_ATTEMPTS],
+      );
+      return { ok: true };
     }
 
-    if (!otp.provider_otp_id) {
-      return { ok: false, status: 400, error: `اطلب كود جديد على ${channelLabel(channel)} الأول` };
+    if (otp.code_hash) {
+      return matchesEmailCode(code, otp.code_hash) ? consume() : recordFailure();
+    }
+    // توافق مع أكواد محلية قديمة كانت محفوظة كنص قبل التجزئة.
+    if (otp.code) {
+      return otp.code === String(code || '') ? consume() : recordFailure();
+    }
+    if (!enabled || !otp.provider_otp_id) {
+      return { ok: false, status: 400, error: `اطلب ${label} جديد الأول` };
     }
 
     let data;
@@ -403,14 +445,15 @@ function createOtpService({
       throw err;
     }
 
-    if (data.matched === true || data.status === 'approved') return { ok: true };
+    if (data.matched === true || data.status === 'approved') return consume();
     if (data.status === 'expired') {
       return { ok: false, status: 400, error: 'الكود انتهت صلاحيته، اطلب كود جديد' };
     }
     if (data.status === 'failed') {
+      await invalidateLocalCode(phone || '', channel, purpose);
       return { ok: false, status: 400, error: 'محاولات التأكيد خلصت، اطلب كود جديد' };
     }
-    return { ok: false, status: 400, error: 'الكود غلط' };
+    return recordFailure();
   }
 
   return { enabled, resendEnabled, brevoEnabled, send, resend, verify };
@@ -419,4 +462,5 @@ function createOtpService({
 module.exports = {
   createOtpService, toE164Egypt, normalizeClientIp, OtpError,
   BREVO_EMAIL_URL, RESEND_EMAIL_URL, EMAIL_OTP_TTL_MS, EMAIL_OTP_MAX_ATTEMPTS,
+  OTP_MAX_ATTEMPTS, PASSWORD_RESET_OTP_TTL_MS, normalizePurpose,
 };

@@ -11,26 +11,28 @@ function fakeDb() {
     rows,
     async query(sql, params) {
       if (/^\s*UPDATE otps SET/.test(sql)) {
-        const [phone, channel, attempts, maxAttempts] = params;
-        const row = rows.get(`${phone}|${channel}`);
+        const [phone, channel, purpose, attempts, maxAttempts] = params;
+        const row = rows.get(`${phone}|${channel}|${purpose || 'verification'}`);
         if (row) {
           row.attempts = attempts;
           if (sql.includes('code_hash = NULL') || (maxAttempts && attempts >= maxAttempts)) {
+            row.code = null;
             row.code_hash = null;
+            row.provider_otp_id = null;
           }
         }
         return { rows: [] };
       }
       assert.match(sql, /provider_otp_id/);
-      const [phone, channel, recipient, code, codeHash, providerOtpId, expiresAt] = params;
-      rows.set(`${phone}|${channel}`, {
-        phone, channel, recipient, code, code_hash: codeHash, attempts: 0,
+      const [phone, channel, purpose, recipient, code, codeHash, providerOtpId, expiresAt] = params;
+      rows.set(`${phone}|${channel}|${purpose}`, {
+        phone, channel, purpose, recipient, code, code_hash: codeHash, attempts: 0,
         provider_otp_id: providerOtpId, expires_at: expiresAt,
       });
       return { rows: [] };
     },
     async one(sql, params) {
-      return rows.get(`${params[0]}|${params[1] || 'whatsapp'}`) || null;
+      return rows.get(`${params[0]}|${params[1] || 'whatsapp'}|${params[2] || 'verification'}`) || null;
     },
   };
 }
@@ -77,14 +79,14 @@ test('sends WhatsApp OTP through OTP.com and stores only provider id', async () 
     locale: 'ar',
     client_ip: '203.0.113.10',
   });
-  assert.equal(db.rows.get('01012345678|whatsapp').provider_otp_id, 'otp_123');
-  assert.equal(db.rows.get('01012345678|whatsapp').code, null);
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').provider_otp_id, 'otp_123');
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').code, null);
   assert.deepEqual(logs, []);
 });
 
 test('verifies success and failure through provider otp_id', async () => {
   const db = fakeDb();
-  db.rows.set('01012345678|whatsapp', {
+  db.rows.set('01012345678|whatsapp|verification', {
     phone: '01012345678', code: null, provider_otp_id: 'otp_123', expires_at: Date.now() + 60_000,
   });
   const bodies = [];
@@ -114,7 +116,7 @@ test('verifies success and failure through provider otp_id', async () => {
 
 test('resends on WhatsApp using stored provider otp_id', async () => {
   const db = fakeDb();
-  db.rows.set('01012345678|whatsapp', {
+  db.rows.set('01012345678|whatsapp|verification', {
     phone: '01012345678', code: null, provider_otp_id: 'otp_123', expires_at: Date.now() + 60_000,
   });
   let call;
@@ -132,7 +134,7 @@ test('resends on WhatsApp using stored provider otp_id', async () => {
   await service.resend('01012345678');
   assert.equal(call.url, 'https://api.otp.com/api/v1/otp/resend');
   assert.deepEqual(call.body, { otp_id: 'otp_123', channel: 'whatsapp' });
-  assert.equal(db.rows.get('01012345678|whatsapp').provider_otp_id, 'otp_123');
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').provider_otp_id, 'otp_123');
 });
 
 test('provider errors are Arabic and do not leak provider details', async () => {
@@ -171,11 +173,13 @@ test('without API key keeps local trial OTP behavior', async () => {
   });
 
   await service.send('01012345678');
-  const row = db.rows.get('01012345678|whatsapp');
-  assert.match(row.code, /^[0-9]{6}$/);
+  const row = db.rows.get('01012345678|whatsapp|verification');
+  const code = logs[0].match(/([0-9]{6})$/)?.[1];
+  assert.equal(row.code, null);
+  assert.match(row.code_hash, /^scrypt\$/);
   assert.equal(row.provider_otp_id, null);
   assert.equal(logs.length, 1);
-  assert.deepEqual(await service.verify('01012345678', row.code), { ok: true });
+  assert.deepEqual(await service.verify('01012345678', code), { ok: true });
   assert.equal((await service.verify('01012345678', '000000')).ok, false);
 });
 
@@ -203,15 +207,15 @@ test('sends email OTP through OTP.com with separate provider id', async () => {
   assert.deepEqual(calls[0].body, {
     recipient: 'user@example.com', channel: 'email', locale: 'ar', client_ip: '203.0.113.10',
   });
-  assert.equal(db.rows.get('01012345678|email').provider_otp_id, 'otp_email_1');
-  assert.equal(db.rows.get('01012345678|email').code, null);
+  assert.equal(db.rows.get('01012345678|email|verification').provider_otp_id, 'otp_email_1');
+  assert.equal(db.rows.get('01012345678|email|verification').code, null);
 
   assert.equal((await service.verify('01012345678', '000000', { channel: 'email' })).ok, false);
   assert.deepEqual(await service.verify('01012345678', '654321', { channel: 'email' }), { ok: true });
 
   await service.resend('01012345678', { channel: 'email', recipient: 'user@example.com' });
-  assert.ok(calls.at(-1).url.endsWith('/otp/resend'));
-  assert.deepEqual(calls.at(-1).body, { otp_id: 'otp_email_1', channel: 'email' });
+  // الكود الناجح استُهلك، فإعادة الإرسال تنشئ OTP جديدًا بدل إعادة استخدام القديم.
+  assert.ok(calls.at(-1).url.endsWith('/otp/send'));
 });
 
 test('email provider errors are Arabic and do not leak details', async () => {
@@ -247,15 +251,17 @@ test('without API key local mode keeps separate whatsapp and email codes', async
   });
   await service.send('01012345678', { channel: 'whatsapp' });
   await service.send('01012345678', { channel: 'email', recipient: 'user@example.com' });
-  const whatsapp = db.rows.get('01012345678|whatsapp');
-  const email = db.rows.get('01012345678|email');
-  assert.match(whatsapp.code, /^[0-9]{6}$/);
+  const whatsapp = db.rows.get('01012345678|whatsapp|verification');
+  const email = db.rows.get('01012345678|email|verification');
+  assert.equal(whatsapp.code, null);
+  assert.match(whatsapp.code_hash, /^scrypt\$/);
   assert.equal(email.code, null);
   assert.match(email.code_hash, /^scrypt\$/);
   assert.equal(logs.length, 2);
   const emailCode = logs[1].match(/([0-9]{6})$/)?.[1];
   assert.match(emailCode, /^[0-9]{6}$/);
-  assert.deepEqual(await service.verify('01012345678', whatsapp.code, { channel: 'whatsapp' }), { ok: true });
+  const whatsappCode = logs[0].match(/([0-9]{6})$/)?.[1];
+  assert.deepEqual(await service.verify('01012345678', whatsappCode, { channel: 'whatsapp' }), { ok: true });
   assert.deepEqual(await service.verify('01012345678', emailCode, { channel: 'email' }), { ok: true });
 });
 
@@ -302,7 +308,7 @@ test('retries email send after 429 and succeeds without duplicate stored OTP', a
   assert.equal(calls, 2);
   assert.deepEqual(sleeps, [1000]);
   assert.equal(db.rows.size, 1);
-  assert.equal(db.rows.get('01012345678|email').provider_otp_id, 'otp_email_retry');
+  assert.equal(db.rows.get('01012345678|email|verification').provider_otp_id, 'otp_email_retry');
   assert.deepEqual(logs, ['OTP provider request failed: channel=email status=429 attempt=1']);
 });
 
@@ -343,7 +349,7 @@ test('stops after bounded retries when email send keeps returning 429', async ()
 
 test('retries resend after 429 but does not retry verify', async () => {
   const db = fakeDb();
-  db.rows.set('01012345678|email', {
+  db.rows.set('01012345678|email|verification', {
     phone: '01012345678', channel: 'email', recipient: 'user@example.com',
     code: null, provider_otp_id: 'otp_email_1', expires_at: Date.now() + 60_000,
   });
@@ -421,7 +427,7 @@ test('sends branded email code through Brevo, hashes it, and verifies locally', 
 
   const code = extractBrevoCode(calls[0]);
   assert.match(code, /^[0-9]{6}$/);
-  const row = db.rows.get('01012345678|email');
+  const row = db.rows.get('01012345678|email|verification');
   assert.equal(row.code, null);
   assert.match(row.code_hash, /^scrypt\$/);
   assert.ok(!row.code_hash.includes(code));
@@ -457,13 +463,13 @@ test('Brevo email resend generates a fresh code without OTP.com', async () => {
   });
 
   await service.send('01012345678', { channel: 'email', recipient: 'user@example.com' });
-  const firstHash = db.rows.get('01012345678|email').code_hash;
+  const firstHash = db.rows.get('01012345678|email|verification').code_hash;
   await service.resend('01012345678', { channel: 'email', recipient: 'user@example.com' });
 
   assert.equal(calls.length, 2);
   assert.ok(calls.every((call) => call.url === 'https://api.brevo.com/v3/smtp/email'));
-  assert.notEqual(db.rows.get('01012345678|email').code_hash, firstHash);
-  assert.equal(db.rows.get('01012345678|email').provider_otp_id, null);
+  assert.notEqual(db.rows.get('01012345678|email|verification').code_hash, firstHash);
+  assert.equal(db.rows.get('01012345678|email|verification').provider_otp_id, null);
   assert.deepEqual(
     await service.verify('01012345678', extractBrevoCode(calls[1]), { channel: 'email' }),
     { ok: true },
@@ -549,7 +555,7 @@ test('Brevo retries 429/5xx with same code and safe Arabic errors/logs', async (
     () => failing.send('01012345678', { channel: 'email', recipient: 'user@example.com' }),
     (err) => err instanceof OtpError && /الإيميل/.test(err.message) && !err.message.includes('secret'),
   );
-  assert.equal(failingDb.rows.get('01012345678|email').code_hash, null);
+  assert.equal(failingDb.rows.get('01012345678|email|verification').code_hash, null);
   assert.ok(!failingLogs.join(' ').includes('user@example.com'));
 });
 
@@ -573,7 +579,7 @@ test('WhatsApp remains on OTP.com when Brevo email is enabled', async () => {
   assert.deepEqual(calls[0].body, {
     recipient: '+201012345678', channel: 'whatsapp', locale: 'ar',
   });
-  assert.equal(db.rows.get('01012345678|whatsapp').provider_otp_id, 'otp_whatsapp_1');
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').provider_otp_id, 'otp_whatsapp_1');
 });
 
 function extractResendCode(call) {
@@ -617,7 +623,7 @@ test('Resend is first choice for branded email and verifies hashed local code', 
   assert.match(calls[0].body.text, /10 دقائق/);
 
   const code = extractResendCode(calls[0]);
-  const row = db.rows.get('01012345678|email');
+  const row = db.rows.get('01012345678|email|verification');
   assert.equal(row.code, null);
   assert.match(row.code_hash, /^scrypt\$/);
   assert.equal(row.provider_otp_id, null);
@@ -654,12 +660,12 @@ test('Resend resend makes fresh code; retries 429/5xx same code without leaks', 
   assert.equal(calls.length, 3);
   assert.deepEqual(sleeps, [10, 20]);
   assert.equal(extractResendCode(calls[0]), extractResendCode(calls[2]));
-  const firstHash = db.rows.get('01012345678|email').code_hash;
+  const firstHash = db.rows.get('01012345678|email|verification').code_hash;
 
   await service.resend('01012345678', { channel: 'email', recipient: 'user@example.com' });
   assert.equal(calls.length, 4);
   assert.ok(calls.every((call) => call.url === 'https://api.resend.com/emails'));
-  assert.notEqual(db.rows.get('01012345678|email').code_hash, firstHash);
+  assert.notEqual(db.rows.get('01012345678|email|verification').code_hash, firstHash);
   assert.deepEqual(
     await service.verify('01012345678', extractResendCode(calls[3]), { channel: 'email' }),
     { ok: true },
@@ -688,5 +694,111 @@ test('WhatsApp remains OTP.com when Resend email is enabled', async () => {
   });
   await service.send('01012345678', { channel: 'whatsapp' });
   assert.equal(calls[0].url, 'https://api.otp.com/api/v1/otp/send');
-  assert.equal(db.rows.get('01012345678|whatsapp').provider_otp_id, 'otp_whatsapp_resend');
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').provider_otp_id, 'otp_whatsapp_resend');
+});
+
+test('password reset WhatsApp and verification codes are purpose-separated', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const service = createOtpService({
+    apiKey: 'otp-test-key',
+    query: db.query,
+    one: db.one,
+    logger: { error: () => {} },
+    fetchImpl: async (url, options) => {
+      const body = JSON.parse(options.body);
+      calls.push({ url, body });
+      if (url.endsWith('/otp/send')) {
+        const id = calls.filter((call) => call.url.endsWith('/otp/send')).length === 1
+          ? 'otp_verification' : 'otp_reset';
+        return jsonResponse(200, { otp_id: id, channel: 'whatsapp', status: 'pending' });
+      }
+      const expected = body.otp_id === 'otp_verification' ? '111111' : '222222';
+      return jsonResponse(200, body.code === expected
+        ? { matched: true, status: 'approved' }
+        : { matched: false, status: 'pending' });
+    },
+  });
+
+  await service.send('01012345678', { channel: 'whatsapp', purpose: 'verification' });
+  await service.send('01012345678', { channel: 'whatsapp', purpose: 'password_reset' });
+  assert.equal(db.rows.get('01012345678|whatsapp|verification').provider_otp_id, 'otp_verification');
+  assert.equal(db.rows.get('01012345678|whatsapp|password_reset').provider_otp_id, 'otp_reset');
+  assert.equal(db.rows.get('01012345678|whatsapp|password_reset').code, null);
+  assert.equal(db.rows.get('01012345678|whatsapp|password_reset').code_hash, null);
+
+  assert.equal((await service.verify('01012345678', '111111', {
+    channel: 'whatsapp', purpose: 'password_reset',
+  })).ok, false);
+  assert.equal((await service.verify('01012345678', '222222', {
+    channel: 'whatsapp', purpose: 'verification',
+  })).ok, false);
+  assert.deepEqual(await service.verify('01012345678', '222222', {
+    channel: 'whatsapp', purpose: 'password_reset',
+  }), { ok: true });
+  assert.deepEqual(await service.verify('01012345678', '111111', {
+    channel: 'whatsapp', purpose: 'verification',
+  }), { ok: true });
+});
+
+test('password reset email is branded, hashed, expiring, and attempt-limited', async () => {
+  const db = fakeDb();
+  const calls = [];
+  const logs = [];
+  let current = 1_700_000_000_000;
+  const service = createOtpService({
+    apiKey: 'otp-test-key',
+    resendApiKey: 'resend-test-key-not-real',
+    emailFromAddress: 'no-reply@storexia.site',
+    emailFromName: 'Sikka Safe Speed',
+    query: db.query,
+    one: db.one,
+    now: () => current,
+    logger: {
+      log: (...args) => logs.push(args.join(' ')),
+      error: (...args) => logs.push(args.join(' ')),
+    },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      return jsonResponse(200, { id: `resend-${calls.length}` });
+    },
+  });
+
+  await service.send('01012345678', {
+    channel: 'email', recipient: 'user@example.com', purpose: 'password_reset',
+  });
+  assert.equal(calls[0].body.from, 'Sikka Safe Speed <no-reply@storexia.site>');
+  assert.equal(calls[0].body.subject, 'كود استعادة كلمة المرور في Sikka Safe Speed');
+  assert.match(calls[0].body.text, /استعادة كلمة المرور/);
+  const code = extractResendCode(calls[0]);
+  const row = db.rows.get('01012345678|email|password_reset');
+  assert.equal(row.code, null);
+  assert.match(row.code_hash, /^scrypt\$/);
+  assert.equal(row.expires_at, current + 10 * 60 * 1000);
+  assert.equal((await service.verify('01012345678', code, {
+    channel: 'email', purpose: 'verification',
+  })).ok, false);
+
+  current += 10 * 60 * 1000 + 1;
+  assert.match((await service.verify('01012345678', code, {
+    channel: 'email', purpose: 'password_reset',
+  })).error, /انتهت صلاحيته/);
+
+  current -= 10 * 60 * 1000 + 1;
+  await service.resend('01012345678', {
+    channel: 'email', recipient: 'user@example.com', purpose: 'password_reset',
+  });
+  const freshCode = extractResendCode(calls[1]);
+  const wrongCode = freshCode === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 5; i += 1) {
+    await service.verify('01012345678', wrongCode, {
+      channel: 'email', purpose: 'password_reset',
+    });
+  }
+  assert.equal((await service.verify('01012345678', freshCode, {
+    channel: 'email', purpose: 'password_reset',
+  })).ok, false);
+  assert.deepEqual(logs, []);
+  assert.ok(!logs.join(' ').includes(code));
+  assert.ok(!logs.join(' ').includes('user@example.com'));
 });

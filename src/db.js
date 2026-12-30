@@ -84,6 +84,7 @@ const SCHEMA_SQL = `
     id SERIAL PRIMARY KEY,
     phone TEXT NOT NULL,
     channel TEXT NOT NULL DEFAULT 'whatsapp' CHECK (channel IN ('whatsapp', 'email')),
+    purpose TEXT NOT NULL DEFAULT 'verification' CHECK (purpose IN ('verification', 'password_reset')),
     recipient TEXT,
     code TEXT,
     code_hash TEXT,
@@ -91,7 +92,7 @@ const SCHEMA_SQL = `
     provider_otp_id TEXT,
     expires_at BIGINT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (phone, channel)
+    UNIQUE (phone, channel, purpose)
   );
 
   CREATE TABLE IF NOT EXISTS rides (
@@ -179,7 +180,11 @@ const SCHEMA_SQL = `
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS code_hash TEXT;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS channel TEXT;
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS purpose TEXT;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS recipient TEXT;
+  UPDATE otps SET purpose = 'verification' WHERE purpose IS NULL;
+  ALTER TABLE otps ALTER COLUMN purpose SET DEFAULT 'verification';
+  ALTER TABLE otps ALTER COLUMN purpose SET NOT NULL;
   UPDATE otps SET channel = 'whatsapp' WHERE channel IS NULL;
   UPDATE otps SET recipient = phone WHERE recipient IS NULL;
   ALTER TABLE otps ALTER COLUMN channel SET DEFAULT 'whatsapp';
@@ -192,14 +197,27 @@ const SCHEMA_SQL = `
     ) THEN
       ALTER TABLE otps DROP CONSTRAINT otps_phone_key;
     END IF;
+    IF EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'otps_phone_channel_key'
+    ) THEN
+      ALTER TABLE otps DROP CONSTRAINT otps_phone_channel_key;
+    END IF;
     IF NOT EXISTS (
       SELECT 1 FROM pg_constraint WHERE conname = 'otps_channel_check'
     ) THEN
       ALTER TABLE otps ADD CONSTRAINT otps_channel_check
         CHECK (channel IN ('whatsapp', 'email'));
     END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'otps_purpose_check'
+    ) THEN
+      ALTER TABLE otps ADD CONSTRAINT otps_purpose_check
+        CHECK (purpose IN ('verification', 'password_reset'));
+    END IF;
   END $$;
-  CREATE UNIQUE INDEX IF NOT EXISTS otps_phone_channel_unique ON otps(phone, channel);
+  DROP INDEX IF EXISTS otps_phone_channel_unique;
+  CREATE UNIQUE INDEX IF NOT EXISTS otps_phone_channel_purpose_unique
+    ON otps(phone, channel, purpose);
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_id INTEGER REFERENCES users(id);
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS rating INTEGER;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_lat DOUBLE PRECISION;

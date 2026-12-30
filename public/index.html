@@ -40,7 +40,14 @@
           <input name="email" type="email" required placeholder="name@email.com" autocomplete="email" />
         </label>
         <label>كلمة السر
-          <input name="password" type="password" required minlength="8" placeholder="8 حروف على الأقل" />
+          <span class="password-field"><input name="password" type="password" required minlength="8" placeholder="8 حروف على الأقل" autocomplete="new-password" />
+          <button type="button" class="password-toggle" data-password-toggle aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار كلمة المرور">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path class="eye-open" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>
+              <circle class="eye-open" cx="12" cy="12" r="3"/>
+              <path class="eye-closed" d="M4 4l16 16"/>
+            </svg>
+          </button></span>
         </label>
         <div class="role-picker">
           <span>أنا:</span>
@@ -48,6 +55,10 @@
           <label><input type="radio" name="role" value="driver" /> سواق</label>
         </div>
         <p class="error" id="registerError"></p>
+        <div class="account-exists-actions" id="registerAccountActions" hidden>
+          <button type="button" class="btn-outline full" id="registerGoLogin">تسجيل الدخول</button>
+          <button type="button" class="btn-outline full" id="registerGoRecovery">استعادة كلمة المرور</button>
+        </div>
         <button type="submit" class="btn-primary full">إنشاء الحساب</button>
       </form>
     </section>
@@ -59,15 +70,84 @@
         <h2>تسجيل الدخول</h2>
       </header>
       <form id="loginForm" class="card form">
-        <label>رقم الموبايل
-          <input name="phone" type="tel" required placeholder="01xxxxxxxxx" inputmode="numeric" />
+        <p class="success center" id="loginInfo"></p>
+        <label>الموبايل أو الإيميل
+          <input name="identifier" type="text" required placeholder="01xxxxxxxxx أو name@email.com" autocomplete="username" dir="auto" />
         </label>
         <label>كلمة السر
-          <input name="password" type="password" required placeholder="••••••••" />
+          <span class="password-field"><input name="password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+          <button type="button" class="password-toggle" data-password-toggle aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار كلمة المرور">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path class="eye-open" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>
+              <circle class="eye-open" cx="12" cy="12" r="3"/>
+              <path class="eye-closed" d="M4 4l16 16"/>
+            </svg>
+          </button></span>
         </label>
         <p class="error" id="loginError"></p>
         <button type="submit" class="btn-primary full">دخول</button>
+        <p class="muted center"><a href="#" data-go="forgotPassword">نسيت كلمة المرور؟</a></p>
         <p class="muted center">مش عندك حساب؟ <a href="#" data-go="register">إنشاء حساب</a></p>
+      </form>
+    </section>
+
+
+    <!-- استعادة كلمة المرور -->
+    <section id="forgotPassword" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="login">→</button>
+        <h2>استعادة كلمة المرور</h2>
+      </header>
+      <form id="forgotPasswordForm" class="card form">
+        <p class="muted">دخّل الموبايل أو الإيميل اللي سجلت بيه. لو نسيت الإيميل استخدم رقم الموبايل وهنبعت الكود واتساب، ولو نسيت الرقم استخدم الإيميل.</p>
+        <label>الموبايل أو الإيميل
+          <input name="identifier" type="text" required placeholder="01xxxxxxxxx أو name@email.com" autocomplete="username" dir="auto" />
+        </label>
+        <p class="error" id="forgotPasswordError"></p>
+        <p class="success" id="forgotPasswordInfo"></p>
+        <button type="submit" class="btn-primary full">ابعت كود الاستعادة</button>
+        <p class="muted center">نسيت الموبايل والإيميل الاتنين؟ تواصل مع دعم Sikka من قنوات المنصة الرسمية للتحقق اليدوي من هويتك، ومش هنقدر نستعيد الحساب تلقائيًا من غير واحد منهم.</p>
+        <p class="muted center"><a href="#" data-go="login">رجوع لتسجيل الدخول</a></p>
+      </form>
+    </section>
+
+    <section id="resetPassword" class="screen">
+      <header class="top-bar">
+        <button class="back" data-go="forgotPassword">→</button>
+        <h2>كلمة مرور جديدة</h2>
+      </header>
+      <form id="resetPasswordForm" class="card form">
+        <p class="muted" id="resetPasswordInfo">دخّل كود الاستعادة اللي وصلك واختار كلمة مرور جديدة.</p>
+        <label>الموبايل أو الإيميل
+          <input name="identifier" type="text" required placeholder="01xxxxxxxxx أو name@email.com" autocomplete="username" dir="auto" />
+        </label>
+        <label>كود الاستعادة
+          <input name="code" type="text" required maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
+        </label>
+        <label>كلمة المرور الجديدة
+          <span class="password-field"><input name="password" type="password" required minlength="8" placeholder="8 حروف على الأقل" autocomplete="new-password" />
+          <button type="button" class="password-toggle" data-password-toggle aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار كلمة المرور">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path class="eye-open" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>
+              <circle class="eye-open" cx="12" cy="12" r="3"/>
+              <path class="eye-closed" d="M4 4l16 16"/>
+            </svg>
+          </button></span>
+        </label>
+        <label>تأكيد كلمة المرور الجديدة
+          <span class="password-field"><input name="confirm_password" type="password" required minlength="8" placeholder="اكتبها تاني" autocomplete="new-password" />
+          <button type="button" class="password-toggle" data-password-toggle aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار كلمة المرور">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path class="eye-open" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>
+              <circle class="eye-open" cx="12" cy="12" r="3"/>
+              <path class="eye-closed" d="M4 4l16 16"/>
+            </svg>
+          </button></span>
+        </label>
+        <p class="error" id="resetPasswordError"></p>
+        <button type="submit" class="btn-primary full">تعيين كلمة المرور والدخول</button>
+        <button type="button" class="btn-outline full" id="resendRecoveryBtn">ابعت كود استعادة جديد</button>
+        <p class="muted center">لو الكود ما وصلش، استنى دقيقة قبل طلب كود جديد وبص في Spam لو استخدمت الإيميل.</p>
       </form>
     </section>
 
@@ -167,7 +247,6 @@
         <strong id="pickupLabelText">موقعي الحالي</strong>
         <span class="pickup-card-arrow" aria-hidden="true">‹</span>
       </button>
-      <div class="pickup-pin" aria-hidden="true"><span></span></div>
 
       <button class="locate-btn" id="locateBtn" type="button" aria-label="تحديد موقعي الحالي">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" class="locate-dot"/></svg>
@@ -177,11 +256,19 @@
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="ride-type-tabs" role="tablist" aria-label="نوع المشوار">
           <button class="ride-type active" type="button" role="tab" aria-selected="true" data-ride-type="city">
-            <svg class="car-icon" viewBox="0 0 64 34" aria-hidden="true"><path d="M8 24l5-10c1-2 3-3 6-3h18c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H5v-3c0-1 1-2 3-2z"/><circle cx="17" cy="27" r="5"/><circle cx="46" cy="27" r="5"/></svg>
+            <!-- صورة السيارة الشفافة لاحقًا: assets/ride-car-city.webp أو .png بنفس الاسم -->
+            <span class="ride-car-slot" data-car-image-slot="city" aria-hidden="true">
+              <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M8 24l5-10c1-2 3-3 6-3h18c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H5v-3c0-1 1-2 3-2z"/><circle cx="17" cy="27" r="5"/><circle cx="46" cy="27" r="5"/></svg>
+              <img class="ride-car-image" data-car-image="city" src="assets/ride-car-city.webp" alt="" hidden />
+            </span>
             <span>مشوار</span>
           </button>
           <button class="ride-type" type="button" role="tab" aria-selected="false" data-ride-type="intercity">
-            <svg class="car-icon" viewBox="0 0 64 34" aria-hidden="true"><path d="M4 25l6-11c1-2 3-3 6-3h20c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H2v-3c0-1 1-1 2-1z"/><circle cx="16" cy="27" r="5"/><circle cx="45" cy="27" r="5"/><path class="car-flag" d="M51 4v13M51 5h9l-3 4 3 4h-9"/></svg>
+            <!-- صورة السيارة الشفافة لاحقًا: assets/ride-car-intercity.webp أو .png بنفس الاسم -->
+            <span class="ride-car-slot" data-car-image-slot="intercity" aria-hidden="true">
+              <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M4 25l6-11c1-2 3-3 6-3h20c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H2v-3c0-1 1-1 2-1z"/><circle cx="16" cy="27" r="5"/><circle cx="45" cy="27" r="5"/><path class="car-flag" d="M51 4v13M51 5h9l-3 4 3 4h-9"/></svg>
+              <img class="ride-car-image" data-car-image="intercity" src="assets/ride-car-intercity.webp" alt="" hidden />
+            </span>
             <span>بين المدن</span>
           </button>
         </div>
