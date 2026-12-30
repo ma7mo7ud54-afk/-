@@ -70,6 +70,13 @@ test('robots, sitemap and indexable legal/contact pages agree', () => {
   const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
   assert.deepEqual(locations, [
     'https://sikka.storexia.site/',
+    'https://sikka.storexia.site/cities/',
+    'https://sikka.storexia.site/cities/assiut.html',
+    'https://sikka.storexia.site/cities/el-badari.html',
+    'https://sikka.storexia.site/cities/sidfa.html',
+    'https://sikka.storexia.site/cities/cairo.html',
+    'https://sikka.storexia.site/cities/alexandria.html',
+    'https://sikka.storexia.site/cities/mansoura.html',
     'https://sikka.storexia.site/privacy.html',
     'https://sikka.storexia.site/terms.html',
     'https://sikka.storexia.site/contact.html',

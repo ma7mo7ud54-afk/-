@@ -1,0 +1,278 @@
+/* Sikka expansion ("اكتشف Sikka / Discover") frontend.
+   Self-contained: every class is prefixed exp-, theming is driven by
+   html[data-expansion-theme] / html[data-expansion-font] which expansion.js
+   sets from saved settings. Identity follows the app: red / beige / brown. */
+
+:root {
+  --exp-red: #a8173a;
+  --exp-red-dark: #6e0f26;
+  --exp-bg: #fbf7f1;
+  --exp-surface: #ffffff;
+  --exp-surface-2: #f4ede3;
+  --exp-border: #e6d9c6;
+  --exp-text: #4a1a1f;
+  --exp-muted: #8a6f6f;
+  --exp-ok: #177245;
+  --exp-warn: #9a6206;
+  --exp-shadow: 0 18px 48px rgba(74, 26, 31, .28);
+}
+html[data-expansion-theme="dark"] {
+  --exp-bg: #171013;
+  --exp-surface: #241a1e;
+  --exp-surface-2: #2e2126;
+  --exp-border: #46323a;
+  --exp-text: #f6ecec;
+  --exp-muted: #c4a9ae;
+  --exp-shadow: 0 18px 48px rgba(0, 0, 0, .55);
+}
+/* Gentle dark mode for the main app surfaces (only while the user picked it). */
+html[data-expansion-theme="dark"] body { background: #171013; color: #f6ecec; }
+html[data-expansion-theme="dark"] .card,
+html[data-expansion-theme="dark"] .landing-card {
+  background: #241a1e; border-color: #46323a; color: #f6ecec;
+}
+html[data-expansion-font="large"] { font-size: 112.5%; }
+
+/* ---------- floating entry button ---------- */
+.exp-fab {
+  position: fixed; inset-inline-end: 14px; bottom: 84px; z-index: 1200;
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 0; cursor: pointer; font-family: inherit;
+  background: linear-gradient(135deg, var(--exp-red), var(--exp-red-dark));
+  color: #fff; font-weight: 800; font-size: 14px;
+  padding: 12px 18px; border-radius: 999px;
+  box-shadow: 0 10px 26px rgba(110, 15, 38, .45);
+}
+.exp-fab:hover { filter: brightness(1.08); }
+.exp-fab:focus-visible, .exp-btn:focus-visible, .exp-tab:focus-visible,
+.exp-chip:focus-visible, .exp-icon-btn:focus-visible {
+  outline: 3px solid rgba(168, 23, 58, .45); outline-offset: 2px;
+}
+
+/* ---------- panel / screen ---------- */
+.exp-overlay {
+  position: fixed; inset: 0; z-index: 1300;
+  background: rgba(20, 8, 12, .55);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.exp-overlay[hidden] { display: none !important; }
+.exp-panel {
+  background: var(--exp-bg); color: var(--exp-text);
+  width: 100%; max-width: 760px; max-height: 94dvh;
+  display: flex; flex-direction: column;
+  border-radius: 22px 22px 0 0; box-shadow: var(--exp-shadow);
+  animation: exp-rise .28s ease both;
+}
+@keyframes exp-rise { from { transform: translateY(26px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (min-width: 720px) {
+  .exp-overlay { align-items: center; padding: 20px; }
+  .exp-panel { border-radius: 22px; max-height: 92dvh; }
+}
+.exp-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 18px 10px; border-bottom: 1px solid var(--exp-border);
+}
+.exp-head h2 { margin: 0; font-size: 20px; color: var(--exp-text); flex: 1; }
+.exp-head small { display: block; color: var(--exp-muted); font-weight: 600; font-size: 12px; margin-top: 2px; }
+.exp-icon-btn {
+  width: 38px; height: 38px; border-radius: 50%; flex: none;
+  border: 1px solid var(--exp-border); background: var(--exp-surface);
+  color: var(--exp-text); cursor: pointer; font-family: inherit; font-size: 16px;
+}
+.exp-tabs {
+  display: flex; gap: 8px; overflow-x: auto; padding: 12px 14px 4px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.exp-tabs::-webkit-scrollbar { display: none; }
+.exp-tab {
+  flex: none; border: 1px solid var(--exp-border); cursor: pointer;
+  background: var(--exp-surface); color: var(--exp-text); font-family: inherit;
+  font-weight: 700; font-size: 13px; padding: 9px 14px; border-radius: 999px;
+}
+.exp-tab[aria-selected="true"] { background: var(--exp-red); border-color: var(--exp-red); color: #fff; }
+.exp-body { overflow-y: auto; padding: 14px 16px 28px; -webkit-overflow-scrolling: touch; }
+.exp-section[hidden] { display: none !important; }
+.exp-section > h3 { margin: 4px 0 6px; font-size: 18px; color: var(--exp-text); }
+.exp-lead { color: var(--exp-muted); font-size: 14px; line-height: 1.8; margin: 0 0 14px; }
+
+/* ---------- generic cards / rows ---------- */
+.exp-card {
+  position: relative; background: var(--exp-surface);
+  border: 1px solid var(--exp-border); border-radius: 18px;
+  padding: 16px; margin: 0 0 12px; text-align: start;
+}
+.exp-card h4 { margin: 0 0 6px; font-size: 16px; color: var(--exp-text); }
+.exp-card p { margin: 0 0 8px; font-size: 14px; line-height: 1.75; color: var(--exp-muted); }
+.exp-card .exp-strong { color: var(--exp-text); font-weight: 800; }
+.exp-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.exp-row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.exp-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 560px) { .exp-grid-2 { grid-template-columns: 1fr 1fr; } }
+.exp-badge {
+  display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .02em;
+  padding: 3px 9px; border-radius: 999px; vertical-align: middle;
+  background: var(--exp-surface-2); color: var(--exp-muted); border: 1px solid var(--exp-border);
+}
+.exp-badge-ad { background: #fff3d6; color: #7a5200; border-color: #ecd28a; }
+.exp-badge-demo { background: #e8e4ff; color: #46349e; border-color: #c9bfff; }
+.exp-badge-ok { background: #e2f4e9; color: var(--exp-ok); border-color: #a9dcc0; }
+.exp-badge-warn { background: #fdf0dc; color: var(--exp-warn); border-color: #ecd28a; }
+html[data-expansion-theme="dark"] .exp-badge-ad { background: #3d2f10; color: #ffd97a; }
+html[data-expansion-theme="dark"] .exp-badge-demo { background: #2b2350; color: #c9bfff; }
+html[data-expansion-theme="dark"] .exp-badge-ok { background: #123324; color: #7fdcae; }
+.exp-dismiss {
+  position: absolute; top: 8px; inset-inline-end: 8px;
+  width: 30px; height: 30px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--exp-border); background: var(--exp-surface-2);
+  color: var(--exp-muted); font-family: inherit; font-size: 13px; line-height: 1;
+}
+.exp-empty, .exp-error, .exp-note {
+  border: 1px dashed var(--exp-border); border-radius: 16px;
+  padding: 16px; font-size: 14px; line-height: 1.8; margin: 0 0 12px;
+  color: var(--exp-muted); background: var(--exp-surface);
+}
+.exp-error { border-color: #e5a3b4; color: var(--exp-red); }
+.exp-note { border-style: solid; background: var(--exp-surface-2); }
+
+/* ---------- buttons / forms ---------- */
+.exp-btn {
+  appearance: none; border: 0; cursor: pointer; font-family: inherit;
+  background: var(--exp-red); color: #fff; font-weight: 800; font-size: 14px;
+  padding: 11px 18px; border-radius: 999px; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+}
+.exp-btn:hover { background: var(--exp-red-dark); }
+.exp-btn[disabled] { opacity: .55; cursor: wait; }
+.exp-btn-ghost {
+  background: var(--exp-surface); color: var(--exp-text);
+  border: 1.5px solid var(--exp-border);
+}
+.exp-btn-ghost:hover { background: var(--exp-surface-2); }
+.exp-btn-small { padding: 8px 14px; font-size: 13px; }
+.exp-btn-full { width: 100%; }
+.exp-form { display: grid; gap: 10px; }
+.exp-field { display: grid; gap: 5px; font-size: 13px; font-weight: 700; color: var(--exp-text); }
+.exp-field input, .exp-field select, .exp-field textarea {
+  font-family: inherit; font-size: 15px; font-weight: 500;
+  padding: 11px 12px; border-radius: 12px; width: 100%; box-sizing: border-box;
+  border: 1.5px solid var(--exp-border);
+  background: var(--exp-surface); color: var(--exp-text);
+}
+.exp-field input:focus, .exp-field select:focus, .exp-field textarea:focus {
+  outline: 2px solid rgba(168, 23, 58, .4); border-color: var(--exp-red);
+}
+.exp-form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 480px) { .exp-form-2 { grid-template-columns: 1fr; } }
+.exp-chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.exp-chip {
+  border: 1.5px solid var(--exp-border); background: var(--exp-surface);
+  color: var(--exp-text); font-family: inherit; font-weight: 700; font-size: 13px;
+  padding: 8px 14px; border-radius: 999px; cursor: pointer;
+}
+.exp-chip[aria-pressed="true"] { background: var(--exp-red); border-color: var(--exp-red); color: #fff; }
+.exp-segmented { display: inline-flex; border: 1.5px solid var(--exp-border); border-radius: 999px; overflow: hidden; }
+.exp-segmented button {
+  border: 0; background: var(--exp-surface); color: var(--exp-text);
+  font-family: inherit; font-weight: 700; font-size: 13px; padding: 9px 16px; cursor: pointer;
+}
+.exp-segmented button[aria-pressed="true"] { background: var(--exp-red); color: #fff; }
+
+/* ---------- driver calculator ---------- */
+.exp-calc-out { background: var(--exp-surface-2); border-radius: 14px; padding: 14px; }
+.exp-calc-out .exp-row-between { padding: 5px 0; font-size: 14px; }
+.exp-calc-net { font-size: 20px; font-weight: 900; color: var(--exp-red); }
+html[data-expansion-theme="dark"] .exp-calc-net { color: #ff8fab; }
+.exp-range { width: 100%; accent-color: var(--exp-red); }
+
+/* ---------- leaderboard / share ---------- */
+.exp-rank { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--exp-border); font-size: 14px; }
+.exp-rank:last-child { border-bottom: 0; }
+.exp-rank-num {
+  width: 32px; height: 32px; border-radius: 50%; flex: none;
+  display: grid; place-items: center; font-weight: 900; font-size: 13px;
+  background: var(--exp-surface-2); color: var(--exp-red);
+}
+.exp-share-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.exp-share-row .exp-btn { flex: 1 1 30%; }
+
+/* ---------- quick suggestions ---------- */
+.exp-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.exp-quick {
+  text-align: start; cursor: pointer; font-family: inherit;
+  background: var(--exp-surface); border: 1.5px solid var(--exp-border);
+  border-radius: 16px; padding: 14px; color: var(--exp-text);
+}
+.exp-quick:hover { border-color: var(--exp-red); }
+.exp-quick b { display: block; font-size: 15px; margin-bottom: 3px; }
+.exp-quick span { font-size: 12.5px; color: var(--exp-muted); line-height: 1.6; display: block; }
+
+/* ---------- shops / cart ---------- */
+.exp-shop-img { width: 100%; height: 130px; object-fit: cover; border-radius: 12px; margin-bottom: 10px; display: block; }
+.exp-product { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--exp-border); }
+.exp-product:last-child { border-bottom: 0; }
+.exp-product-info { flex: 1; min-width: 0; }
+.exp-product-info b { display: block; font-size: 14.5px; }
+.exp-product-info span { font-size: 12.5px; color: var(--exp-muted); }
+.exp-qty { display: inline-flex; align-items: center; gap: 8px; }
+.exp-qty button {
+  width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid var(--exp-border); background: var(--exp-surface);
+  color: var(--exp-red); font-size: 17px; font-weight: 900; font-family: inherit; line-height: 1;
+}
+.exp-qty output { min-width: 20px; text-align: center; font-weight: 800; }
+.exp-cart-bar {
+  position: sticky; bottom: 0; margin-top: 12px;
+  background: var(--exp-surface); border: 1.5px solid var(--exp-border);
+  border-radius: 16px; padding: 12px 14px; box-shadow: 0 -6px 22px rgba(74, 26, 31, .12);
+}
+
+/* ---------- order / status timeline ---------- */
+.exp-steps { display: flex; gap: 4px; margin: 10px 0 4px; }
+.exp-step { flex: 1; text-align: center; font-size: 10.5px; color: var(--exp-muted); font-weight: 700; }
+.exp-step::before {
+  content: ""; display: block; height: 5px; border-radius: 99px;
+  background: var(--exp-border); margin-bottom: 5px;
+}
+.exp-step.done { color: var(--exp-ok); }
+.exp-step.done::before { background: var(--exp-ok); }
+.exp-step.now { color: var(--exp-red); }
+.exp-step.now::before { background: var(--exp-red); }
+
+/* ---------- promo slot card (landing / panel) ---------- */
+.exp-promo {
+  position: relative; border-radius: 18px; padding: 16px 18px; margin: 14px 0;
+  color: #fff; text-align: start;
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(240, 86, 124, .5), transparent 55%),
+    linear-gradient(135deg, #241016 0%, #4a1220 60%, #6e0f26 130%);
+  border: 1px solid rgba(240, 86, 124, .35);
+}
+.exp-promo h4 { margin: 0 0 5px; font-size: 17px; color: #fff; }
+.exp-promo p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.75; color: #f3dde2; }
+.exp-promo .exp-dismiss { background: rgba(0, 0, 0, .35); color: #fff; border-color: rgba(255, 255, 255, .35); }
+
+/* ---------- smooth car motion + ETA ----------
+   Leaflet positions markers with transform; a transition on driver-like
+   marker icons only (never every marker, so panning stays responsive)
+   makes position updates glide instead of jumping. expansion.js also
+   interpolates in JS when a real marker object is reachable. */
+.leaflet-marker-pane .driver-marker,
+.leaflet-marker-pane .sikka-driver-marker,
+.leaflet-marker-pane [class*="driver-marker"],
+.leaflet-marker-pane [class*="car-marker"] {
+  transition: transform .9s linear;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-marker-pane .driver-marker,
+  .leaflet-marker-pane .sikka-driver-marker,
+  .leaflet-marker-pane [class*="driver-marker"],
+  .leaflet-marker-pane [class*="car-marker"] { transition: none; }
+  .exp-panel { animation: none; }
+}
+.exp-eta {
+  position: absolute; z-index: 800; inset-inline-start: 12px; top: 12px;
+  background: rgba(36, 16, 22, .88); color: #fff; font-size: 12.5px; font-weight: 700;
+  padding: 7px 12px; border-radius: 999px; pointer-events: none;
+}
+.exp-eta[hidden] { display: none !important; }

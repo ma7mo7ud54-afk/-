@@ -41,6 +41,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/growth.css" />
+  <link rel="preload" as="style" href="css/expansion.css" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="css/expansion.css" /></noscript>
   <!-- CSS الخريطة والمزايا غير حرج للـlanding: يتحمّل بالتوازي من غير ما يعطّل أول رسم -->
   <link rel="preload" as="style" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /></noscript>
@@ -111,6 +113,10 @@
         <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg></span>
         <span>خدمات Sikka</span>
       </button>
+      <button type="button" class="drawer-item" data-expansion-open="overview">
+        <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></svg></span>
+        <span>اكتشف Sikka</span>
+      </button>
       <button type="button" class="drawer-item" data-drawer-action="wallet">
         <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 7h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/><path d="M4 7l13-2.4A2 2 0 0 1 19.4 6.5V8"/><circle cx="16.5" cy="13" r="1.3"/></svg></span>
         <span>المحفظة</span>
@@ -172,6 +178,10 @@
             </button>
             <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
               <span>خدمات Sikka<small>توصيل طرود · اشتراكات · حسابات شركات · شحن محفظة</small></span>
+              <span class="growth-hub-arrow" aria-hidden="true">‹</span>
+            </button>
+            <button class="growth-hub-entry" type="button" data-expansion-open="overview">
+              <span>اكتشف Sikka<small>سواقين · عروض · محلات · رحلات متكررة · تأجير بسواق</small></span>
               <span class="growth-hub-arrow" aria-hidden="true">‹</span>
             </button>
             <div class="growth-slot" id="growthLandingSlot" data-growth-placement="landing" hidden></div>
@@ -255,7 +265,7 @@
         <button class="landing-ghost-btn full" type="button" data-go="login">تسجيل الدخول</button>
         <p class="landing-foot">Sikka <span>Safe Speed</span> — منصة توصيل ركاب مصرية من Storexia، سكة آمنة وسريعة لمشاويرك</p>
         <nav class="landing-links" aria-label="روابط Sikka">
-          <a href="/privacy.html">الخصوصية</a> · <a href="/terms.html">الشروط</a> · <a href="/contact.html">تواصل معنا</a>
+          <a href="/cities/">المدن</a> · <a href="/privacy.html">الخصوصية</a> · <a href="/terms.html">الشروط</a> · <a href="/contact.html">تواصل معنا</a>
         </nav>
       </div>
     </section>
@@ -852,5 +862,6 @@
   <script defer src="js/features.js"></script>
   <script defer src="js/pwa.js"></script>
   <script defer src="js/growth.js"></script>
+  <script defer src="js/expansion.js"></script>
 </body>
 </html>

@@ -19,6 +19,7 @@ const { createCommsRouter, ensureCommsSchema } = require('./features-comms');
 const { createPushService, createPushNotificationHook } = require('./push');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
+const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('JWT_SECRET مش موجود في ملف .env');
@@ -408,6 +409,10 @@ app.use('/api', createCommsRouter({
 app.use('/api', createGrowthRouter({
   query, one, many, tx, requireAuth, requireAdmin, notifier,
   commissionPercent: COMMISSION_PERCENT, secret: JWT_SECRET,
+}));
+app.use('/api', createExpansionRouter({
+  query, one, many, tx, requireAuth, requireAdmin, notifier,
+  commissionPercent: COMMISSION_PERCENT,
 }));
 
 // ---------- البحث عن الأماكن والطريق ----------
@@ -1733,6 +1738,7 @@ async function start() {
   await ensureCommsSchema({ query });
   await ensurePromosSchema({ query });
   await ensureGrowthSchema({ query });
+  await ensureExpansionSchema({ query });
   return app.listen(PORT, () => console.log(`سكة شغالة على http://localhost:${PORT}`));
 }
 
