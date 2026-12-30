@@ -133,7 +133,7 @@ node scripts/create-admin.js
 
 أماكن الصور جاهزة في زري «مشوار» و«بين المدن» بمقاس ثابت داخل الزر. ضع الصور الشفافة شبه الواقعية لاحقًا في:
 
-- `public/assets/ride-car-city.webp`
-- `public/assets/ride-car-intercity.webp`
+- `public/assets/ride-car-city.svg`
+- `public/assets/ride-car-intercity.svg`
 
 يفضل WebP أو PNG بخلفية شفافة ونسبة عرض قريبة من 2:1. عند وجود الملف تختفي الأيقونة الاحتياطية تلقائيًا دون تغيير التخطيط؛ وإذا استُخدم PNG بدل WebP حدّث امتداد `src` في `public/index.html` فقط.
