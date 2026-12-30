@@ -255,6 +255,70 @@ const SCHEMA_SQL = `
   CREATE INDEX IF NOT EXISTS idx_ride_offers_ride ON ride_offers(ride_id, status);
   CREATE INDEX IF NOT EXISTS idx_wallet_transactions_user ON wallet_transactions(user_id, id DESC);
   CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
+
+  -- القائمة الجانبية: وضع سائق قابل للتبديل دون فقدان الحساب، جهة طوارئ،
+  -- أماكن محفوظة، إشعارات محفوظة، رسائل دعم، وروابط مشاركة رحلة آمنة.
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_driver BOOLEAN NOT NULL DEFAULT FALSE;
+  UPDATE users SET is_driver = TRUE WHERE role = 'driver' AND is_driver = FALSE;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_contact_name TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_contact_phone TEXT;
+
+  CREATE TABLE IF NOT EXISTS saved_places (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    label TEXT NOT NULL,
+    lat DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lng DOUBLE PRECISION NOT NULL CHECK (lng BETWEEN -180 AND 180),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS saved_places_user_name_unique
+    ON saved_places(user_id, lower(name));
+  CREATE INDEX IF NOT EXISTS idx_saved_places_user ON saved_places(user_id, id DESC);
+
+  CREATE TABLE IF NOT EXISTS notifications (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    message TEXT NOT NULL,
+    ride_id INTEGER REFERENCES rides(id) ON DELETE SET NULL,
+    dedupe_key TEXT UNIQUE,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+    ON notifications(user_id, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+    ON notifications(user_id) WHERE read_at IS NULL;
+
+  CREATE TABLE IF NOT EXISTS support_messages (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category TEXT NOT NULL DEFAULT 'general'
+      CHECK (category IN ('general', 'ride', 'payment', 'account', 'safety')),
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open'
+      CHECK (status IN ('open', 'in_progress', 'resolved')),
+    admin_reply TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_support_user_created
+    ON support_messages(user_id, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_support_status_created
+    ON support_messages(status, id DESC);
+
+  CREATE TABLE IF NOT EXISTS ride_shares (
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_ride_shares_ride ON ride_shares(ride_id, id DESC);
 `;
 
 let initPromise;

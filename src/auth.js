@@ -181,10 +181,10 @@ function createAuthRouter({
     try {
       user = await one(
         `INSERT INTO users
-           (full_name, phone, email, password_hash, role, verified, phone_verified, email_verified)
-         VALUES ($1, $2, $3, $4, $5, FALSE, FALSE, FALSE)
+           (full_name, phone, email, password_hash, role, is_driver, verified, phone_verified, email_verified)
+         VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, FALSE)
          RETURNING *`,
-        [String(full_name).trim(), phone, email, hash, role],
+        [String(full_name).trim(), phone, email, hash, role, role === 'driver'],
       );
     } catch (err) {
       if (err.code === '23505') return accountExists(res);

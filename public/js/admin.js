@@ -4,7 +4,7 @@ let adminDebounce = null;
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-go="admin"]')) setTimeout(loadAdmin, 50);
 });
-for (const id of ['adminUserSearch', 'adminRoleFilter', 'adminRideSearch', 'adminRideStatus']) {
+for (const id of ['adminUserSearch', 'adminRoleFilter', 'adminRideSearch', 'adminRideStatus', 'adminSupportStatus']) {
   document.getElementById(id)?.addEventListener('input', () => {
     clearTimeout(adminDebounce);
     adminDebounce = setTimeout(loadAdmin, 350);
@@ -42,10 +42,14 @@ async function loadAdmin() {
       q: document.getElementById('adminRideSearch').value.trim(),
       status: document.getElementById('adminRideStatus').value,
     });
-    const [stats, usersData, ridesData] = await Promise.all([
+    const supportParams = new URLSearchParams({
+      status: document.getElementById('adminSupportStatus')?.value || '',
+    });
+    const [stats, usersData, ridesData, supportData] = await Promise.all([
       adminFetch('/api/admin/stats'),
       adminFetch('/api/admin/users?' + userParams),
       adminFetch('/api/admin/rides?' + rideParams),
+      adminFetch('/api/admin/support?' + supportParams).catch(() => ({ messages: [] })),
     ]);
 
     statsBox.innerHTML = '';
@@ -53,6 +57,7 @@ async function loadAdmin() {
       statCard('كل المستخدمين', stats.users.total || 0),
       statCard('ركاب', stats.users.riders || 0),
       statCard('سواقون', stats.users.drivers || 0),
+      statCard('وضع سائق مفعّل', stats.users.driver_enabled || 0),
       statCard('حسابات متوقفة', stats.users.disabled || 0),
       statCard('رحلات مكتملة', stats.money.completed_rides || 0),
       statCard('إجمالي قيمة الرحلات', `${stats.money.gross_egp || 0} جنيه`),
@@ -90,6 +95,44 @@ async function loadAdmin() {
       });
       row.append(text, btn); usersBox.appendChild(row);
     });
+
+    const supportBox = document.getElementById('adminSupport');
+    if (supportBox) {
+      supportBox.innerHTML = '';
+      if (!supportData.messages.length) supportBox.innerHTML = '<p class="muted">مفيش رسائل دعم مطابقة</p>';
+      const SUPPORT_STATUS = { open: 'مفتوحة', in_progress: 'قيد المراجعة', resolved: 'اتحلت' };
+      supportData.messages.forEach((item) => {
+        const row = document.createElement('div'); row.className = 'admin-row admin-support-row';
+        const text = document.createElement('div');
+        text.textContent = `#${item.id} ${item.full_name} (${item.phone}) — ${item.category} — ${SUPPORT_STATUS[item.status] || item.status}: ${item.message}${item.admin_reply ? ' | الرد: ' + item.admin_reply : ''}`;
+        const actions = document.createElement('div'); actions.className = 'admin-support-actions';
+        const replyInput = document.createElement('input');
+        replyInput.type = 'text'; replyInput.placeholder = 'رد الدعم للمستخدم'; replyInput.maxLength = 2000;
+        const statusSelect = document.createElement('select');
+        for (const [value, label] of Object.entries(SUPPORT_STATUS)) {
+          const option = document.createElement('option');
+          option.value = value; option.textContent = label; option.selected = item.status === value;
+          statusSelect.appendChild(option);
+        }
+        const saveBtn = document.createElement('button');
+        saveBtn.className = 'btn-outline small'; saveBtn.textContent = 'حفظ';
+        saveBtn.addEventListener('click', async () => {
+          saveBtn.disabled = true;
+          try {
+            const res = await fetch(`/api/admin/support/${item.id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') },
+              body: JSON.stringify({ status: statusSelect.value, admin_reply: replyInput.value.trim() }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+            loadAdmin();
+          } catch (err) { alert(err.message); saveBtn.disabled = false; }
+        });
+        actions.append(replyInput, statusSelect, saveBtn);
+        row.append(text, actions); supportBox.appendChild(row);
+      });
+    }
 
     ridesBox.innerHTML = '';
     if (!ridesData.rides.length) ridesBox.innerHTML = '<p class="muted">مفيش رحلات مطابقة</p>';

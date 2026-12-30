@@ -412,6 +412,7 @@ async function connectEvents() {
       let data = {};
       try { data = JSON.parse(event.data); } catch {}
       if (data.message) showToast(data.message);
+      if (typeof window.updateNotifBadge === 'function' && data.unread_count !== undefined) window.updateNotifBadge(data.unread_count);
       if (typeof loadRides === 'function' && document.getElementById('rides').classList.contains('active')) loadRides();
       if (typeof loadAvailableRides === 'function' && document.getElementById('drivers').classList.contains('active')) loadAvailableRides();
       if (typeof loadDriverRides === 'function' && document.getElementById('driverRides').classList.contains('active')) loadDriverRides();
@@ -443,9 +444,11 @@ function showHome(user) {
   showScreen('home');
   loadWallet();
   connectEvents();
+  if (typeof window.refreshDrawerProfile === 'function') window.refreshDrawerProfile();
 }
 
 function logout() {
+  if (typeof window.closeDrawer === 'function') window.closeDrawer();
   disconnectEvents();
   window.currentUser = null;
   localStorage.removeItem(TOKEN_KEY);
@@ -743,32 +746,41 @@ document.getElementById('pickupCard')?.addEventListener('click', () => {
     : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
 });
 
-const riderMenuBtn = document.getElementById('riderMenuBtn');
-const riderDrawer = document.getElementById('riderDrawer');
-riderMenuBtn?.addEventListener('click', () => {
-  const open = riderDrawer.hidden;
-  riderDrawer.hidden = !open;
-  riderMenuBtn.setAttribute('aria-expanded', String(open));
-});
-riderDrawer?.addEventListener('click', () => {
-  riderDrawer.hidden = true;
-  riderMenuBtn?.setAttribute('aria-expanded', 'false');
+
+function selectRideType(type) {
+  rideType = type === 'intercity' ? 'intercity' : 'city';
+  document.querySelectorAll('[data-ride-type]').forEach((item) => {
+    const active = item.dataset.rideType === rideType;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-selected', String(active));
+  });
+  document.getElementById('placeSearch').placeholder = rideType === 'intercity' ? 'رايح مدينة إيه وبكام؟' : 'رايح فين وبكام؟';
+  document.getElementById('rideHint').textContent = rideType === 'intercity'
+    ? 'ابحث عن مدينة الوجهة أو حددها من الخريطة'
+    : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+}
+document.querySelectorAll('[data-ride-type]').forEach((button) => {
+  button.addEventListener('click', () => selectRideType(button.dataset.rideType));
 });
 
-document.querySelectorAll('[data-ride-type]').forEach((button) => {
-  button.addEventListener('click', () => {
-    rideType = button.dataset.rideType;
-    document.querySelectorAll('[data-ride-type]').forEach((item) => {
-      const active = item === button;
-      item.classList.toggle('active', active);
-      item.setAttribute('aria-selected', String(active));
-    });
-    document.getElementById('placeSearch').placeholder = rideType === 'intercity' ? 'رايح مدينة إيه وبكام؟' : 'رايح فين وبكام؟';
-    document.getElementById('rideHint').textContent = rideType === 'intercity'
-      ? 'ابحث عن مدينة الوجهة أو حددها من الخريطة'
-      : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
-  });
-});
+// واجهة صغيرة للقائمة الجانبية دون كسر منطق الخريطة
+window.SikkaRide = {
+  selectRideType,
+  points: () => ({ pickup: myPos, dest: destPos, current: currentPos, pickupLabel, destLabel }),
+  usePlace(place, as) {
+    const pos = [Number(place.lat), Number(place.lng)];
+    showScreen('ride');
+    setTimeout(() => {
+      initRideMap();
+      if (map) map.setView(pos, 15);
+      if (as === 'pickup') setPickup(pos, place.label || place.name, true);
+      else {
+        document.getElementById('placeSearch').value = place.label || place.name;
+        setDestination(pos, place.label || place.name);
+      }
+    }, 80);
+  },
+};
 
 function setDestination(pos, label) {
   destPos = pos;

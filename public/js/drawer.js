@@ -1,0 +1,663 @@
+// ---------- القائمة الجانبية وشاشاتها الحقيقية ----------
+(function () {
+  const drawer = document.getElementById('sideDrawer');
+  const backdrop = document.getElementById('drawerBackdrop');
+  const menuBtn = document.getElementById('riderMenuBtn');
+  if (!drawer || !backdrop) return;
+
+  const STATUS_TEXT_LOCAL = {
+    requested: 'تم الطلب', accepted: 'السواق جاي', arrived: 'السواق وصل',
+    started: 'الرحلة بدأت', completed: 'خلصت', cancelled: 'اتلغت',
+  };
+  const SUPPORT_STATUS = { open: 'مفتوحة', in_progress: 'قيد المراجعة', resolved: 'اتحلت' };
+  const SUPPORT_CATEGORY = {
+    general: 'عام', ride: 'مشكلة في رحلة', payment: 'الدفع والمحفظة',
+    account: 'الحساب', safety: 'أمان',
+  };
+  let profile = null;
+  let savedCoords = null;
+  let activeShareRideId = null;
+
+  function escDate(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('ar-EG');
+  }
+  function initials(name) {
+    const parts = String(name || 'S').trim().split(/\s+/).filter(Boolean);
+    return (parts[0]?.[0] || 'S') + (parts[1]?.[0] || '');
+  }
+  function stars(rating) {
+    if (rating == null) return '☆☆☆☆☆';
+    const full = Math.round(rating);
+    return '★'.repeat(full) + '☆'.repeat(5 - full);
+  }
+
+  window.updateNotifBadge = function updateNotifBadge(count) {
+    const value = Number(count || 0);
+    for (const id of ['drawerNotifBadge', 'menuNotifBadge']) {
+      const badge = document.getElementById(id);
+      if (!badge) continue;
+      badge.hidden = value <= 0;
+      badge.textContent = value > 99 ? '99+' : String(value);
+    }
+  };
+
+  window.refreshDrawerProfile = async function refreshDrawerProfile() {
+    const user = window.currentUser;
+    const driverLabel = document.getElementById('drawerDriverLabel');
+    if (!user || !localStorage.getItem('sikka_token')) {
+      document.getElementById('drawerName').textContent = 'Sikka Safe Speed';
+      document.getElementById('drawerAvatar').textContent = 'S';
+      document.getElementById('drawerRating').innerHTML = '★★★★★ <b>—</b>';
+      document.getElementById('drawerTrips').textContent = 'سجّل دخولك لعرض ملفك';
+      if (driverLabel) driverLabel.textContent = 'وضع السائق';
+      window.updateNotifBadge(0);
+      return;
+    }
+    document.getElementById('drawerName').textContent = user.full_name || 'عميل Sikka';
+    document.getElementById('drawerAvatar').textContent = initials(user.full_name);
+    if (driverLabel) {
+      driverLabel.textContent = user.role === 'driver'
+        ? 'وضع الراكب'
+        : user.is_driver ? 'وضع السائق' : 'فعّل وضع السائق';
+    }
+    try {
+      profile = await authFetch('/api/account/profile');
+      window.currentUser = profile.user;
+      const ratingEl = document.getElementById('drawerRating');
+      ratingEl.innerHTML = '';
+      const starSpan = document.createElement('span');
+      starSpan.textContent = stars(profile.rating) + ' ';
+      const value = document.createElement('b');
+      value.textContent = profile.rating == null
+        ? 'لا تقييمات بعد'
+        : `${Number(profile.rating).toFixed(2)} (${profile.ratings_count})`;
+      ratingEl.append(starSpan, value);
+      const trips = (profile.rider_trips || 0) + (profile.driver_trips || 0);
+      document.getElementById('drawerTrips').textContent =
+        `${trips} رحلة مكتملة • ${profile.user.role === 'driver' ? 'وضع السائق' : 'وضع الراكب'}`;
+      window.updateNotifBadge(profile.unread_notifications);
+    } catch {
+      // يبقى الاسم والأحرف الأولى من الجلسة الحالية
+    }
+  };
+
+  function openDrawer() {
+    backdrop.hidden = false;
+    requestAnimationFrame(() => backdrop.classList.add('show'));
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    menuBtn?.setAttribute('aria-expanded', 'true');
+    window.refreshDrawerProfile();
+  }
+  window.closeDrawer = function closeDrawer() {
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    backdrop.classList.remove('show');
+    menuBtn?.setAttribute('aria-expanded', 'false');
+    setTimeout(() => { if (!drawer.classList.contains('open')) backdrop.hidden = true; }, 300);
+  };
+
+  menuBtn?.addEventListener('click', openDrawer);
+  document.querySelectorAll('[data-open-drawer]').forEach((btn) => btn.addEventListener('click', openDrawer));
+  document.getElementById('drawerClose')?.addEventListener('click', window.closeDrawer);
+  backdrop.addEventListener('click', window.closeDrawer);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && drawer.classList.contains('open')) window.closeDrawer();
+  });
+
+  function goRide(type) {
+    window.closeDrawer();
+    if (window.currentUser?.role === 'driver') {
+      switchMode('rider').then(() => {
+        showScreen('ride');
+        window.SikkaRide?.selectRideType(type);
+      });
+      return;
+    }
+    showScreen('ride');
+    window.SikkaRide?.selectRideType(type);
+  }
+
+  async function switchMode(mode) {
+    const data = await authFetch('/api/account/mode', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    });
+    localStorage.setItem('sikka_token', data.token);
+    window.currentUser = data.user;
+    disconnectEvents();
+    connectEvents();
+    showToast(data.message);
+    window.refreshDrawerProfile();
+    return data;
+  }
+
+  async function driverButton() {
+    const user = window.currentUser;
+    window.closeDrawer();
+    if (!user) { showScreen('login'); return; }
+    try {
+      if (user.role === 'driver') {
+        await switchMode('rider');
+        showHome(window.currentUser);
+        showScreen('ride');
+      } else if (user.is_driver) {
+        await switchMode('driver');
+        showHome(window.currentUser);
+        showScreen('drivers');
+        if (typeof loadAvailableRides === 'function') setTimeout(loadAvailableRides, 50);
+      } else {
+        showScreen('driverActivate');
+      }
+    } catch (err) { showToast(err.message); }
+  }
+  document.getElementById('drawerDriverBtn')?.addEventListener('click', driverButton);
+
+  document.getElementById('driverActivateForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errorEl = document.getElementById('driverActivateError');
+    errorEl.textContent = '';
+    const btn = form.querySelector('button[type="submit"]');
+    await runOnce(form, btn, 'جاري التفعيل...', async () => {
+      try {
+        const data = await authFetch('/api/account/driver/enable', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vehicle_model: form.vehicle_model.value.trim(),
+            vehicle_color: form.vehicle_color.value.trim(),
+            plate_number: form.plate_number.value.trim(),
+          }),
+        });
+        localStorage.setItem('sikka_token', data.token);
+        window.currentUser = data.user;
+        disconnectEvents(); connectEvents();
+        showToast(data.message);
+        showHome(data.user);
+        showScreen('drivers');
+        if (typeof loadAvailableRides === 'function') setTimeout(loadAvailableRides, 50);
+      } catch (err) { errorEl.textContent = err.message; }
+    });
+  });
+
+  // ---------- سجل الطلبات ----------
+  async function loadHistory() {
+    const list = document.getElementById('historyList');
+    list.innerHTML = '<p class="muted center">جاري التحميل...</p>';
+    try {
+      const data = await authFetch('/api/account/history');
+      list.innerHTML = '';
+      if (!data.rides.length) {
+        list.innerHTML = '<p class="muted center">مفيش طلبات لحد دلوقتي</p>';
+        return;
+      }
+      data.rides.forEach((ride) => {
+        const card = document.createElement('div');
+        card.className = 'card list-card';
+        const top = document.createElement('div'); top.className = 'ride-top';
+        const title = document.createElement('div'); title.className = 'ride-title';
+        title.textContent = `${ride.perspective === 'driver' ? 'كـسائق' : 'كـراكب'} — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
+        const badge = document.createElement('span');
+        badge.className = `status-badge status-${ride.status}`;
+        badge.textContent = STATUS_TEXT_LOCAL[ride.status] || ride.status;
+        top.append(title, badge);
+        const meta = document.createElement('div'); meta.className = 'muted';
+        const km = Number(ride.route_distance_km ?? ride.distance_km);
+        meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`
+          + `${Number.isFinite(km) ? ` — ${km.toFixed(1)} كم` : ''} — ${escDate(ride.created_at)}`
+          + `${ride.driver_name ? ` — السواق: ${ride.driver_name}` : ''}`
+          + `${ride.rating ? ` — التقييم: ${'★'.repeat(ride.rating)}` : ''}`;
+        card.append(top, meta);
+        if (ride.perspective === 'rider' && ['requested', 'accepted', 'arrived', 'started'].includes(ride.status)) {
+          const btn = document.createElement('button');
+          btn.className = 'btn-outline small'; btn.style.marginTop = '10px';
+          btn.textContent = 'فتح رحلاتي والعروض';
+          btn.addEventListener('click', () => { showScreen('rides'); if (typeof loadRides === 'function') loadRides(); });
+          card.appendChild(btn);
+        }
+        list.appendChild(card);
+      });
+    } catch (err) {
+      list.innerHTML = '';
+      const p = document.createElement('p'); p.className = 'error center'; p.textContent = err.message;
+      list.appendChild(p);
+    }
+  }
+
+  // ---------- الأماكن المحفوظة ----------
+  async function loadSavedPlaces() {
+    const list = document.getElementById('savedPlacesList');
+    list.innerHTML = '<p class="muted center">جاري التحميل...</p>';
+    try {
+      const data = await authFetch('/api/account/saved-places');
+      list.innerHTML = '';
+      if (!data.places.length) {
+        list.innerHTML = '<p class="muted center">مفيش أماكن محفوظة لحد دلوقتي</p>';
+        return;
+      }
+      data.places.forEach((place) => {
+        const card = document.createElement('div'); card.className = 'card list-card';
+        const title = document.createElement('div'); title.className = 'ride-title';
+        title.textContent = place.name;
+        const meta = document.createElement('div'); meta.className = 'muted';
+        meta.textContent = place.label;
+        const row = document.createElement('div'); row.className = 'chip-row'; row.style.marginTop = '10px';
+        const destBtn = document.createElement('button');
+        destBtn.className = 'btn-primary small'; destBtn.textContent = 'استخدمه وجهة';
+        destBtn.addEventListener('click', () => window.SikkaRide?.usePlace(place, 'dest'));
+        const pickupBtn = document.createElement('button');
+        pickupBtn.className = 'btn-outline small'; pickupBtn.textContent = 'نقطة التقاط';
+        pickupBtn.addEventListener('click', () => window.SikkaRide?.usePlace(place, 'pickup'));
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn-outline small'; delBtn.textContent = 'حذف';
+        delBtn.addEventListener('click', async () => {
+          if (!confirm(`حذف مكان «${place.name}»؟`)) return;
+          try {
+            await authFetch(`/api/account/saved-places/${place.id}`, { method: 'DELETE' });
+            showToast('تم حذف المكان');
+            loadSavedPlaces();
+          } catch (err) { showToast(err.message); }
+        });
+        row.append(destBtn, pickupBtn, delBtn);
+        card.append(title, meta, row);
+        list.appendChild(card);
+      });
+    } catch (err) {
+      list.innerHTML = '';
+      const p = document.createElement('p'); p.className = 'error center'; p.textContent = err.message;
+      list.appendChild(p);
+    }
+  }
+
+  document.querySelectorAll('[data-saved-source]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const points = window.SikkaRide?.points() || {};
+      const source = button.dataset.savedSource;
+      const pos = source === 'dest' ? points.dest : source === 'current' ? points.current : points.pickup;
+      const label = source === 'dest' ? points.destLabel : source === 'current' ? 'موقعي الحالي' : points.pickupLabel;
+      const info = document.getElementById('savedPlaceCoords');
+      if (!pos) {
+        savedCoords = null;
+        info.textContent = 'المكان ده مش محدد على الخريطة لسه. ارجع للخريطة وحدده الأول.';
+        return;
+      }
+      savedCoords = { lat: pos[0], lng: pos[1] };
+      const form = document.getElementById('savedPlaceForm');
+      if (label && !form.label.value) form.label.value = label;
+      info.textContent = `الإحداثيات جاهزة من ${label || 'الخريطة'} ✓`;
+    });
+  });
+
+  document.getElementById('savedPlaceForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errorEl = document.getElementById('savedPlaceError');
+    errorEl.textContent = '';
+    if (!savedCoords) {
+      errorEl.textContent = 'اختار مصدر الإحداثيات من الخريطة الأول';
+      return;
+    }
+    const btn = form.querySelector('button[type="submit"]');
+    await runOnce(form, btn, 'جاري الحفظ...', async () => {
+      try {
+        await authFetch('/api/account/saved-places', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: form.name.value.trim(), label: form.label.value.trim(),
+            lat: savedCoords.lat, lng: savedCoords.lng,
+          }),
+        });
+        form.reset(); savedCoords = null;
+        document.getElementById('savedPlaceCoords').textContent = 'اختار مصدر الإحداثيات من الخريطة:';
+        showToast('تم حفظ المكان');
+        loadSavedPlaces();
+      } catch (err) { errorEl.textContent = err.message; }
+    });
+  });
+
+  // ---------- الإشعارات ----------
+  async function loadNotifications() {
+    const list = document.getElementById('notificationsList');
+    list.innerHTML = '<p class="muted center">جاري التحميل...</p>';
+    try {
+      const data = await authFetch('/api/account/notifications');
+      window.updateNotifBadge(data.unread_count);
+      list.innerHTML = '';
+      if (!data.notifications.length) {
+        list.innerHTML = '<p class="muted center">مفيش إشعارات لحد دلوقتي</p>';
+        return;
+      }
+      data.notifications.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = 'card list-card notif-item' + (item.read_at ? '' : ' unread');
+        const top = document.createElement('div'); top.className = 'ride-top';
+        const title = document.createElement('div'); title.className = 'ride-title';
+        title.textContent = item.message;
+        top.appendChild(title);
+        if (!item.read_at) {
+          const dot = document.createElement('span'); dot.className = 'unread-dot';
+          top.appendChild(dot);
+        }
+        const meta = document.createElement('div'); meta.className = 'muted';
+        meta.textContent = escDate(item.created_at);
+        card.append(top, meta);
+        card.addEventListener('click', async () => {
+          try {
+            const result = await authFetch(`/api/account/notifications/${item.id}/read`, { method: 'POST' });
+            window.updateNotifBadge(result.unread_count);
+          } catch {}
+          if (item.ride_id) {
+            showScreen(window.currentUser?.role === 'driver' ? 'driverRides' : 'rides');
+            if (window.currentUser?.role === 'driver') { if (typeof loadDriverRides === 'function') loadDriverRides(); }
+            else if (typeof loadRides === 'function') loadRides();
+          } else loadNotifications();
+        });
+        list.appendChild(card);
+      });
+    } catch (err) {
+      list.innerHTML = '';
+      const p = document.createElement('p'); p.className = 'error center'; p.textContent = err.message;
+      list.appendChild(p);
+    }
+  }
+  document.getElementById('readAllNotifBtn')?.addEventListener('click', async () => {
+    try {
+      await authFetch('/api/account/notifications/read-all', { method: 'POST' });
+      window.updateNotifBadge(0);
+      loadNotifications();
+    } catch (err) { showToast(err.message); }
+  });
+
+  // ---------- الأمان ----------
+  async function loadSafety() {
+    const user = window.currentUser;
+    const form = document.getElementById('emergencyForm');
+    if (form && user) {
+      form.name.value = user.emergency_contact_name || '';
+      form.phone.value = user.emergency_contact_phone || '';
+      updateEmergencyCall(user.emergency_contact_phone);
+    }
+    try {
+      const data = await authFetch('/api/account/history');
+      const active = data.rides.find((ride) =>
+        ['requested', 'accepted', 'arrived', 'started'].includes(ride.status));
+      activeShareRideId = active?.id || null;
+      document.getElementById('safetyShareInfo').textContent = active
+        ? `رحلتك الحالية: ${active.pickup_label || 'الانطلاق'} ← ${active.dest_label || 'الوجهة'} (${STATUS_TEXT_LOCAL[active.status] || active.status}). الرابط مؤقت 12 ساعة وبيوري الحالة والسواق والعربية وآخر موقع مبعوت، من غير رقم موبايلك.`
+        : 'مفيش رحلة جارية دلوقتي. أول ما تطلب مشوار تقدر تشارك رابطه المؤقت من هنا.';
+      document.getElementById('shareRideBtn').disabled = !active;
+      document.getElementById('revokeShareBtn').disabled = !active;
+    } catch (err) {
+      document.getElementById('safetyShareMsg').textContent = err.message;
+    }
+  }
+  function updateEmergencyCall(phone) {
+    const btn = document.getElementById('emergencyCallBtn');
+    if (!btn) return;
+    if (phone) {
+      btn.hidden = false;
+      btn.href = 'tel:+20' + String(phone).replace(/^0/, '');
+      btn.textContent = 'اتصال بجهة الطوارئ';
+    } else btn.hidden = true;
+  }
+  document.getElementById('emergencyForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errorEl = document.getElementById('emergencyError');
+    errorEl.textContent = '';
+    try {
+      const data = await authFetch('/api/account/emergency-contact', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: form.name.value.trim(), phone: form.phone.value.trim() }),
+      });
+      window.currentUser = data.user;
+      updateEmergencyCall(data.user.emergency_contact_phone);
+      showToast('تم حفظ جهة الطوارئ');
+    } catch (err) { errorEl.textContent = err.message; }
+  });
+  document.getElementById('shareRideBtn')?.addEventListener('click', async (e) => {
+    if (!activeShareRideId) return;
+    const msg = document.getElementById('safetyShareMsg');
+    await runOnce(e.currentTarget, e.currentTarget, 'جاري إنشاء الرابط...', async () => {
+      try {
+        const data = await authFetch(`/api/account/rides/${activeShareRideId}/share`, { method: 'POST' });
+        const url = location.origin + data.path;
+        if (navigator.share) {
+          await navigator.share({ title: 'متابعة رحلتي على Sikka', text: 'تابع رحلتي على Sikka Safe Speed', url });
+          msg.textContent = 'تم فتح مشاركة رابط الرحلة.';
+        } else {
+          await navigator.clipboard.writeText(url);
+          msg.textContent = 'تم نسخ رابط مشاركة الرحلة، ابعته لحد تثق فيه.';
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') msg.textContent = err.message;
+      }
+    });
+  });
+  document.getElementById('revokeShareBtn')?.addEventListener('click', async () => {
+    if (!activeShareRideId) return;
+    try {
+      await authFetch(`/api/account/rides/${activeShareRideId}/share`, { method: 'DELETE' });
+      document.getElementById('safetyShareMsg').textContent = 'تم إلغاء روابط مشاركة الرحلة.';
+    } catch (err) { showToast(err.message); }
+  });
+
+  // ---------- الإعدادات ----------
+  async function loadSettings() {
+    if (!profile) await window.refreshDrawerProfile();
+    const user = window.currentUser;
+    const form = document.getElementById('settingsForm');
+    if (!form || !user) return;
+    form.full_name.value = user.full_name || '';
+    document.getElementById('settingsPhone').textContent = profile?.masked_phone || '—';
+    document.getElementById('settingsEmail').textContent = profile?.masked_email || '—';
+    const vehicleBox = document.getElementById('settingsVehicle');
+    vehicleBox.hidden = !(user.is_driver || user.role === 'driver');
+    form.vehicle_model.value = user.vehicle_model || '';
+    form.vehicle_color.value = user.vehicle_color || '';
+    form.plate_number.value = user.plate_number || '';
+  }
+  document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errorEl = document.getElementById('settingsError');
+    const infoEl = document.getElementById('settingsInfo');
+    errorEl.textContent = ''; infoEl.textContent = '';
+    const body = { full_name: form.full_name.value.trim() };
+    if (!document.getElementById('settingsVehicle').hidden) {
+      body.vehicle_model = form.vehicle_model.value.trim();
+      body.vehicle_color = form.vehicle_color.value.trim();
+      body.plate_number = form.plate_number.value.trim();
+    }
+    try {
+      const data = await authFetch('/api/account/settings', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      window.currentUser = data.user;
+      infoEl.textContent = 'تم حفظ الإعدادات ✓';
+      window.refreshDrawerProfile();
+    } catch (err) { errorEl.textContent = err.message; }
+  });
+  document.getElementById('changePasswordForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errorEl = document.getElementById('changePasswordError');
+    const infoEl = document.getElementById('changePasswordInfo');
+    errorEl.textContent = ''; infoEl.textContent = '';
+    if (form.new_password.value !== form.confirm_password.value) {
+      errorEl.textContent = 'تأكيد كلمة المرور مش زي الجديدة';
+      return;
+    }
+    try {
+      const data = await authFetch('/api/account/change-password', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          current_password: form.current_password.value,
+          new_password: form.new_password.value,
+          confirm_password: form.confirm_password.value,
+        }),
+      });
+      form.reset();
+      infoEl.textContent = data.message + ' ✓';
+    } catch (err) { errorEl.textContent = err.message; }
+  });
+  document.getElementById('settingsLogoutBtn')?.addEventListener('click', () => logout());
+
+  // ---------- الدعم ----------
+  async function loadSupport() {
+    const list = document.getElementById('supportList');
+    list.innerHTML = '<p class="muted center">جاري التحميل...</p>';
+    try {
+      const data = await authFetch('/api/account/support');
+      list.innerHTML = '';
+      if (!data.messages.length) {
+        list.innerHTML = '<p class="muted center">مفيش رسائل دعم لحد دلوقتي</p>';
+        return;
+      }
+      data.messages.forEach((item) => {
+        const card = document.createElement('div'); card.className = 'card list-card';
+        const top = document.createElement('div'); top.className = 'ride-top';
+        const title = document.createElement('div'); title.className = 'ride-title';
+        title.textContent = SUPPORT_CATEGORY[item.category] || 'دعم';
+        const badge = document.createElement('span');
+        badge.className = `status-badge support-status-${item.status}`;
+        badge.textContent = SUPPORT_STATUS[item.status] || item.status;
+        top.append(title, badge);
+        const body = document.createElement('div'); body.className = 'muted';
+        body.textContent = item.message;
+        const meta = document.createElement('div'); meta.className = 'muted';
+        meta.textContent = escDate(item.created_at);
+        card.append(top, body, meta);
+        if (item.admin_reply) {
+          const reply = document.createElement('div'); reply.className = 'muted';
+          reply.textContent = `رد الدعم: ${item.admin_reply}`;
+          card.appendChild(reply);
+        }
+        list.appendChild(card);
+      });
+    } catch (err) {
+      list.innerHTML = '';
+      const p = document.createElement('p'); p.className = 'error center'; p.textContent = err.message;
+      list.appendChild(p);
+    }
+  }
+  document.getElementById('supportForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const errorEl = document.getElementById('supportError');
+    const infoEl = document.getElementById('supportInfo');
+    errorEl.textContent = ''; infoEl.textContent = '';
+    const btn = form.querySelector('button[type="submit"]');
+    await runOnce(form, btn, 'جاري الإرسال...', async () => {
+      try {
+        const data = await authFetch('/api/account/support', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category: form.category.value, message: form.message.value.trim() }),
+        });
+        form.message.value = '';
+        infoEl.textContent = data.info;
+        loadSupport();
+      } catch (err) { errorEl.textContent = err.message; }
+    });
+  });
+
+  // ---------- تنقل القائمة ----------
+  const loaders = {
+    history: loadHistory, saved: loadSavedPlaces, notifications: loadNotifications,
+    safety: loadSafety, settings: loadSettings, support: loadSupport,
+  };
+  const screens = {
+    history: 'history', saved: 'savedPlaces', notifications: 'notifications',
+    safety: 'safety', settings: 'settings', support: 'support',
+  };
+  document.querySelectorAll('[data-drawer-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const action = button.dataset.drawerAction;
+      document.querySelectorAll('[data-drawer-action]').forEach((item) =>
+        item.classList.toggle('active', item === button));
+      if (action === 'city' || action === 'intercity') { goRide(action); return; }
+      window.closeDrawer();
+      if (!window.currentUser) { showScreen('login'); return; }
+      if (action === 'wallet') { showHome(window.currentUser); return; }
+      showScreen(screens[action]);
+      loaders[action]?.();
+    });
+  });
+  document.getElementById('drawerProfile')?.addEventListener('click', () => {
+    window.closeDrawer();
+    if (!window.currentUser) { showScreen('login'); return; }
+    showScreen('settings');
+    loadSettings();
+  });
+
+  // ---------- مشاركة المنصة (روابط مشاركة حقيقية، لا حسابات مخترعة) ----------
+  document.querySelectorAll('[data-share-platform]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const url = location.origin + '/';
+      const text = 'Sikka Safe Speed — اطلب مشوارك في ثواني';
+      const platform = button.dataset.sharePlatform;
+      try {
+        if (platform === 'whatsapp') {
+          window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
+        } else if (platform === 'facebook') {
+          window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url), '_blank', 'noopener');
+        } else if (platform === 'telegram') {
+          window.open('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text), '_blank', 'noopener');
+        } else if (navigator.share) {
+          await navigator.share({ title: 'Sikka Safe Speed', text, url });
+        } else {
+          await navigator.clipboard.writeText(url);
+          showToast('تم نسخ رابط المنصة');
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') showToast('مقدرناش نشارك الرابط دلوقتي');
+      }
+    });
+  });
+
+  // ---------- صفحة رابط مشاركة الرحلة ----------
+  const shareToken = new URLSearchParams(location.search).get('share');
+  if (shareToken) {
+    showScreen('sharedRide');
+    fetch('/api/share/' + encodeURIComponent(shareToken))
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'رابط المشاركة مش صالح');
+        const ride = data.ride;
+        const card = document.getElementById('sharedRideCard');
+        card.innerHTML = '';
+        const title = document.createElement('h2');
+        title.textContent = `رحلة ${ride.rider_name || ''} — ${STATUS_TEXT_LOCAL[ride.status] || ride.status}`;
+        const lines = [
+          `من: ${ride.pickup_label || 'نقطة الانطلاق'}`,
+          `إلى: ${ride.dest_label || 'الوجهة'}`,
+          ride.driver_name ? `السواق: ${ride.driver_name}` : 'لسه مفيش سواق قبل الرحلة',
+          [ride.vehicle_model, ride.vehicle_color, ride.plate_number].filter(Boolean).join(' • '),
+          ride.driver_lat != null
+            ? `آخر موقع مبعوت للسواق: ${Number(ride.driver_lat).toFixed(5)}, ${Number(ride.driver_lng).toFixed(5)}${ride.location_at ? ' — ' + escDate(ride.location_at) : ''}`
+            : 'السواق لسه ما بعتش موقعه',
+          `الرابط صالح لحد: ${escDate(data.expires_at)}`,
+        ].filter(Boolean);
+        card.appendChild(title);
+        lines.forEach((line) => {
+          const p = document.createElement('p'); p.className = 'muted'; p.style.marginTop = '8px';
+          p.textContent = line; card.appendChild(p);
+        });
+        if (ride.driver_lat != null) {
+          const a = document.createElement('a');
+          a.className = 'btn-primary full center-link'; a.style.marginTop = '14px';
+          a.target = '_blank'; a.rel = 'noopener';
+          a.href = `https://www.google.com/maps?q=${ride.driver_lat},${ride.driver_lng}`;
+          a.textContent = 'فتح آخر موقع على الخريطة';
+          card.appendChild(a);
+        }
+      })
+      .catch((err) => {
+        document.getElementById('sharedRideCard').innerHTML = '';
+        const p = document.createElement('p'); p.className = 'error center'; p.textContent = err.message;
+        document.getElementById('sharedRideCard').appendChild(p);
+      });
+  }
+})();

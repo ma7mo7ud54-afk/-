@@ -6,6 +6,8 @@ const jwt = require('jsonwebtoken');
 const { query, one, many, tx, initDb, healthCheck } = require('./db');
 const { createOtpService } = require('./otp');
 const { createAuthRouter } = require('./auth');
+const { createAccountRouter } = require('./account');
+const { createNotifier } = require('./notifications');
 const { verificationState } = require('./verification');
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -48,6 +50,9 @@ function publicUser(u) {
     vehicle_color: u.vehicle_color || null,
     plate_number: u.plate_number || null,
     is_active: u.is_active !== false,
+    is_driver: u.is_driver === true || u.role === 'driver',
+    emergency_contact_name: u.emergency_contact_name || null,
+    emergency_contact_phone: u.emergency_contact_phone || null,
     wallet_balance_cents: Number(u.wallet_balance_cents || 0),
     wallet_balance: Number(u.wallet_balance_cents || 0) / 100,
   };
@@ -61,13 +66,10 @@ function sendSse(client, event, data) {
 function emitToUser(userId, event, data) {
   for (const client of sseClients) if (client.userId === userId) sendSse(client, event, data);
 }
-function emitToDrivers(event, data) {
-  for (const client of sseClients) if (client.role === 'driver') sendSse(client, event, data);
-}
+// الإشعارات تُحفظ في DB وتُبث SSE معًا، مع منع الازدواج بـ dedupe_key.
+const notifier = createNotifier({ one, many, emitToUser });
 function emitRide(ride, type, message, extra = {}) {
-  const data = { type, message, ride_id: ride.id, status: ride.status, ...extra };
-  emitToUser(ride.rider_id, 'ride', data);
-  if (ride.driver_id) emitToUser(ride.driver_id, 'ride', data);
+  return notifier.notifyRideParties(ride, type, message, extra);
 }
 
 const ACTIVE_RIDE_STATUSES = ['accepted', 'arrived', 'started'];
@@ -167,6 +169,7 @@ app.get('/api/events', async (req, res, next) => {
 const otpService = createOtpService({ query, one });
 
 app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, publicUser, requireAuth }));
+app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken }));
 
 // ---------- البحث عن الأماكن والطريق ----------
 const geoCache = new Map();
@@ -292,6 +295,7 @@ app.get('/api/admin/stats', requireAuth, requireAdmin, async (req, res) => {
       COUNT(*) FILTER (WHERE role = 'driver')::int AS drivers,
       COUNT(*) FILTER (WHERE role = 'admin')::int AS admins,
       COUNT(*) FILTER (WHERE is_active = FALSE)::int AS disabled,
+      COUNT(*) FILTER (WHERE is_driver = TRUE)::int AS driver_enabled,
       COALESCE(SUM(wallet_balance_cents), 0)::bigint AS wallet_balance_cents
       FROM users`),
     many('SELECT status, COUNT(*)::int AS count FROM rides GROUP BY status ORDER BY status'),
@@ -446,9 +450,10 @@ app.post('/api/rides', requireAuth, async (req, res) => {
   );
 
   const ride = await rideWithParties(inserted);
-  emitToDrivers('ride', {
-    type: 'ride_requested', message: `طلب مشوار جديد: ${price} جنيه`, ride_id: ride.id,
-    status: ride.status, price, pickup_label: pickupLabel, dest_label: destLabel,
+  await notifier.notifyDrivers({
+    type: 'ride_requested', message: `طلب مشوار جديد: ${price} جنيه`, rideId: ride.id,
+    dedupeKeyFor: (driverId) => `ride:${ride.id}:ride_requested:user:${driverId}`,
+    extra: { status: ride.status, price, pickup_label: pickupLabel, dest_label: destLabel },
   });
   return res.status(201).json({ ride });
 });
@@ -541,7 +546,7 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
     return { ride: await rideWithParties(updated, client) };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
-  emitRide(result.ride, 'ride_accepted', 'السواق قبل الرحلة');
+  await emitRide(result.ride, 'ride_accepted', 'السواق قبل الرحلة');
   return res.json({ ride: result.ride });
 });
 
@@ -572,9 +577,11 @@ app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
     return { ride, offer };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
-  emitToUser(result.ride.rider_id, 'ride', {
+  await notifier.notifyUser(result.ride.rider_id, {
     type: 'offer_received', message: `وصلك عرض سعر ${price} جنيه`,
-    ride_id: result.ride.id, offer_id: result.offer.id, price,
+    rideId: result.ride.id,
+    dedupeKey: `offer:${result.offer.id}:price:${price}:user:${result.ride.rider_id}`,
+    extra: { offer_id: result.offer.id, price },
   });
   return res.status(201).json({ offer: result.offer });
 });
@@ -645,7 +652,7 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
     return { ride: await rideWithParties(updated, client) };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
-  emitRide(result.ride, 'offer_accepted', 'تم قبول عرض السعر والرحلة اتأكدت');
+  await emitRide(result.ride, 'offer_accepted', 'تم قبول عرض السعر والرحلة اتأكدت');
   return res.json({ ride: result.ride });
 });
 
@@ -681,7 +688,7 @@ function driverTransition(from, to, stampCol) {
     if (!updated) return res.status(409).json({ error: 'الرحلة مش في الحالة المناسبة للخطوة دي' });
     const ride = await rideWithParties(updated);
     const messages = { arrived: 'السواق وصل لنقطة الانطلاق', started: 'الرحلة بدأت' };
-    emitRide(ride, `ride_${to}`, messages[to] || 'حالة الرحلة اتحدثت');
+    await emitRide(ride, `ride_${to}`, messages[to] || 'حالة الرحلة اتحدثت');
     return res.json({ ride });
   };
 }
@@ -765,7 +772,7 @@ app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
   });
 
   if (result.error) return res.status(result.status).json({ error: result.error });
-  if (!result.already) emitRide(result.ride, 'ride_completed', 'الرحلة خلصت، شكرًا لاستخدامك سكة');
+  if (!result.already) await emitRide(result.ride, 'ride_completed', 'الرحلة خلصت، شكرًا لاستخدامك سكة');
   return res.json({ ride: result.ride, already_completed: Boolean(result.already) });
 });
 
@@ -798,11 +805,12 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
     return { previousStatus: ride.status, ride: await rideWithParties(updated, client) };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
-  emitRide(result.ride, 'ride_cancelled', 'الرحلة اتلغت');
+  await emitRide(result.ride, 'ride_cancelled', 'الرحلة اتلغت');
   if (result.previousStatus === 'requested') {
-    emitToDrivers('ride', {
-      type: 'ride_cancelled', message: 'طلب مشوار اتلغى',
-      ride_id: result.ride.id, status: 'cancelled',
+    await notifier.notifyDrivers({
+      type: 'ride_cancelled', message: 'طلب مشوار اتلغى', rideId: result.ride.id,
+      dedupeKeyFor: (driverId) => `ride:${result.ride.id}:ride_cancelled:user:${driverId}`,
+      extra: { status: 'cancelled' },
     });
   }
   return res.json({ ride: result.ride });
