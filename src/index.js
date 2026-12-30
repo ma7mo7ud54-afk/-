@@ -24,8 +24,27 @@ function signToken(user) {
 }
 
 function publicUser(u) {
-  return { id: u.id, full_name: u.full_name, phone: u.phone, email: u.email, role: u.role };
+  return {
+    id: u.id, full_name: u.full_name, phone: u.phone, email: u.email, role: u.role,
+    vehicle_model: u.vehicle_model || null,
+    vehicle_color: u.vehicle_color || null,
+    plate_number: u.plate_number || null,
+  };
 }
+
+const ACTIVE_RIDE_STATUSES = ['accepted', 'arrived', 'started'];
+
+function rideWithParties(ride) {
+  if (!ride) return ride;
+  const out = { ...ride, final_price: ride.final_price ?? ride.price };
+  if (ride.driver_id) {
+    const d = db.prepare('SELECT id, full_name, phone, vehicle_model, vehicle_color, plate_number FROM users WHERE id = ?').get(ride.driver_id);
+    out.driver = d || null;
+  } else out.driver = null;
+  return out;
+}
+
+function getRide(id) { return db.prepare('SELECT * FROM rides WHERE id = ?').get(id); }
 
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
@@ -147,6 +166,25 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
+// تحديث بيانات عربية السواق
+app.patch('/api/auth/profile', requireAuth, (req, res) => {
+  if (req.user.role !== 'driver') return res.status(403).json({ error: 'بيانات العربية للسواقين بس' });
+  const fields = ['vehicle_model', 'vehicle_color', 'plate_number'];
+  const values = {};
+  for (const field of fields) {
+    if (req.body[field] === undefined) continue;
+    if (typeof req.body[field] !== 'string') return res.status(400).json({ error: 'بيانات العربية مش صحيحة' });
+    const value = req.body[field].trim();
+    if (value.length > 60) return res.status(400).json({ error: 'بيانات العربية طويلة زيادة' });
+    values[field] = value || null;
+  }
+  if (!Object.keys(values).length) return res.status(400).json({ error: 'مفيش بيانات للتحديث' });
+  const sets = Object.keys(values).map((f) => `${f} = ?`).join(', ');
+  db.prepare(`UPDATE users SET ${sets} WHERE id = ?`).run(...Object.values(values), req.user.id);
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  res.json({ user: publicUser(user) });
+});
+
 // ---------- الرحلات ----------
 
 function distanceKm(lat1, lng1, lat2, lng2) {
@@ -188,9 +226,16 @@ app.post('/api/rides', requireAuth, (req, res) => {
 
 // رحلات الراكب
 app.get('/api/rides/mine', requireAuth, (req, res) => {
-  const rides = db
-    .prepare('SELECT * FROM rides WHERE rider_id = ? ORDER BY id DESC')
-    .all(req.user.id);
+  const rides = db.prepare('SELECT * FROM rides WHERE rider_id = ? ORDER BY id DESC').all(req.user.id)
+    .map((ride) => {
+      const out = rideWithParties(ride);
+      out.offers = ride.status === 'requested' ? db.prepare(`
+        SELECT o.id, o.price, o.status, o.created_at, o.updated_at,
+               u.id AS driver_id, u.full_name AS driver_name, u.vehicle_model, u.vehicle_color, u.plate_number
+        FROM ride_offers o JOIN users u ON u.id = o.driver_id
+        WHERE o.ride_id = ? AND o.status = 'pending' ORDER BY o.price ASC, o.id ASC`).all(ride.id) : [];
+      return out;
+    });
   res.json({ rides });
 });
 
@@ -200,10 +245,11 @@ app.get('/api/rides/available', requireAuth, (req, res) => {
     return res.status(403).json({ error: 'الصفحة دي للسواقين بس' });
   }
 
-  const rides = db
-    .prepare(`SELECT id, distance_km, price, pickup_lat, pickup_lng, dest_lat, dest_lng, created_at
-              FROM rides WHERE status = 'requested' ORDER BY id DESC`)
-    .all();
+  const rides = db.prepare(`
+    SELECT r.id, r.distance_km, r.price, r.pickup_lat, r.pickup_lng, r.dest_lat, r.dest_lng, r.created_at,
+           o.id AS my_offer_id, o.price AS my_offer_price
+    FROM rides r LEFT JOIN ride_offers o ON o.ride_id = r.id AND o.driver_id = ? AND o.status = 'pending'
+    WHERE r.status = 'requested' ORDER BY r.id DESC`).all(req.user.id);
   res.json({ rides });
 });
 
@@ -219,11 +265,67 @@ app.post('/api/rides/:id/accept', requireAuth, (req, res) => {
     return res.status(409).json({ error: 'الرحلة دي اتقبلت قبل كده' });
   }
 
-  db.prepare("UPDATE rides SET status = 'accepted', driver_id = ? WHERE id = ?")
-    .run(req.user.id, ride.id);
+  const accept = db.transaction(() => {
+    const info = db.prepare("UPDATE rides SET status = 'accepted', driver_id = ?, final_price = price WHERE id = ? AND status = 'requested'")
+      .run(req.user.id, ride.id);
+    if (!info.changes) return false;
+    db.prepare("UPDATE ride_offers SET status = 'rejected', updated_at = datetime('now') WHERE ride_id = ? AND status = 'pending'").run(ride.id);
+    return true;
+  });
+  if (!accept()) return res.status(409).json({ error: 'الرحلة دي اتقبلت قبل كده' });
+  res.json({ ride: rideWithParties(getRide(ride.id)) });
+});
 
-  const updated = db.prepare('SELECT * FROM rides WHERE id = ?').get(ride.id);
-  res.json({ ride: updated });
+// السواق يبعت أو يحدّث عرض سعر (تفاوض inDrive)
+app.post('/api/rides/:id/offers', requireAuth, (req, res) => {
+  if (req.user.role !== 'driver') return res.status(403).json({ error: 'عروض السعر للسواقين بس' });
+  const price = Number(req.body.price);
+  const ride = getRide(req.params.id);
+  if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+  if (ride.status !== 'requested') return res.status(409).json({ error: 'الرحلة دي مش متاحة لعروض جديدة' });
+  const min = Math.max(5, Math.floor(ride.price * 0.5));
+  const max = Math.max(ride.price * 3, ride.price + 100);
+  if (!Number.isInteger(price) || price < min || price > max) {
+    return res.status(400).json({ error: `السعر لازم يكون رقم صحيح بين ${min} و ${max} جنيه` });
+  }
+  db.prepare(`
+    INSERT INTO ride_offers (ride_id, driver_id, price, status) VALUES (?, ?, ?, 'pending')
+    ON CONFLICT(ride_id, driver_id) DO UPDATE SET price = excluded.price, status = 'pending', updated_at = datetime('now')
+  `).run(ride.id, req.user.id, price);
+  const offer = db.prepare('SELECT * FROM ride_offers WHERE ride_id = ? AND driver_id = ?').get(ride.id, req.user.id);
+  res.status(201).json({ offer });
+});
+
+// الراكب يشوف عروض رحلته
+app.get('/api/rides/:id/offers', requireAuth, (req, res) => {
+  const ride = getRide(req.params.id);
+  if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+  if (ride.rider_id !== req.user.id) return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
+  const offers = db.prepare(`
+    SELECT o.id, o.price, o.status, o.created_at, o.updated_at,
+           u.id AS driver_id, u.full_name AS driver_name, u.vehicle_model, u.vehicle_color, u.plate_number
+    FROM ride_offers o JOIN users u ON u.id = o.driver_id
+    WHERE o.ride_id = ? AND o.status = 'pending' ORDER BY o.price ASC, o.id ASC`).all(ride.id);
+  res.json({ offers });
+});
+
+// الراكب يقبل عرض سعر
+app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, (req, res) => {
+  const ride = getRide(req.params.id);
+  if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+  if (ride.rider_id !== req.user.id) return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
+  const offer = db.prepare('SELECT * FROM ride_offers WHERE id = ? AND ride_id = ?').get(req.params.offerId, ride.id);
+  if (!offer || offer.status !== 'pending') return res.status(409).json({ error: 'العرض ده مش متاح' });
+  const accept = db.transaction(() => {
+    const info = db.prepare(`UPDATE rides SET status = 'accepted', driver_id = ?, final_price = ?, accepted_offer_id = ?
+                             WHERE id = ? AND status = 'requested'`).run(offer.driver_id, offer.price, offer.id, ride.id);
+    if (!info.changes) return false;
+    db.prepare("UPDATE ride_offers SET status = 'accepted', updated_at = datetime('now') WHERE id = ?").run(offer.id);
+    db.prepare("UPDATE ride_offers SET status = 'rejected', updated_at = datetime('now') WHERE ride_id = ? AND id != ? AND status = 'pending'").run(ride.id, offer.id);
+    return true;
+  });
+  if (!accept()) return res.status(409).json({ error: 'الرحلة دي اتقبلت قبل كده' });
+  res.json({ ride: rideWithParties(getRide(ride.id)) });
 });
 
 // رحلات السواق اللي قبلها
@@ -232,11 +334,24 @@ app.get('/api/rides/driver/mine', requireAuth, (req, res) => {
     return res.status(403).json({ error: 'الصفحة دي للسواقين بس' });
   }
 
-  const rides = db
-    .prepare('SELECT * FROM rides WHERE driver_id = ? ORDER BY id DESC')
-    .all(req.user.id);
+  const rides = db.prepare('SELECT * FROM rides WHERE driver_id = ? ORDER BY id DESC').all(req.user.id).map(rideWithParties);
   res.json({ rides });
 });
+
+function driverTransition(from, to, stampCol) {
+  return (req, res) => {
+    if (req.user.role !== 'driver') return res.status(403).json({ error: 'الخطوة دي للسواقين بس' });
+    const ride = getRide(req.params.id);
+    if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+    if (ride.driver_id !== req.user.id) return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
+    if (!from.includes(ride.status)) return res.status(409).json({ error: 'الرحلة مش في الحالة المناسبة للخطوة دي' });
+    db.prepare(`UPDATE rides SET status = ?, ${stampCol} = datetime('now') WHERE id = ? AND status IN (${from.map(() => '?').join(',')})`)
+      .run(to, ride.id, ...from);
+    res.json({ ride: rideWithParties(getRide(ride.id)) });
+  };
+}
+app.post('/api/rides/:id/arrived', requireAuth, driverTransition(['accepted'], 'arrived', 'arrived_at'));
+app.post('/api/rides/:id/start', requireAuth, driverTransition(['arrived', 'accepted'], 'started', 'started_at'));
 
 // السواق يخلص رحلة
 app.post('/api/rides/:id/complete', requireAuth, (req, res) => {
@@ -249,14 +364,11 @@ app.post('/api/rides/:id/complete', requireAuth, (req, res) => {
   if (ride.driver_id !== req.user.id) {
     return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
   }
-  if (ride.status !== 'accepted') {
+  if (!['started', 'arrived', 'accepted'].includes(ride.status)) {
     return res.status(409).json({ error: 'الرحلة دي مش في حالة تقدر تتخلص' });
   }
-
-  db.prepare("UPDATE rides SET status = 'completed' WHERE id = ?").run(ride.id);
-
-  const updated = db.prepare('SELECT * FROM rides WHERE id = ?').get(ride.id);
-  res.json({ ride: updated });
+  db.prepare("UPDATE rides SET status = 'completed', completed_at = datetime('now') WHERE id = ?").run(ride.id);
+  res.json({ ride: rideWithParties(getRide(ride.id)) });
 });
 
 // إلغاء رحلة (الراكب قبل الخروج، والسواق وهو معاه)
@@ -270,12 +382,15 @@ app.post('/api/rides/:id/cancel', requireAuth, (req, res) => {
     return res.status(403).json({ error: 'مش مسموح تلغي الرحلة دي' });
   }
 
-  const allowed = isRider ? ['requested', 'accepted'] : ['accepted'];
+  const allowed = isRider ? ['requested', 'accepted', 'arrived'] : ['accepted', 'arrived'];
   if (!allowed.includes(ride.status)) {
     return res.status(409).json({ error: 'الرحلة دي مش ممكن تتلغي دلوقتي' });
   }
 
-  db.prepare("UPDATE rides SET status = 'cancelled' WHERE id = ?").run(ride.id);
+  db.transaction(() => {
+    db.prepare("UPDATE rides SET status = 'cancelled' WHERE id = ?").run(ride.id);
+    db.prepare("UPDATE ride_offers SET status = 'rejected', updated_at = datetime('now') WHERE ride_id = ? AND status = 'pending'").run(ride.id);
+  })();
 
   const updated = db.prepare('SELECT * FROM rides WHERE id = ?').get(ride.id);
   res.json({ ride: updated });
@@ -324,7 +439,7 @@ app.post('/api/rides/:id/location', requireAuth, (req, res) => {
   if (ride.driver_id !== req.user.id) {
     return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
   }
-  if (ride.status !== 'accepted') {
+  if (!ACTIVE_RIDE_STATUSES.includes(ride.status)) {
     return res.status(409).json({ error: 'الموقع بيتبعت للرحلات الجارية بس' });
   }
 

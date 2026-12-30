@@ -1,6 +1,8 @@
 const STATUS_TEXT = {
   requested: 'تم الطلب',
-  accepted: 'اتقبلت',
+  accepted: 'السواق جاي',
+  arrived: 'السواق وصل',
+  started: 'الرحلة بدأت',
   completed: 'خلصت',
   cancelled: 'اتلغت',
 };
@@ -55,7 +57,7 @@ function buildRideCard(ride) {
 
   const title = document.createElement('div');
   title.className = 'ride-title';
-  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.price} جنيه`;
+  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه`;
 
   const badge = document.createElement('span');
   badge.className = `status-badge status-${ride.status}`;
@@ -72,9 +74,17 @@ function buildRideCard(ride) {
 
   card.appendChild(top);
   card.appendChild(meta);
+  if (ride.driver) {
+    const d = document.createElement('div');
+    d.className = 'muted'; d.style.marginTop = '8px';
+    const car = [ride.driver.vehicle_model, ride.driver.vehicle_color, ride.driver.plate_number].filter(Boolean).join(' • ');
+    d.textContent = `السواق: ${ride.driver.full_name}${car ? ' — ' + car : ''}`;
+    card.appendChild(d);
+  }
+  if (ride.status === 'requested' && ride.offers?.length) card.appendChild(buildOffersBlock(ride));
 
   // تتبع السواق: لو الرحلة مقبولة
-  if (ride.status === 'accepted') {
+  if (['accepted','arrived','started'].includes(ride.status)) {
     const trackBtn = document.createElement('button');
     trackBtn.className = 'btn-primary';
     trackBtn.style.marginTop = '10px';
@@ -84,7 +94,7 @@ function buildRideCard(ride) {
   }
 
   // إلغاء الرحلة: لو مستنية أو مقبولة
-  if (ride.status === 'requested' || ride.status === 'accepted') {
+  if (['requested','accepted','arrived'].includes(ride.status)) {
     const btn = document.createElement('button');
     btn.className = 'btn-outline small';
     btn.style.marginTop = '10px';
@@ -99,6 +109,29 @@ function buildRideCard(ride) {
   }
 
   return card;
+}
+
+function buildOffersBlock(ride) {
+  const wrap = document.createElement('div'); wrap.style.marginTop = '12px';
+  const label = document.createElement('div'); label.className = 'muted'; label.textContent = 'عروض السواقين:'; wrap.appendChild(label);
+  ride.offers.forEach((offer) => {
+    const row = document.createElement('div'); row.className = 'offer-row';
+    const text = document.createElement('span');
+    const car = [offer.vehicle_model, offer.vehicle_color, offer.plate_number].filter(Boolean).join(' • ');
+    text.textContent = `${offer.driver_name} — ${offer.price} جنيه${car ? ' • ' + car : ''}`;
+    const btn = document.createElement('button'); btn.className = 'btn-primary small'; btn.textContent = 'قبول العرض';
+    btn.addEventListener('click', () => acceptOffer(ride.id, offer.id, btn));
+    row.append(text, btn); wrap.appendChild(row);
+  });
+  return wrap;
+}
+async function acceptOffer(rideId, offerId, btn) {
+  btn.disabled = true; btn.textContent = 'جاري القبول...';
+  try {
+    const res = await fetch(`/api/rides/${rideId}/offers/${offerId}/accept`, { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('sikka_token') } });
+    const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+    loadRides();
+  } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = 'قبول العرض'; }
 }
 
 // ---------- تتبع السواق على الخريطة ----------
@@ -188,7 +221,7 @@ async function fetchTrack(rideId) {
     }
 
     // لو الرحلة خلصت أو اتلغت، نوقف التتبع
-    if (data.status !== 'accepted') {
+    if (!['accepted','arrived','started'].includes(data.status)) {
       info.textContent = 'الرحلة دي خلصت أو اتلغت';
       stopTracking();
     }

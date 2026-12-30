@@ -244,3 +244,8 @@ h2 { font-size: 20px; color: var(--red-dark); }
 .status-accepted  { background: #DDEBFA; color: #1E4E8C; }
 .status-completed { background: #DFF2E3; color: #1F6B35; }
 .status-cancelled { background: #F6DADA; color: #8A1B1B; }
+.status-arrived { background: #FFF0D6; color: #8A5A00; }
+.status-started { background: #E7F6EC; color: #176B35; }
+.offer-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.offer-row input { width: 110px; padding: 10px; border: 1px solid var(--beige-dark); border-radius: 12px; font-family: inherit; }
+.btn-primary.small { width: auto; padding: 9px 14px; margin-top: 0; font-size: 14px; }

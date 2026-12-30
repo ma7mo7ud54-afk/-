@@ -5,7 +5,23 @@ window.showHome = function (user) {
   const isDriver = user.role === 'driver';
   document.getElementById('riderActions').style.display = isDriver ? 'none' : '';
   document.getElementById('driverActions').style.display = isDriver ? '' : 'none';
+  if (isDriver) {
+    const form = document.getElementById('vehicleForm');
+    form.vehicle_model.value = user.vehicle_model || '';
+    form.vehicle_color.value = user.vehicle_color || '';
+    form.plate_number.value = user.plate_number || '';
+  }
 };
+document.getElementById('vehicleForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target; const msg = document.getElementById('vehicleMsg'); msg.textContent = '';
+  try {
+    const res = await fetch('/api/auth/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') },
+      body: JSON.stringify({ vehicle_model: form.vehicle_model.value, vehicle_color: form.vehicle_color.value, plate_number: form.plate_number.value }) });
+    const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+    msg.textContent = 'تم الحفظ ✅';
+  } catch (err) { msg.textContent = err.message; }
+});
 
 // ---------- مشاركة موقع السواق ----------
 let watchId = null;
@@ -97,7 +113,7 @@ function buildAvailableCard(ride) {
   const title = document.createElement('div');
   title.style.fontWeight = '700';
   title.style.color = 'var(--red-dark)';
-  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.price} جنيه`;
+  title.textContent = `مشوار ${ride.distance_km.toFixed(1)} كم — ${ride.final_price ?? ride.price} جنيه`;
 
   const meta = document.createElement('div');
   meta.className = 'muted';
@@ -113,6 +129,13 @@ function buildAvailableCard(ride) {
   card.appendChild(title);
   card.appendChild(meta);
   card.appendChild(btn);
+  const offerRow = document.createElement('div'); offerRow.className = 'offer-row';
+  const input = document.createElement('input'); input.type = 'number'; input.min = '5'; input.step = '1';
+  input.value = ride.my_offer_price || ride.price; input.setAttribute('aria-label', 'عرض السعر بالجنيه');
+  const offerBtn = document.createElement('button'); offerBtn.className = 'btn-outline small';
+  offerBtn.textContent = ride.my_offer_price ? 'تحديث عرض السعر' : 'ابعت عرض سعر';
+  offerBtn.addEventListener('click', () => sendOffer(ride.id, input, offerBtn));
+  offerRow.append(input, offerBtn); card.appendChild(offerRow);
   return card;
 }
 
@@ -136,6 +159,15 @@ async function acceptRide(id, btn) {
     btn.disabled = false;
     btn.textContent = 'اقبل الرحلة';
   }
+}
+
+async function sendOffer(id, input, btn) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/rides/${id}/offers`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') }, body: JSON.stringify({ price: Number(input.value) }) });
+    const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+    btn.textContent = 'تم إرسال العرض ✅'; setTimeout(loadAvailableRides, 600);
+  } catch (err) { alert(err.message); btn.disabled = false; }
 }
 
 // ---------- رحلات السواق اللي قبلها ----------
@@ -183,13 +215,13 @@ function buildDriverRideCard(ride) {
   const meta = document.createElement('div');
   meta.className = 'muted';
   meta.style.margin = '6px 0 10px';
-  const STATUS = { accepted: 'جارية 🚕', completed: 'خلصت ✅', cancelled: 'اتلغت ❌' };
+  const STATUS = { accepted: 'في الطريق للراكب 🚕', arrived: 'وصلت لنقطة الانطلاق 📍', started: 'الرحلة شغالة 🛣️', completed: 'خلصت ✅', cancelled: 'اتلغت ❌' };
   meta.textContent = STATUS[ride.status] || ride.status;
 
   card.appendChild(title);
   card.appendChild(meta);
 
-  if (ride.status === 'accepted') {
+  if (['accepted','arrived','started'].includes(ride.status)) {
     // زرار مشاركة الموقع
     const shareBtn = document.createElement('button');
     shareBtn.className = 'btn-outline full';
@@ -205,24 +237,40 @@ function buildDriverRideCard(ride) {
     }
     card.appendChild(shareBtn);
 
+    if (ride.status === 'accepted') {
+      const arrivedBtn = document.createElement('button'); arrivedBtn.className = 'btn-primary'; arrivedBtn.style.marginTop = '10px'; arrivedBtn.textContent = 'وصلت';
+      arrivedBtn.addEventListener('click', () => rideAction(ride.id, 'arrived', arrivedBtn)); card.appendChild(arrivedBtn);
+    }
+    if (ride.status === 'arrived') {
+      const startBtn = document.createElement('button'); startBtn.className = 'btn-primary'; startBtn.style.marginTop = '10px'; startBtn.textContent = 'بدء الرحلة';
+      startBtn.addEventListener('click', () => rideAction(ride.id, 'start', startBtn)); card.appendChild(startBtn);
+    }
     const doneBtn = document.createElement('button');
     doneBtn.className = 'btn-primary';
     doneBtn.style.marginTop = '10px';
     doneBtn.textContent = 'خلصت الرحلة';
     doneBtn.addEventListener('click', () => completeRide(ride.id, doneBtn));
-    card.appendChild(doneBtn);
+    if (ride.status === 'started') card.appendChild(doneBtn);
 
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'btn-outline full';
     cancelBtn.style.marginTop = '10px';
     cancelBtn.textContent = 'إلغاء الرحلة';
     cancelBtn.addEventListener('click', () => cancelDriverRide(ride.id, cancelBtn));
-    card.appendChild(cancelBtn);
+    if (ride.status !== 'started') card.appendChild(cancelBtn);
   }
 
   return card;
 }
 
+async function rideAction(id, action, btn) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/rides/${id}/${action}`, { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('sikka_token') } });
+    const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+    loadDriverRides();
+  } catch (err) { alert(err.message); btn.disabled = false; }
+}
 async function completeRide(id, btn) {
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;

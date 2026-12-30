@@ -42,6 +42,10 @@ if (!userCols.includes('verified')) {
   db.exec('ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 1');
 }
 
+for (const col of ['vehicle_model', 'vehicle_color', 'plate_number']) {
+  if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
+}
+
 const rideCols = db.prepare('PRAGMA table_info(rides)').all().map((c) => c.name);
 if (!rideCols.includes('driver_id')) {
   db.exec('ALTER TABLE rides ADD COLUMN driver_id INTEGER');
@@ -58,5 +62,23 @@ if (!rideCols.includes('driver_lng')) {
 if (!rideCols.includes('location_at')) {
   db.exec('ALTER TABLE rides ADD COLUMN location_at TEXT');
 }
+
+for (const [col, type] of [['final_price','INTEGER'],['accepted_offer_id','INTEGER'],['arrived_at','TEXT'],['started_at','TEXT'],['completed_at','TEXT']]) {
+  if (!rideCols.includes(col)) db.exec(`ALTER TABLE rides ADD COLUMN ${col} ${type}`);
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS ride_offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ride_id INTEGER NOT NULL REFERENCES rides(id),
+    driver_id INTEGER NOT NULL REFERENCES users(id),
+    price INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected','withdrawn')),
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(ride_id, driver_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_ride_offers_ride ON ride_offers(ride_id, status);
+`);
 
 module.exports = db;
