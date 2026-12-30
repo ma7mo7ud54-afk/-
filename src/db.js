@@ -86,6 +86,8 @@ const SCHEMA_SQL = `
     channel TEXT NOT NULL DEFAULT 'whatsapp' CHECK (channel IN ('whatsapp', 'email')),
     recipient TEXT,
     code TEXT,
+    code_hash TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     provider_otp_id TEXT,
     expires_at BIGINT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -174,6 +176,8 @@ const SCHEMA_SQL = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance_cents INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS provider_otp_id TEXT;
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS code_hash TEXT;
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS channel TEXT;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS recipient TEXT;
   UPDATE otps SET channel = 'whatsapp' WHERE channel IS NULL;

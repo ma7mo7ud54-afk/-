@@ -166,9 +166,9 @@ app.get('/api/events', async (req, res, next) => {
 });
 
 // ---------- كودا التحقق: واتساب + إيميل ----------
-// بوجود OTP_COM_API_KEY يرسل OTP.com كودًا على واتساب لرقم العميل وكودًا
-// آخر على إيميله، ولا نولّد أو نطبع أكوادًا محلية. من غير المفتاح يبقى
-// وضع التجربة المحلي وتظهر الأكواد في سجل السيرفر فقط.
+// واتساب عبر OTP.com بوجود OTP_COM_API_KEY. الإيميل عبر Brevo باسم
+// Sikka Safe Speed بوجود BREVO_API_KEY، ويُحفظ الكود hashed فقط.
+// من غير مفاتيح الإرسال يبقى وضع التجربة المحلي في سجل السيرفر فقط.
 const otpService = createOtpService({ query, one });
 
 function verificationPayload(user, extra = {}) {
@@ -178,7 +178,7 @@ function verificationPayload(user, extra = {}) {
     phone: user.phone,
     email: user.email,
     verification,
-    channels: otpService.enabled ? ['whatsapp', 'email'] : ['local'],
+    channels: (otpService.enabled || otpService.brevoEnabled) ? ['whatsapp', 'email'] : ['local'],
     ...extra,
   };
 }
@@ -361,7 +361,7 @@ app.post('/api/auth/resend', async (req, res) => {
   }
   return res.json({
     ok: true,
-    channel: otpService.enabled ? channel : 'local',
+    channel: (otpService.enabled || (channel === 'email' && otpService.brevoEnabled)) ? channel : 'local',
     delivery_channel: channel,
     ...verificationPayload(user),
   });
