@@ -718,7 +718,15 @@ html.sikka-restoring .session-splash {
 }
 .landing-install-btn:hover { background: rgba(168,23,58,.45); }
 .landing-install-dot { width: 9px; height: 9px; border-radius: 50%; background: #f0567c; flex: none; }
-.landing-car { display: block; width: min(560px, 100%); max-width: 100%; height: auto; aspect-ratio: 800 / 272; object-fit: contain; margin: 14px auto 0; }
+/* خلفية هادية أثناء التحميل، ونص alt شفاف حتى لا يظهر مع أيقونة مكسورة
+   قبل ما app.js يعالج خطأ التحميل ويخفي الصورة. */
+.landing-car {
+  display: block; width: min(560px, 100%); max-width: 100%; height: auto;
+  aspect-ratio: 800 / 288; object-fit: contain; margin: 14px auto 0;
+  color: transparent; font-size: 0; border-radius: 22px;
+  background: radial-gradient(420px 150px at 50% 78%, rgba(214,28,78,.22), transparent 68%);
+}
+[data-car-fallback].image-failed { display: none !important; }
 .landing-trust {
   list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px;
 }

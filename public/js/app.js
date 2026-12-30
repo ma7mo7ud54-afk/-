@@ -78,21 +78,33 @@ async function runOnce(owner, button, loadingText, action) {
   }
 }
 
-// صور سيارات شبه واقعية شفافة تُضاف لاحقًا بنفس الأسماء؛ حتى تصل،
-// تبقى الأيقونة الاحتياطية ولا تظهر أيقونة صورة مكسورة.
-document.querySelectorAll('[data-car-image]').forEach((image) => {
+// صور العربيات المنشورة SVG. لو فشل أي تحميل، نخفي الصورة المكسورة
+// ونسيب الأيقونة/الخلفية الاحتياطية، مع تسجيل الخطأ بدل إخفائه بصمت.
+document.querySelectorAll('[data-car-fallback]').forEach((image) => {
   const slot = image.closest('[data-car-image-slot]');
-  const showImage = () => {
-    image.hidden = false;
-    slot?.classList.add('has-image');
+  const markLoaded = () => {
+    image.classList.remove('image-failed');
+    delete image.dataset.imageError;
+    if (slot) {
+      image.hidden = false;
+      slot.classList.add('has-image');
+    }
   };
-  const hideImage = () => {
+  const markFailed = () => {
+    if (image.dataset.imageError !== 'true') {
+      console.warn('تعذر تحميل صورة العربية:', image.getAttribute('src'));
+    }
+    image.dataset.imageError = 'true';
+    image.classList.add('image-failed');
     image.hidden = true;
     slot?.classList.remove('has-image');
   };
-  image.addEventListener('load', showImage);
-  image.addEventListener('error', hideImage);
-  if (image.complete && image.naturalWidth > 0) showImage();
+  image.addEventListener('load', markLoaded);
+  image.addEventListener('error', markFailed);
+  // صورة SVG قد تعرف أبعادها قبل اكتمال التحميل؛ إظهارها هنا يمنع
+  // بقاء صورة زر المشوار مخفية منتظرة حدث load وهي نفسها hidden/lazy.
+  if (image.naturalWidth > 0) markLoaded();
+  else if (image.complete && image.getAttribute('src')) markFailed();
 });
 
 // ---------- إظهار/إخفاء كلمة المرور ----------

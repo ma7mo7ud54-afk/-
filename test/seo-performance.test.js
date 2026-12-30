@@ -55,8 +55,8 @@ test('SEO head, structured data and visible landing identify Sikka Safe Speed fr
   assert.match(index, /href="\/terms\.html"/);
   assert.match(index, /href="\/contact\.html"/);
   assert.match(index, /id="landingInstallBtn"/);
-  assert.match(index, /assets\/ride-car-city\.webp/);
-  assert.match(index, /assets\/ride-car-intercity\.webp/);
+  assert.match(index, /assets\/ride-car-city\.svg/);
+  assert.match(index, /assets\/ride-car-intercity\.svg/);
 });
 
 test('robots, sitemap and indexable legal/contact pages agree', () => {
