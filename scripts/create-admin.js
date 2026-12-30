@@ -19,14 +19,17 @@ async function main() {
   const hash = await bcrypt.hash(password, 12);
   try {
     const user = await one(
-      `INSERT INTO users (full_name, phone, email, password_hash, role, verified, is_active)
-       VALUES ($1, $2, $3, $4, 'admin', TRUE, TRUE)
+      `INSERT INTO users
+         (full_name, phone, email, password_hash, role, verified, phone_verified, email_verified, is_active)
+       VALUES ($1, $2, $3, $4, 'admin', TRUE, TRUE, TRUE, TRUE)
        ON CONFLICT (phone) DO UPDATE SET
          full_name = EXCLUDED.full_name,
          email = COALESCE(EXCLUDED.email, users.email),
          password_hash = EXCLUDED.password_hash,
          role = 'admin',
          verified = TRUE,
+         phone_verified = TRUE,
+         email_verified = TRUE,
          is_active = TRUE
        RETURNING id, (xmax = 0) AS inserted`,
       [fullName, phone, email, hash],

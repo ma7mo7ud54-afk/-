@@ -1,6 +1,8 @@
 const API = '/api/auth';
 const TOKEN_KEY = 'sikka_token';
 let pendingPhone = null;
+let pendingEmail = null;
+let pendingVerification = { phone_verified: false, email_verified: false };
 window.currentUser = null;
 let eventSource = null;
 let eventReconnectTimer = null;
@@ -47,16 +49,21 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
   const body = {
     full_name: form.full_name.value.trim(),
     phone: form.phone.value.trim(),
-    email: form.email.value.trim() || undefined,
+    email: form.email.value.trim(),
     password: form.password.value,
     role: form.role.value,
   };
 
   try {
     const data = await post('/register', body);
-    if (data.needs_verification) showVerify(data.phone);
+    if (data.needs_verification) showVerify(data);
   } catch (err) {
-    errorEl.textContent = err.message;
+    if (err.data && err.data.needs_verification) {
+      showVerify(err.data);
+      document.getElementById('verifyError').textContent = err.message;
+    } else {
+      errorEl.textContent = err.message;
+    }
   }
 });
 
@@ -75,50 +82,99 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
     saveSession(data);
   } catch (err) {
     if (err.data && err.data.needs_verification) {
-      showVerify(err.data.phone);
+      showVerify(err.data);
+      document.getElementById('verifyError').textContent = err.message;
     } else {
       errorEl.textContent = err.message;
     }
   }
 });
 
-// ---------- شاشة كود التحقق ----------
-function showVerify(phone) {
-  pendingPhone = phone;
-  document.getElementById('verifyPhone').textContent = phone;
+// ---------- شاشة كودي التحقق: واتساب وإيميل ----------
+function updateVerifyState(verification) {
+  if (verification) pendingVerification = { ...pendingVerification, ...verification };
+  const whatsappDone = pendingVerification.phone_verified === true;
+  const emailDone = pendingVerification.email_verified === true;
+
+  const whatsappStatus = document.getElementById('whatsappStatus');
+  whatsappStatus.textContent = whatsappDone ? '✓ اتأكد' : 'لسه ما اتأكدش';
+  whatsappStatus.classList.toggle('done', whatsappDone);
+  const emailStatus = document.getElementById('emailStatus');
+  emailStatus.textContent = emailDone ? '✓ اتأكد' : 'لسه ما اتأكدش';
+  emailStatus.classList.toggle('done', emailDone);
+
+  for (const [formId, done] of [['verifyWhatsappForm', whatsappDone], ['verifyEmailForm', emailDone]]) {
+    const form = document.getElementById(formId);
+    form.querySelectorAll('input, button').forEach((el) => { el.disabled = done; });
+  }
+}
+
+function showVerify(data) {
+  const payload = typeof data === 'string' ? { phone: data } : (data || {});
+  pendingPhone = payload.phone || pendingPhone;
+  pendingEmail = payload.email || pendingEmail;
+  document.getElementById('verifyPhone').textContent = pendingPhone || '';
+  document.getElementById('verifyEmail').textContent = pendingEmail || '';
   document.getElementById('verifyError').textContent = '';
   document.getElementById('verifyInfo').textContent = '';
-  document.getElementById('verifyForm').code.value = '';
+  document.getElementById('verifyWhatsappForm').code.value = '';
+  document.getElementById('verifyEmailForm').code.value = '';
+  updateVerifyState(payload.verification || { phone_verified: false, email_verified: false });
   showScreen('verify');
 }
 
-document.getElementById('verifyForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
+async function submitVerify(channel, form) {
   const errorEl = document.getElementById('verifyError');
+  const infoEl = document.getElementById('verifyInfo');
   errorEl.textContent = '';
-
+  infoEl.textContent = '';
   try {
     const data = await post('/verify', {
       phone: pendingPhone,
-      code: e.target.code.value.trim(),
+      channel,
+      code: form.code.value.trim(),
     });
-    saveSession(data);
+    if (data.token) {
+      saveSession(data);
+      return;
+    }
+    if (data.email) pendingEmail = data.email;
+    document.getElementById('verifyEmail').textContent = pendingEmail || '';
+    updateVerifyState(data.verification);
+    infoEl.textContent = data.message || 'تم التأكيد، كمّل الخطوة اللي فاضلة.';
   } catch (err) {
+    if (err.data && err.data.verification) updateVerifyState(err.data.verification);
     errorEl.textContent = err.message;
   }
+}
+
+document.getElementById('verifyWhatsappForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitVerify('whatsapp', e.target);
+});
+document.getElementById('verifyEmailForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitVerify('email', e.target);
 });
 
-document.getElementById('resendBtn').addEventListener('click', async () => {
-  const infoEl = document.getElementById('verifyInfo');
-  const errorEl = document.getElementById('verifyError');
-  errorEl.textContent = '';
-
-  try {
-    await post('/resend', { phone: pendingPhone });
-    infoEl.textContent = 'تم إرسال كود جديد (شوفه في التيرمنال)';
-  } catch (err) {
-    errorEl.textContent = err.message;
-  }
+document.querySelectorAll('[data-resend]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    const channel = button.dataset.resend;
+    const infoEl = document.getElementById('verifyInfo');
+    const errorEl = document.getElementById('verifyError');
+    errorEl.textContent = '';
+    infoEl.textContent = '';
+    try {
+      const data = await post('/resend', { phone: pendingPhone, channel });
+      if (data.verification) updateVerifyState(data.verification);
+      infoEl.textContent = channel === 'email'
+        ? 'تم إرسال كود جديد على الإيميل اللي دخلته.'
+        : 'تم إرسال كود جديد على واتساب للرقم اللي دخلته.';
+    } catch (err) {
+      if (err.data && err.data.verification) updateVerifyState(err.data.verification);
+      errorEl.textContent = err.message;
+    }
+  });
 });
 
 // ---------- الجلسة ----------

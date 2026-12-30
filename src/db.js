@@ -70,6 +70,8 @@ const SCHEMA_SQL = `
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('rider', 'driver', 'admin')),
     verified BOOLEAN NOT NULL DEFAULT TRUE,
+    phone_verified BOOLEAN NOT NULL DEFAULT TRUE,
+    email_verified BOOLEAN NOT NULL DEFAULT TRUE,
     vehicle_model TEXT,
     vehicle_color TEXT,
     plate_number TEXT,
@@ -80,10 +82,14 @@ const SCHEMA_SQL = `
 
   CREATE TABLE IF NOT EXISTS otps (
     id SERIAL PRIMARY KEY,
-    phone TEXT UNIQUE NOT NULL,
-    code TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    channel TEXT NOT NULL DEFAULT 'whatsapp' CHECK (channel IN ('whatsapp', 'email')),
+    recipient TEXT,
+    code TEXT,
+    provider_otp_id TEXT,
     expires_at BIGINT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (phone, channel)
   );
 
   CREATE TABLE IF NOT EXISTS rides (
@@ -147,12 +153,49 @@ const SCHEMA_SQL = `
   -- Additive, idempotent migrations for databases created by an earlier
   -- PostgreSQL version of this schema.
   ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT TRUE;
+  -- Separate phone/email confirmation. Nullable during backfill so existing
+  -- rows can inherit the legacy overall verified flag exactly once: accounts
+  -- already verified keep access (both true), unverified accounts stay
+  -- unverified until each required channel is confirmed.
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN;
+  UPDATE users
+     SET phone_verified = COALESCE(phone_verified, verified),
+         email_verified = COALESCE(email_verified, verified)
+   WHERE phone_verified IS NULL OR email_verified IS NULL;
+  ALTER TABLE users ALTER COLUMN phone_verified SET DEFAULT TRUE;
+  ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT TRUE;
+  ALTER TABLE users ALTER COLUMN phone_verified SET NOT NULL;
+  ALTER TABLE users ALTER COLUMN email_verified SET NOT NULL;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_model TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_color TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_number TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance_cents INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS provider_otp_id TEXT;
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS channel TEXT;
+  ALTER TABLE otps ADD COLUMN IF NOT EXISTS recipient TEXT;
+  UPDATE otps SET channel = 'whatsapp' WHERE channel IS NULL;
+  UPDATE otps SET recipient = phone WHERE recipient IS NULL;
+  ALTER TABLE otps ALTER COLUMN channel SET DEFAULT 'whatsapp';
+  ALTER TABLE otps ALTER COLUMN channel SET NOT NULL;
+  ALTER TABLE otps ALTER COLUMN code DROP NOT NULL;
+  DO $$
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'otps_phone_key'
+    ) THEN
+      ALTER TABLE otps DROP CONSTRAINT otps_phone_key;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'otps_channel_check'
+    ) THEN
+      ALTER TABLE otps ADD CONSTRAINT otps_channel_check
+        CHECK (channel IN ('whatsapp', 'email'));
+    END IF;
+  END $$;
+  CREATE UNIQUE INDEX IF NOT EXISTS otps_phone_channel_unique ON otps(phone, channel);
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_id INTEGER REFERENCES users(id);
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS rating INTEGER;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_lat DOUBLE PRECISION;

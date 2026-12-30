@@ -264,3 +264,7 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 .stat-card strong { font-size: 21px; color: var(--red-dark); }
 .admin-status-line { grid-column: 1 / -1; }
 .admin-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--beige-dark); font-size: 14px; }
+
+.verify-card { margin-top: 14px; }
+.verify-status { font-size: 13px; color: var(--muted); font-weight: 600; }
+.verify-status.done { color: #18794e; }

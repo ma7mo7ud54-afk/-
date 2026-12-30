@@ -33,11 +33,11 @@
         <label>الاسم بالكامل
           <input name="full_name" type="text" required placeholder="مثال: محمود بدري" />
         </label>
-        <label>رقم الموبايل
+        <label>رقم الموبايل (لازم يكون عليه واتساب)
           <input name="phone" type="tel" required placeholder="01xxxxxxxxx" inputmode="numeric" />
         </label>
-        <label>الإيميل (اختياري)
-          <input name="email" type="email" placeholder="name@email.com" />
+        <label>الإيميل (هنبعت عليه كود تأكيد)
+          <input name="email" type="email" required placeholder="name@email.com" autocomplete="email" />
         </label>
         <label>كلمة السر
           <input name="password" type="password" required minlength="8" placeholder="8 حروف على الأقل" />
@@ -71,22 +71,36 @@
       </form>
     </section>
 
-    <!-- شاشة كود التحقق -->
+    <!-- شاشتا كودي التحقق: واتساب وإيميل -->
     <section id="verify" class="screen">
       <header class="top-bar">
         <button class="back" data-go="welcome">→</button>
-        <h2>تأكيد الموبايل</h2>
+        <h2>تأكيد الحساب</h2>
       </header>
-      <form id="verifyForm" class="card form">
-        <p class="muted">بعتنا كود من 6 أرقام على <b id="verifyPhone"></b></p>
-        <label>الكود
-          <input name="code" type="text" required maxlength="6" inputmode="numeric" placeholder="123456" />
+      <p class="muted center">لازم تأكد الموبايل والإيميل عشان الحساب يتفعّل.</p>
+
+      <form id="verifyWhatsappForm" class="card form verify-card">
+        <h3>1) تأكيد واتساب <span class="verify-status" id="whatsappStatus">لسه ما اتأكدش</span></h3>
+        <p class="muted">بعتنا كود تأكيد من 6 أرقام على واتساب للرقم <b id="verifyPhone"></b>. لازم الرقم ده يكون عليه واتساب عشان الكود يوصلك.</p>
+        <label>كود واتساب
+          <input name="code" type="text" required maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
         </label>
-        <p class="error" id="verifyError"></p>
-        <button type="submit" class="btn-primary full">تأكيد</button>
-        <button type="button" class="btn-outline full" id="resendBtn">ابعت كود جديد</button>
-        <p class="muted center" id="verifyInfo"></p>
+        <button type="submit" class="btn-primary full">تأكيد واتساب</button>
+        <button type="button" class="btn-outline full" data-resend="whatsapp">ابعت كود واتساب جديد</button>
       </form>
+
+      <form id="verifyEmailForm" class="card form verify-card">
+        <h3>2) تأكيد الإيميل <span class="verify-status" id="emailStatus">لسه ما اتأكدش</span></h3>
+        <p class="muted">بعتنا كود تأكيد من 6 أرقام على الإيميل <b id="verifyEmail"></b>. بص في الرسائل الواردة، ولو ما لقيتهوش بص في Spam.</p>
+        <label>كود الإيميل
+          <input name="code" type="text" required maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" />
+        </label>
+        <button type="submit" class="btn-primary full">تأكيد الإيميل</button>
+        <button type="button" class="btn-outline full" data-resend="email">ابعت كود إيميل جديد</button>
+      </form>
+
+      <p class="error center" id="verifyError"></p>
+      <p class="muted center" id="verifyInfo"></p>
     </section>
 
     <!-- الصفحة الرئيسية بعد الدخول -->
