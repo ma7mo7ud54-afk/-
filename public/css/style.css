@@ -78,6 +78,7 @@ h2 { font-size: 20px; color: var(--red-dark); }
   margin-top: 8px;
 }
 .btn-primary:hover { background: var(--red-dark); }
+button:disabled { opacity: .65; cursor: wait; }
 
 .btn-outline {
   background: transparent;
@@ -169,6 +170,7 @@ h2 { font-size: 20px; color: var(--red-dark); }
 .error {
   color: var(--red-dark);
   font-size: 14px;
+  font-weight: 700;
   min-height: 18px;
 }
 

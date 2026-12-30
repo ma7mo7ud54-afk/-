@@ -25,18 +25,50 @@ document.addEventListener('click', (e) => {
 
 // ---------- طلب للسيرفر ----------
 async function post(path, body) {
-  const res = await fetch(API + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('مقدرناش نوصل للسيرفر، اتأكد من النت وحاول تاني');
+  }
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || 'حصلت مشكلة، حاول تاني');
     err.data = data;
     throw err;
   }
   return data;
+}
+
+// منع الضغط المتكرر أثناء تنفيذ طلب، مع إظهار حالة تحميل واضحة.
+function setButtonLoading(button, loading, loadingText) {
+  if (!button) return;
+  if (loading) {
+    if (!button.dataset.originalText) button.dataset.originalText = button.textContent;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    if (loadingText) button.textContent = loadingText;
+  } else {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+    if (button.dataset.originalText) button.textContent = button.dataset.originalText;
+  }
+}
+
+async function runOnce(owner, button, loadingText, action) {
+  if (!owner || owner.dataset.busy === 'true') return;
+  owner.dataset.busy = 'true';
+  setButtonLoading(button, true, loadingText);
+  try {
+    return await action();
+  } finally {
+    delete owner.dataset.busy;
+    setButtonLoading(button, false);
+  }
 }
 
 // ---------- إنشاء حساب ----------
@@ -54,17 +86,20 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     role: form.role.value,
   };
 
-  try {
-    const data = await post('/register', body);
-    if (data.needs_verification) showVerify(data);
-  } catch (err) {
-    if (err.data && err.data.needs_verification) {
-      showVerify(err.data);
-      document.getElementById('verifyError').textContent = err.message;
-    } else {
-      errorEl.textContent = err.message;
+  const submitButton = form.querySelector('button[type="submit"]');
+  await runOnce(form, submitButton, 'جاري إنشاء الحساب وإرسال الأكواد...', async () => {
+    try {
+      const data = await post('/register', body);
+      if (data.needs_verification) showVerify(data);
+    } catch (err) {
+      if (err.data && err.data.needs_verification) {
+        showVerify(err.data);
+        document.getElementById('verifyError').textContent = err.message;
+      } else {
+        errorEl.textContent = err.message;
+      }
     }
-  }
+  });
 });
 
 // ---------- تسجيل الدخول ----------
@@ -74,20 +109,23 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   const errorEl = document.getElementById('loginError');
   errorEl.textContent = '';
 
-  try {
-    const data = await post('/login', {
-      phone: form.phone.value.trim(),
-      password: form.password.value,
-    });
-    saveSession(data);
-  } catch (err) {
-    if (err.data && err.data.needs_verification) {
-      showVerify(err.data);
-      document.getElementById('verifyError').textContent = err.message;
-    } else {
-      errorEl.textContent = err.message;
+  const submitButton = form.querySelector('button[type="submit"]');
+  await runOnce(form, submitButton, 'جاري تسجيل الدخول...', async () => {
+    try {
+      const data = await post('/login', {
+        phone: form.phone.value.trim(),
+        password: form.password.value,
+      });
+      saveSession(data);
+    } catch (err) {
+      if (err.data && err.data.needs_verification) {
+        showVerify(err.data);
+        document.getElementById('verifyError').textContent = err.message;
+      } else {
+        errorEl.textContent = err.message;
+      }
     }
-  }
+  });
 });
 
 // ---------- شاشة كودي التحقق: واتساب وإيميل ----------
@@ -128,24 +166,29 @@ async function submitVerify(channel, form) {
   const infoEl = document.getElementById('verifyInfo');
   errorEl.textContent = '';
   infoEl.textContent = '';
-  try {
-    const data = await post('/verify', {
-      phone: pendingPhone,
-      channel,
-      code: form.code.value.trim(),
-    });
-    if (data.token) {
-      saveSession(data);
-      return;
+  const submitButton = form.querySelector('button[type="submit"]');
+  await runOnce(form, submitButton, 'جاري التأكيد...', async () => {
+    try {
+      const data = await post('/verify', {
+        phone: pendingPhone,
+        channel,
+        code: form.code.value.trim(),
+      });
+      if (data.token) {
+        saveSession(data);
+        return;
+      }
+      if (data.email) pendingEmail = data.email;
+      document.getElementById('verifyEmail').textContent = pendingEmail || '';
+      updateVerifyState(data.verification);
+      infoEl.textContent = data.message || 'تم التأكيد، كمّل الخطوة اللي فاضلة.';
+    } catch (err) {
+      if (err.data && err.data.verification) updateVerifyState(err.data.verification);
+      errorEl.textContent = err.message;
     }
-    if (data.email) pendingEmail = data.email;
-    document.getElementById('verifyEmail').textContent = pendingEmail || '';
-    updateVerifyState(data.verification);
-    infoEl.textContent = data.message || 'تم التأكيد، كمّل الخطوة اللي فاضلة.';
-  } catch (err) {
-    if (err.data && err.data.verification) updateVerifyState(err.data.verification);
-    errorEl.textContent = err.message;
-  }
+  });
+  // إعادة تطبيق حالة التأكيد حتى يظل زر القناة المؤكدة معطّلًا.
+  updateVerifyState();
 }
 
 document.getElementById('verifyWhatsappForm').addEventListener('submit', (e) => {
@@ -164,16 +207,19 @@ document.querySelectorAll('[data-resend]').forEach((button) => {
     const errorEl = document.getElementById('verifyError');
     errorEl.textContent = '';
     infoEl.textContent = '';
-    try {
-      const data = await post('/resend', { phone: pendingPhone, channel });
-      if (data.verification) updateVerifyState(data.verification);
-      infoEl.textContent = channel === 'email'
-        ? 'تم إرسال كود جديد على الإيميل اللي دخلته.'
-        : 'تم إرسال كود جديد على واتساب للرقم اللي دخلته.';
-    } catch (err) {
-      if (err.data && err.data.verification) updateVerifyState(err.data.verification);
-      errorEl.textContent = err.message;
-    }
+    await runOnce(button, button, 'جاري إرسال كود جديد...', async () => {
+      try {
+        const data = await post('/resend', { phone: pendingPhone, channel });
+        if (data.verification) updateVerifyState(data.verification);
+        infoEl.textContent = channel === 'email'
+          ? 'تم إرسال كود جديد على الإيميل اللي دخلته.'
+          : 'تم إرسال كود جديد على واتساب للرقم اللي دخلته.';
+      } catch (err) {
+        if (err.data && err.data.verification) updateVerifyState(err.data.verification);
+        errorEl.textContent = err.message;
+      }
+    });
+    updateVerifyState();
   });
 });
 
