@@ -494,6 +494,8 @@ let routeRequestSeq = 0;
 let placeSearchTimer = null;
 let pickingPickup = false;
 let rideType = 'city';
+let destinationDragging = false;
+let suppressMapClickUntil = 0;
 
 function refreshRideMapSize() {
   if (!map) return;
@@ -599,7 +601,7 @@ function clearWalkingGuide() {
 // مثل inDrive. يرسم خطًا مستقيمًا تقريبيًا فورًا ثم يستبدله بمسار مشي OSRM foot.
 async function updateWalkingGuide() {
   const seq = ++walkingSeq;
-  if (!map || !currentPos || !myPos) { clearWalkingGuide(); return; }
+  if (destinationDragging || !map || !currentPos || !myPos) { clearWalkingGuide(); return; }
   const straightMeters = distanceKm(currentPos, myPos) * 1000;
   if (straightMeters < 25) { clearWalkingGuide(); return; }
 
@@ -667,26 +669,21 @@ function setPickup(pos, label, center = false) {
     if (center) map.setView(myPos, Math.max(map.getZoom(), 15));
   }
   updateWalkingGuide();
-  updateRideInfo();
+  updateRideInfo({ fit: false });
 }
 
 function locateMe(center = true) {
-  const btn = document.getElementById('locateBtn');
   const hint = document.getElementById('rideHint');
   if (!navigator.geolocation) {
     hint.textContent = 'المتصفح مش داعم تحديد الموقع، اختار نقطة الالتقاط من الخريطة';
     return;
   }
-  btn?.classList.add('loading');
-  btn?.setAttribute('aria-busy', 'true');
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      btn?.classList.remove('loading');
-      btn?.removeAttribute('aria-busy');
       const here = [pos.coords.latitude, pos.coords.longitude];
       setCurrentPos(here);
       setPickup(here, 'موقعي الحالي', center);
-      hint.textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+      hint.textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
       // تتبع موقع العميل أثناء المشي لتحديث الخط المنقط دون تحريك نقطة الالتقاط
       if (locationWatchId === null && navigator.geolocation.watchPosition) {
         locationWatchId = navigator.geolocation.watchPosition(
@@ -697,13 +694,206 @@ function locateMe(center = true) {
       }
     },
     () => {
-      btn?.classList.remove('loading');
-      btn?.removeAttribute('aria-busy');
       hint.textContent = 'مقدرناش نحدد موقعك، اضغط بطاقة نقطة الالتقاط ثم اختار مكانها من الخريطة';
       updateRideInfo();
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
   );
+}
+
+
+const DESTINATION_DRAG_COLOR = '#8a8f98'; // رمادي أثناء السحب
+const DESTINATION_SET_COLOR = '#2563eb'; // أزرق بعد تحديد الوجهة
+
+function destinationPinIcon(dragging = false) {
+  return L.divIcon({
+    className: 'destination-pin-icon',
+    html: `<span class="destination-pin${dragging ? ' dragging' : ''}" aria-hidden="true"></span>`,
+    iconSize: [42, 42],
+    iconAnchor: [21, 40],
+  });
+}
+
+function ensureDestinationMarker(pos, dragging = false) {
+  if (!map) return null;
+  if (destMarker) {
+    destMarker.setLatLng(pos);
+    destMarker.setIcon(destinationPinIcon(dragging));
+  } else {
+    destMarker = L.marker(pos, {
+      icon: destinationPinIcon(dragging), interactive: false, keyboard: false, zIndexOffset: 1000,
+    }).addTo(map);
+  }
+  return destMarker;
+}
+
+function drawDestinationGuide(pos, color) {
+  if (!map || !pos) return;
+  const start = myPos || currentPos || [map.getCenter().lat, map.getCenter().lng];
+  if (routeLine) routeLine.remove();
+  routeLine = L.polyline([start, pos], {
+    color, weight: 6, opacity: 0.98,
+    dashArray: '2 10', lineCap: 'round', interactive: false,
+  }).addTo(map);
+}
+
+// الضغط والسحب على الخريطة يحرّك أيقونة الوجهة مع الإصبع/المؤشر ويخرج منها
+// خط رمادي منقط من نقطة الالتقاط؛ عند الإفلات تتحدد الوجهة ويتحول الخط
+// لأزرق منقط. النقر القصير المباشر يحدد الوجهة فورًا أيضًا. سحب الخريطة
+// نفسها معطّل لهذا الغرض، مع تحريك تلقائي عند الاقتراب من الحواف وبقاء
+// التكبير بالقرص/العجلة/النقر المزدوج.
+function setupDestinationDrag() {
+  const mapEl = document.getElementById('map');
+  if (!map || !mapEl || mapEl.dataset.destinationDragReady) return;
+  mapEl.dataset.destinationDragReady = 'true';
+  map.dragging.disable();
+
+  let session = null;
+  let pinchPointers = new Set();
+
+  const isMapSurface = (event) => !event.target.closest?.(
+    '.leaflet-control, .leaflet-popup, button, a, input, select, textarea'
+  );
+  const posFromEvent = (event) => {
+    const latlng = map.mouseEventToLatLng(event);
+    return [latlng.lat, latlng.lng];
+  };
+
+  function renderSession() {
+    if (!session) return;
+    if (session.target === 'pickup') {
+      if (pickupMarker) pickupMarker.setLatLng(session.pos);
+      else pickupMarker = L.marker(session.pos, { interactive: false, keyboard: false }).addTo(map);
+      const start = currentPos || destPos || [map.getCenter().lat, map.getCenter().lng];
+      if (routeLine) routeLine.remove();
+      routeLine = L.polyline([start, session.pos], {
+        color: DESTINATION_DRAG_COLOR, weight: 6, opacity: 0.98,
+        dashArray: '2 10', lineCap: 'round', interactive: false,
+      }).addTo(map);
+    } else {
+      ensureDestinationMarker(session.pos, true);
+      drawDestinationGuide(session.pos, DESTINATION_DRAG_COLOR);
+    }
+  }
+
+  function edgePanLoop() {
+    if (!session) return;
+    const rect = mapEl.getBoundingClientRect();
+    const margin = 56;
+    const maxSpeed = 14;
+    let dx = 0;
+    let dy = 0;
+    if (session.clientX < rect.left + margin) dx = -Math.ceil(maxSpeed * (1 - Math.max(0, session.clientX - rect.left) / margin));
+    else if (session.clientX > rect.right - margin) dx = Math.ceil(maxSpeed * (1 - Math.max(0, rect.right - session.clientX) / margin));
+    if (session.clientY < rect.top + margin) dy = -Math.ceil(maxSpeed * (1 - Math.max(0, session.clientY - rect.top) / margin));
+    else if (session.clientY > rect.bottom - margin) dy = Math.ceil(maxSpeed * (1 - Math.max(0, rect.bottom - session.clientY) / margin));
+    if (dx || dy) {
+      map.panBy([dx, dy], { animate: false });
+      session.pos = posFromEvent(session);
+      renderSession();
+    }
+    session.raf = requestAnimationFrame(edgePanLoop);
+  }
+
+  function restorePrevious() {
+    if (!session) return;
+    if (session.target === 'pickup') {
+      if (myPos && pickupMarker) pickupMarker.setLatLng(myPos);
+      if (routeLine) { routeLine.remove(); routeLine = null; }
+      if (destPos) drawDestinationGuide(destPos, DESTINATION_SET_COLOR);
+    } else if (session.previousDest) {
+      ensureDestinationMarker(session.previousDest, false);
+      drawDestinationGuide(session.previousDest, DESTINATION_SET_COLOR);
+    } else {
+      if (destMarker) { destMarker.remove(); destMarker = null; }
+      if (routeLine) { routeLine.remove(); routeLine = null; }
+    }
+  }
+
+  function finishSession(commit) {
+    if (!session) return;
+    const done = session;
+    session = null;
+    destinationDragging = false;
+    if (done.raf) cancelAnimationFrame(done.raf);
+    suppressMapClickUntil = Date.now() + 450;
+    if (!commit) {
+      // استعد الحالة السابقة دون تغيير الوجهة/نقطة الالتقاط
+      session = done;
+      restorePrevious();
+      session = null;
+      updateWalkingGuide();
+      if (done.target !== 'pickup' && destPos) updateRideInfo({ fit: false });
+      return;
+    }
+    if (done.target === 'pickup') {
+      pickingPickup = false;
+      document.getElementById('pickupCard')?.classList.remove('picking');
+      if (routeLine) { routeLine.remove(); routeLine = null; }
+      setPickup(done.pos, 'نقطة التقاط محددة من الخريطة');
+      document.getElementById('rideHint').textContent = destPos
+        ? `الوجهة: ${destLabel}`
+        : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
+    } else {
+      setDestination(done.pos, 'وجهة محددة من الخريطة', { fit: false });
+    }
+    updateWalkingGuide();
+  }
+
+  mapEl.addEventListener('pointerdown', (event) => {
+    if (!isMapSurface(event)) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (session) {
+      // إصبع ثانٍ = قرص للتكبير: ألغِ سحب الوجهة واستعد الحالة السابقة
+      pinchPointers.add(session.pointerId);
+      pinchPointers.add(event.pointerId);
+      finishSession(false);
+      return;
+    }
+    if (pinchPointers.size) { pinchPointers.add(event.pointerId); return; }
+    event.preventDefault();
+    destinationDragging = true;
+    walkingSeq += 1;
+    routeRequestSeq += 1;
+    clearWalkingGuide();
+    session = {
+      pointerId: event.pointerId,
+      target: pickingPickup ? 'pickup' : 'destination',
+      pos: posFromEvent(event),
+      clientX: event.clientX,
+      clientY: event.clientY,
+      previousDest: destPos ? [...destPos] : null,
+      raf: null,
+    };
+    renderSession();
+    session.raf = requestAnimationFrame(edgePanLoop);
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    if (!session || event.pointerId !== session.pointerId) return;
+    event.preventDefault();
+    session.clientX = event.clientX;
+    session.clientY = event.clientY;
+    session.pos = posFromEvent(event);
+    renderSession();
+  }, { passive: false });
+
+  const endPointer = (event, commit) => {
+    pinchPointers.delete(event.pointerId);
+    if (!session || event.pointerId !== session.pointerId) return;
+    if (commit) {
+      session.clientX = event.clientX;
+      session.clientY = event.clientY;
+      session.pos = posFromEvent(event);
+      renderSession();
+    }
+    finishSession(commit);
+  };
+  window.addEventListener('pointerup', (event) => endPointer(event, true));
+  window.addEventListener('pointercancel', (event) => endPointer(event, false));
+  window.addEventListener('blur', () => finishSession(false));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) finishSession(false); });
+  mapEl.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
 function initRideMap() {
@@ -713,21 +903,23 @@ function initRideMap() {
     return;
   }
 
-  map = L.map('map', { zoomControl: false }).setView([27.18, 31.18], 13);
+  map = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView([27.18, 31.18], 13);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap',
   }).addTo(map);
   refreshRideMapSize();
+  setupDestinationDrag();
   locateMe(true);
 
   map.on('click', (e) => {
+    if (Date.now() < suppressMapClickUntil) return;
     const pos = [e.latlng.lat, e.latlng.lng];
     if (pickingPickup) {
       pickingPickup = false;
       document.getElementById('pickupCard').classList.remove('picking');
       setPickup(pos, 'نقطة التقاط محددة من الخريطة');
-      document.getElementById('rideHint').textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+      document.getElementById('rideHint').textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
       return;
     }
     setDestination(pos, 'وجهة محددة من الخريطة');
@@ -737,13 +929,12 @@ function initRideMap() {
 window.addEventListener('resize', refreshRideMapSize);
 window.addEventListener('orientationchange', () => setTimeout(refreshRideMapSize, 250));
 
-document.getElementById('locateBtn')?.addEventListener('click', () => locateMe(true));
 document.getElementById('pickupCard')?.addEventListener('click', () => {
   pickingPickup = !pickingPickup;
   document.getElementById('pickupCard').classList.toggle('picking', pickingPickup);
   document.getElementById('rideHint').textContent = pickingPickup
     ? 'اضغط على الخريطة لاختيار نقطة الالتقاط'
-    : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+    : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
 });
 
 
@@ -757,7 +948,7 @@ function selectRideType(type) {
   document.getElementById('placeSearch').placeholder = rideType === 'intercity' ? 'رايح مدينة إيه وبكام؟' : 'رايح فين وبكام؟';
   document.getElementById('rideHint').textContent = rideType === 'intercity'
     ? 'ابحث عن مدينة الوجهة أو حددها من الخريطة'
-    : 'ابحث عن وجهتك أو اضغط على الخريطة لتحديدها';
+    : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
 }
 document.querySelectorAll('[data-ride-type]').forEach((button) => {
   button.addEventListener('click', () => selectRideType(button.dataset.rideType));
@@ -782,16 +973,17 @@ window.SikkaRide = {
   },
 };
 
-function setDestination(pos, label) {
+function setDestination(pos, label, options = {}) {
   destPos = pos;
   destLabel = label || 'الوجهة';
   if (map) {
-    if (destMarker) destMarker.setLatLng(destPos);
-    else destMarker = L.marker(destPos).addTo(map);
-    destMarker.bindPopup(destLabel).openPopup();
+    ensureDestinationMarker(destPos, false);
+    drawDestinationGuide(destPos, DESTINATION_SET_COLOR);
   }
+  const search = document.getElementById('placeSearch');
+  if (search) search.value = destLabel;
   document.getElementById('rideHint').textContent = `الوجهة: ${destLabel}`;
-  updateRideInfo();
+  updateRideInfo(options);
 }
 
 document.getElementById('placeSearch').addEventListener('input', (e) => {
@@ -838,9 +1030,10 @@ function distanceKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-async function updateRideInfo() {
+async function updateRideInfo(options = {}) {
   const info = document.getElementById('rideInfo');
   const btn = document.getElementById('requestBtn');
+  if (!map) return;
   const start = myPos || [map.getCenter().lat, map.getCenter().lng];
   if (!destPos) {
     info.textContent = '';
@@ -867,8 +1060,13 @@ async function updateRideInfo() {
   if (seq !== routeRequestSeq) return;
   routeEstimate = estimate;
   if (routeLine) routeLine.remove();
-  routeLine = L.polyline(estimate.geometry || [start, destPos], { color: '#A8173A', weight: 5 }).addTo(map);
-  map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [35, 110], paddingBottomRight: [35, 45] });
+  routeLine = L.polyline(estimate.geometry || [start, destPos], {
+    color: DESTINATION_SET_COLOR, weight: 6, opacity: 0.98,
+    dashArray: '2 10', lineCap: 'round', interactive: false,
+  }).addTo(map);
+  if (options.fit !== false) {
+    map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [35, 110], paddingBottomRight: [35, 45] });
+  }
   const mins = Math.max(1, Math.round(estimate.duration_min));
   info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — السعر: ${estimate.price} جنيه${estimate.source === 'fallback' ? ' (تقدير مباشر)' : ''}`;
   btn.disabled = false;
