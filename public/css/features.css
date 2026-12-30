@@ -1369,3 +1369,256 @@
   #accountPage .feat-hero { padding: 18px 14px; }
   #accountPage .feat-details-body { padding: 14px; }
 }
+
+/* ---- realtime: ride actions, chat, live location, in-app call ---- */
+.feat-ride-actions,
+.feat-chat-panel,
+.feat-live-panel,
+.feat-sharing-box,
+.feat-call-overlay {
+  --feat-bg: #100b0e;
+  --feat-panel: #1b1216;
+  --feat-panel-2: #261920;
+  --feat-text: #ffffff;
+  --feat-muted: #d8c9ce;
+  --feat-faint: #a98f98;
+  --feat-red: #c21845;
+  --feat-red-bright: #e11d48;
+  --feat-red-dark: #6e0f26;
+  --feat-border: rgba(255, 255, 255, .12);
+  --feat-border-strong: rgba(240, 183, 198, .28);
+  --feat-success: #35c759;
+  --feat-warning: #ffb020;
+  color-scheme: dark;
+  font-family: 'Cairo', system-ui, sans-serif;
+  box-sizing: border-box;
+}
+.feat-ride-actions *, .feat-chat-panel *, .feat-live-panel *,
+.feat-sharing-box *, .feat-call-overlay * { box-sizing: border-box; }
+.feat-chat-panel [hidden], .feat-live-panel [hidden], .feat-call-overlay [hidden] {
+  display: none !important;
+}
+
+.feat-ride-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.feat-ride-action {
+  position: relative;
+  flex: 1 1 140px;
+  background: linear-gradient(160deg, var(--feat-panel-2), var(--feat-panel));
+  color: var(--feat-text);
+}
+.feat-unread-badge {
+  position: absolute;
+  top: -7px;
+  inset-inline-end: -5px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--feat-red-bright);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 22px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, .5);
+}
+
+.feat-chat-panel, .feat-live-panel, .feat-sharing-box {
+  margin-top: 10px;
+  border: 1px solid var(--feat-border);
+  border-radius: 18px;
+  background: linear-gradient(160deg, var(--feat-panel-2), var(--feat-panel));
+  color: var(--feat-text);
+  padding: 14px;
+  text-align: right;
+}
+.feat-chat-head, .feat-live-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.feat-chat-head small { color: var(--feat-faint); font-size: 12px; font-weight: 700; }
+.feat-live-eta { color: #fda4af; font-weight: 900; font-size: 14px; }
+
+.feat-chat-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+.feat-chat-empty { color: var(--feat-muted); text-align: center; margin: 12px 0; font-size: 14px; }
+.feat-chat-bubble {
+  max-width: 82%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  line-height: 1.6;
+}
+.feat-chat-bubble.is-mine {
+  align-self: flex-start;
+  background: linear-gradient(135deg, var(--feat-red-dark), var(--feat-red-bright));
+  color: #fff;
+  border-end-start-radius: 5px;
+}
+.feat-chat-bubble.is-theirs {
+  align-self: flex-end;
+  background: rgba(255, 255, 255, .09);
+  color: var(--feat-text);
+  border-end-end-radius: 5px;
+}
+.feat-chat-text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.feat-chat-meta { display: block; margin-top: 3px; font-size: 11px; opacity: .75; }
+.feat-chat-retry { margin-top: 7px; }
+.feat-chat-error { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+
+.feat-chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.feat-chat-chip {
+  border: 1px solid var(--feat-border-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .05);
+  color: #fff;
+  padding: 7px 13px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.feat-chat-chip:hover, .feat-chat-chip:focus-visible {
+  border-color: var(--feat-red-bright);
+  background: rgba(225, 29, 72, .2);
+}
+
+.feat-chat-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.feat-chat-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  border: 1px solid var(--feat-border-strong);
+  border-radius: 13px;
+  background: rgba(0, 0, 0, .35);
+  color: #fff;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 15px;
+}
+.feat-chat-input::placeholder { color: var(--feat-faint); }
+.feat-chat-send { flex: 0 0 auto; }
+
+.feat-live-map {
+  height: 230px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, .35);
+  display: grid;
+  place-items: center;
+}
+.feat-live-map .leaflet-container { width: 100%; height: 100%; font-family: inherit; }
+.feat-live-nomap { color: var(--feat-muted); text-align: center; padding: 16px; margin: 0; }
+.feat-live-status { color: var(--feat-muted); font-size: 13px; line-height: 1.75; margin: 10px 0 0; }
+.feat-car-divicon { background: transparent; border: none; }
+.feat-car-marker {
+  display: block;
+  width: 38px;
+  height: 38px;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .45));
+  transition: transform .6s ease;
+}
+
+.feat-sharing-box { display: flex; flex-direction: column; gap: 9px; align-items: stretch; }
+.feat-sharing-text { margin: 0; color: var(--feat-muted); font-size: 13px; line-height: 1.75; }
+
+.feat-call-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(8, 4, 6, .82);
+  backdrop-filter: blur(6px);
+}
+.feat-call-card {
+  width: min(380px, 100%);
+  border: 1px solid var(--feat-border-strong);
+  border-radius: 26px;
+  background: linear-gradient(165deg, #2a151d, var(--feat-bg) 70%);
+  color: var(--feat-text);
+  padding: 26px 22px;
+  text-align: center;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .55);
+}
+.feat-call-avatar {
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 14px;
+  display: grid;
+  place-items: center;
+  font-size: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(225, 29, 72, .65), var(--feat-red-dark));
+  animation: feat-call-pulse 1.6s ease-in-out infinite;
+}
+@keyframes feat-call-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.feat-call-title { margin: 0 0 6px; font-size: 21px; }
+.feat-call-status { margin: 0; color: var(--feat-muted); line-height: 1.7; }
+.feat-call-timer { margin: 8px 0 0; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.feat-call-note { margin: 14px 0 0; color: var(--feat-faint); font-size: 12.5px; line-height: 1.75; }
+.feat-call-turn {
+  margin: 12px 0 0;
+  border: 1px solid rgba(255, 176, 32, .45);
+  border-radius: 13px;
+  background: rgba(255, 176, 32, .1);
+  color: #ffe2a8;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.feat-call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 20px;
+}
+.feat-call-btn {
+  flex: 1 1 120px;
+  min-height: 52px;
+  border: 1px solid var(--feat-border-strong);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .07);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.feat-call-accept { background: linear-gradient(135deg, #15803d, var(--feat-success)); border-color: transparent; }
+.feat-call-reject, .feat-call-end { background: linear-gradient(135deg, var(--feat-red-dark), var(--feat-red-bright)); border-color: transparent; }
+.feat-call-btn:active { transform: scale(.98); }
+.feat-call-audio { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .feat-call-avatar { animation: none; }
+  .feat-car-marker { transition: none; }
+}

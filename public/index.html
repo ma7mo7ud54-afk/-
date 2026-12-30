@@ -3,19 +3,55 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sikka Safe Speed — سكة</title>
+  <title>Sikka Safe Speed | سكة — منصة توصيل ركاب مصرية من Storexia</title>
   <meta name="theme-color" content="#0b0b0f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sikka" />
+  <meta name="description" content="Sikka Safe Speed — سكة: اطلب مشوارك داخل المدينة أو بين المدن بسعر واضح، تتبع مباشر، ودفع كاش أو من المحفظة الداخلية. أو سجّل كسواق واكسب من مشاويرك." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://sikka.storexia.site/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Sikka Safe Speed" />
+  <meta property="og:locale" content="ar_EG" />
+  <meta property="og:title" content="Sikka Safe Speed | سكة — منصة توصيل ركاب مصرية من Storexia" />
+  <meta property="og:description" content="منصة توصيل ركاب مصرية من Storexia: مشاوير داخل المدينة وبين المدن بسعر واضح وتتبع مباشر ودفع كاش أو محفظة داخلية." />
+  <meta property="og:url" content="https://sikka.storexia.site/" />
+  <meta property="og:image" content="https://sikka.storexia.site/assets/sikka-logo-circle.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Sikka Safe Speed | سكة — منصة توصيل ركاب مصرية من Storexia" />
+  <meta name="twitter:description" content="مشاوير داخل المدينة وبين المدن بسعر واضح وتتبع مباشر، من Storexia." />
+  <meta name="twitter:image" content="https://sikka.storexia.site/assets/sikka-logo-circle.png" />
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@graph":[
+    {"@type":"Organization","@id":"https://sikka.storexia.site/#organization","name":"Storexia","url":"https://storexia.site/"},
+    {"@type":"WebSite","@id":"https://sikka.storexia.site/#website","name":"Sikka Safe Speed","alternateName":"سكة","url":"https://sikka.storexia.site/","inLanguage":"ar-EG","publisher":{"@id":"https://sikka.storexia.site/#organization"}},
+    {"@type":"SoftwareApplication","name":"Sikka Safe Speed","applicationCategory":"TravelApplication","operatingSystem":"Web","url":"https://sikka.storexia.site/","inLanguage":"ar-EG","description":"منصة توصيل ركاب مصرية من Storexia لمشاوير داخل المدينة وبين المدن بسعر واضح وتتبع مباشر.","publisher":{"@id":"https://sikka.storexia.site/#organization"}}
+  ]}
+  </script>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="assets/sikka-logo-circle.png" />
   <link rel="apple-touch-icon" href="assets/sikka-logo-circle.png" />
+  <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/features.css" />
+  <!-- CSS الخريطة والمزايا غير حرج للـlanding: يتحمّل بالتوازي من غير ما يعطّل أول رسم -->
+  <link rel="preload" as="style" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /></noscript>
+  <link rel="preload" as="style" href="css/features.css" onload="this.onload=null;this.rel='stylesheet'" />
+  <noscript><link rel="stylesheet" href="css/features.css" /></noscript>
+  <script>
+    // لو فيه جلسة محفوظة، اخفي الـlanding من أول رسم لحد ما app.js يتحقق
+    // منها ويدخل المستخدم لشاشته مباشرة من غير وميض صفحة تعريفية.
+    try {
+      if (localStorage.getItem('sikka_token')) document.documentElement.classList.add('sikka-restoring');
+    } catch (e) { /* localStorage مقفول: الـlanding تظهر عادي */ }
+  </script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -99,10 +135,116 @@
   </aside>
 
 
+    <!-- شاشة انتظار قصيرة أثناء استعادة جلسة محفوظة (بتختفي من app.js) -->
+    <div id="sessionSplash" class="session-splash" aria-hidden="true">
+      <img src="assets/sikka-logo-circle.png" alt="" width="800" height="800" />
+      <strong>Sikka</strong><small>Safe Speed</small>
+    </div>
+
+    <!-- الصفحة التعريفية قبل تسجيل الدخول (للزائر غير المسجل) -->
+    <section id="landing" class="screen landing-screen active" aria-label="تعريف بمنصة Sikka">
+      <div class="landing-hero">
+        <div class="landing-top">
+          <span class="landing-brand">
+            <img src="assets/sikka-logo-circle.png" alt="لوجو Sikka" width="800" height="800" fetchpriority="high" decoding="async" />
+            <span><strong>Sikka</strong><small>Safe Speed</small></span>
+          </span>
+          <button class="landing-login-btn" type="button" data-go="login">تسجيل الدخول</button>
+        </div>
+        <p class="landing-badge">مشاوير داخل المدينة وبين المدن</p>
+        <h1>مشوارك على <span>سكة</span>…<br />بأمان وسرعة</h1>
+        <p class="landing-sub">Sikka Safe Speed منصة توصيل ركاب مصرية من Storexia. اطلب مشوارك في ثواني، شوف السعر قبل ما تطلب، وتابع السواق لحظة بلحظة. ادفع كاش أو من محفظتك الداخلية، ولو عندك عربية سجّل كسواق واكسب من مشاويرك.</p>
+        <div class="landing-cta">
+          <button class="btn-primary" type="button" data-go="register">إنشاء حساب</button>
+          <button class="landing-ghost-btn" type="button" data-go="login">عندي حساب، سجّل دخول</button>
+        </div>
+        <button class="landing-install-btn" type="button" id="landingInstallBtn">
+          <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
+        </button>
+        <img class="landing-car" src="assets/ride-car-city.webp" alt="عربية Sikka لمشاوير داخل المدينة" width="800" height="272" decoding="async" />
+        <ul class="landing-trust">
+          <li>سعر واضح قبل الطلب</li>
+          <li>تتبع مباشر للسواق</li>
+          <li>كود PIN لبدء الرحلة</li>
+          <li>كاش أو محفظة داخلية</li>
+        </ul>
+      </div>
+
+      <div class="landing-section">
+        <h2>ليه تركب مع سكة؟</h2>
+        <div class="landing-grid">
+          <article class="landing-card">
+            <h3>سعرك بإيدك</h3>
+            <p>شوف السعر التقديري من الخريطة قبل الطلب، أو اكتب السعر اللي يناسبك وخلي السواقين يبعتوا عروضهم.</p>
+          </article>
+          <article class="landing-card">
+            <h3>أمانك أولًا</h3>
+            <p>بيانات السواق والعربية ورقم اللوحة قدامك قبل الركوب، وكود PIN ما تبدأش الرحلة من غيره، ومشاركة رحلتك مع حد تثق فيه.</p>
+          </article>
+          <article class="landing-card">
+            <h3>دفع من غير تعقيد</h3>
+            <p>ادفع كاش أو من رصيد محفظتك الداخلية، واستخدم كوبونات الخصم ونقاط الولاء لما تكون متاحة.</p>
+          </article>
+          <article class="landing-card">
+            <h3>داخل المدينة وبين المدن</h3>
+            <p>مشوار سريع جوّه مدينتك أو سفر بين المدن، مع أماكن محفوظة وسجل رحلات وإشعارات بحالة كل طلب.</p>
+          </article>
+        </div>
+      </div>
+
+      <div class="landing-section">
+        <h2>إزاي بتشتغل؟</h2>
+        <ol class="landing-steps">
+          <li><strong>١</strong><span>حدّد نقطة الالتقاط والوجهة من الخريطة أو البحث.</span></li>
+          <li><strong>٢</strong><span>راجع المسافة والوقت والسعر، واختار طريقة الدفع.</span></li>
+          <li><strong>٣</strong><span>اطلب سكة، تابع السواق على الخريطة، واديله كود الـPIN عند الركوب.</span></li>
+        </ol>
+      </div>
+
+      <div class="landing-section landing-driver">
+        <h2>عندك عربية؟ اكسب مع سكة</h2>
+        <img class="landing-car" src="assets/ride-car-intercity.webp" alt="عربية Sikka لمشاوير بين المدن" width="800" height="288" loading="lazy" decoding="async" />
+        <ul class="landing-driver-points">
+          <li>طلبات رحلات قريبة منك داخل المدينة وبين المدن.</li>
+          <li>ابعت عرض السعر اللي يناسبك، والعمولة واضحة من الأول.</li>
+          <li>محفظة داخلية لأرباحك وطلبات سحب لمحفظتك المصرية.</li>
+          <li>وضع السائق على نفس حسابك، وترجع لوضع الراكب في أي وقت.</li>
+        </ul>
+        <button class="btn-primary full" type="button" data-go="register" data-register-role="driver">سجّل كسواق</button>
+      </div>
+
+      <div class="landing-section">
+        <h2>أسئلة سريعة</h2>
+        <details class="landing-faq">
+          <summary>لازم أأكد حسابي إزاي؟</summary>
+          <p>بعد إنشاء الحساب هنبعت كود تأكيد على واتساب للرقم اللي سجلت بيه وكود تاني على الإيميل، والحساب بيتفعّل بعد تأكيد الاتنين.</p>
+        </details>
+        <details class="landing-faq">
+          <summary>أدفع إزاي؟</summary>
+          <p>كاش للسواق أو من رصيد محفظتك الداخلية داخل المنصة، وبتختار طريقة الدفع قبل ما تطلب المشوار.</p>
+        </details>
+        <details class="landing-faq">
+          <summary>أقدر أبقى راكب وسواق بنفس الحساب؟</summary>
+          <p>أيوه، فعّل وضع السائق من القائمة الجانبية على نفس حسابك من غير ما تخسر رحلاتك أو محفظتك.</p>
+        </details>
+      </div>
+
+      <div class="landing-final">
+        <img src="assets/sikka-logo-circle.png" alt="" width="800" height="800" loading="lazy" decoding="async" />
+        <h2>جاهز تتحرك على سكة؟</h2>
+        <button class="btn-primary full" type="button" data-go="register">إنشاء حساب</button>
+        <button class="landing-ghost-btn full" type="button" data-go="login">تسجيل الدخول</button>
+        <p class="landing-foot">Sikka <span>Safe Speed</span> — منصة توصيل ركاب مصرية من Storexia، سكة آمنة وسريعة لمشاويرك</p>
+        <nav class="landing-links" aria-label="روابط Sikka">
+          <a href="/privacy.html">الخصوصية</a> · <a href="/terms.html">الشروط</a> · <a href="/contact.html">تواصل معنا</a>
+        </nav>
+      </div>
+    </section>
+
     <!-- شاشة الترحيب -->
-    <section id="welcome" class="screen active">
+    <section id="welcome" class="screen">
       <div class="center-box">
-        <img src="assets/sikka-logo-circle.png" alt="لوجو سكة" class="logo-circle" />
+        <img src="assets/sikka-logo-circle.png" alt="لوجو سكة" class="logo-circle" width="800" height="800" loading="lazy" decoding="async" />
         <h1 class="brand">سكة</h1>
         <p class="muted">اطلب مشوارك في ثواني</p>
         <button class="btn-primary full" data-go="register">إنشاء حساب</button>
@@ -113,7 +255,7 @@
     <!-- شاشة إنشاء الحساب -->
     <section id="register" class="screen">
       <header class="top-bar">
-        <button class="back" data-go="welcome">→</button>
+        <button class="back" data-go="landing">→</button>
         <h2>إنشاء حساب</h2>
       </header>
       <form id="registerForm" class="card form">
@@ -156,7 +298,7 @@
     <!-- شاشة تسجيل الدخول -->
     <section id="login" class="screen">
       <header class="top-bar">
-        <button class="back" data-go="welcome">→</button>
+        <button class="back" data-go="landing">→</button>
         <h2>تسجيل الدخول</h2>
       </header>
       <form id="loginForm" class="card form">
@@ -244,7 +386,7 @@
     <!-- شاشتا كودي التحقق: واتساب وإيميل -->
     <section id="verify" class="screen">
       <header class="top-bar">
-        <button class="back" data-go="welcome">→</button>
+        <button class="back" data-go="landing">→</button>
         <h2>تأكيد الحساب</h2>
       </header>
       <p class="muted center">لازم تأكد الموبايل والإيميل عشان الحساب يتفعّل.</p>
@@ -325,7 +467,7 @@
         <span></span><span></span><span></span><em class="menu-badge" id="menuNotifBadge" hidden>0</em>
       </button>
       <div class="rider-brand-chip" aria-label="Sikka Safe Speed">
-        <img src="assets/sikka-logo-circle.png" alt="" />
+        <img src="assets/sikka-logo-circle.png" alt="" width="800" height="800" loading="lazy" decoding="async" />
         <span><strong>Sikka</strong><small>Safe Speed</small></span>
       </div>
 
@@ -344,7 +486,7 @@
             <!-- صورة السيارة الشفافة لاحقًا: assets/ride-car-city.svg أو .png بنفس الاسم -->
             <span class="ride-car-slot" data-car-image-slot="city" aria-hidden="true">
               <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M8 24l5-10c1-2 3-3 6-3h18c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H5v-3c0-1 1-2 3-2z"/><circle cx="17" cy="27" r="5"/><circle cx="46" cy="27" r="5"/></svg>
-              <img class="ride-car-image" data-car-image="city" src="assets/ride-car-city.svg" alt="" hidden />
+              <img class="ride-car-image" data-car-image="city" src="assets/ride-car-city.webp" alt="" width="800" height="272" loading="lazy" decoding="async" hidden />
             </span>
             <span>مشوار</span>
           </button>
@@ -352,7 +494,7 @@
             <!-- صورة السيارة الشفافة لاحقًا: assets/ride-car-intercity.svg أو .png بنفس الاسم -->
             <span class="ride-car-slot" data-car-image-slot="intercity" aria-hidden="true">
               <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M4 25l6-11c1-2 3-3 6-3h20c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H2v-3c0-1 1-1 2-1z"/><circle cx="16" cy="27" r="5"/><circle cx="45" cy="27" r="5"/><path class="car-flag" d="M51 4v13M51 5h9l-3 4 3 4h-9"/></svg>
-              <img class="ride-car-image" data-car-image="intercity" src="assets/ride-car-intercity.svg" alt="" hidden />
+              <img class="ride-car-image" data-car-image="intercity" src="assets/ride-car-intercity.webp" alt="" width="800" height="288" loading="lazy" decoding="async" hidden />
             </span>
             <span>بين المدن</span>
           </button>
@@ -376,6 +518,15 @@
               </select>
             </label>
             <p class="sheet-wallet" id="rideWalletBalance"></p>
+          </div>
+          <div class="coupon-box" id="couponBox">
+            <label class="coupon-label" for="couponCode">كود خصم (اختياري)</label>
+            <div class="coupon-row">
+              <input id="couponCode" type="text" placeholder="اكتب كود الكوبون" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" dir="auto" />
+              <button class="coupon-apply" id="couponApplyBtn" type="button">تطبيق</button>
+              <button class="coupon-clear" id="couponClearBtn" type="button" hidden>إلغاء</button>
+            </div>
+            <p class="coupon-msg" id="couponMsg" aria-live="polite"></p>
           </div>
           <button class="btn-primary rider-request" id="requestBtn" disabled>اطلب سكة</button>
         </div>
@@ -418,8 +569,9 @@
         <button class="back" data-go="home">→</button>
         <h2>لوحة الإدارة</h2>
       </header>
+      <div id="adminDashboard" class="admin-dashboard" aria-label="مؤشرات لوحة الإدارة"></div>
       <div id="adminStats" class="admin-stats"></div>
-      <div class="card form">
+      <div class="card form" id="adminUsersCard">
         <h2>المستخدمون</h2>
         <input id="adminUserSearch" type="text" placeholder="ابحث بالاسم أو الموبايل أو الإيميل" />
         <select id="adminRoleFilter">
@@ -428,7 +580,7 @@
         </select>
         <div id="adminUsers"></div>
       </div>
-      <div class="card form" style="margin-top:14px;">
+      <div class="card form" id="adminSupportCard" style="margin-top:14px;">
         <h2>رسائل الدعم</h2>
         <select id="adminSupportStatus">
           <option value="">كل الحالات</option><option value="open">مفتوحة</option>
@@ -436,21 +588,58 @@
         </select>
         <div id="adminSupport"></div>
       </div>
-      <div class="card form" style="margin-top:14px;">
+      <div class="card form" id="adminWithdrawalsCard" style="margin-top:14px;">
         <h2>طلبات سحب المحفظة</h2>
         <p class="muted">التحويل للمحفظة المصرية يدوي؛ علّم «تم» بعد التحويل الفعلي فقط.</p>
         <div id="adminWithdrawals"></div>
       </div>
-      <div class="card form" style="margin-top:14px;">
+      <div class="card form" id="adminVerificationsCard" style="margin-top:14px;">
         <h2>توثيق السواقين</h2>
         <p class="muted">مراجعة بيانات وصفية فقط، ليست تحققًا حكوميًا ولا تُحفظ صور مستندات هنا.</p>
         <div id="adminVerifications"></div>
       </div>
-      <div class="card form" style="margin-top:14px;">
+      <div class="card form" id="adminSafetyCard" style="margin-top:14px;">
         <h2>تنبيهات الأمان</h2>
         <div id="adminSafetyAlerts"></div>
       </div>
-      <div class="card form" style="margin-top:14px;">
+      <div class="card form" id="adminCouponsCard" style="margin-top:14px;">
+        <h2>الكوبونات</h2>
+        <p class="muted">كوبونات خصم الركاب: نسبة أو مبلغ ثابت، بحد أدنى للسعر وحد أقصى للخصم وعدد مرات استخدام.</p>
+        <form id="adminCouponForm" class="form">
+          <label>كود الكوبون<input name="code" type="text" required maxlength="40" placeholder="مثال: SIKKA20" autocomplete="off" /></label>
+          <label>نوع الخصم
+            <select name="type">
+              <option value="percent">نسبة مئوية %</option>
+              <option value="fixed">مبلغ ثابت (جنيه)</option>
+            </select>
+          </label>
+          <label>قيمة الخصم<input name="value" type="number" required min="0" step="any" placeholder="مثال: 20" /></label>
+          <label>الحد الأدنى لسعر الرحلة (جنيه، اختياري)<input name="min_fare_egp" type="number" min="0" step="any" /></label>
+          <label>الحد الأقصى للخصم (جنيه، اختياري)<input name="max_discount_egp" type="number" min="0" step="any" /></label>
+          <label>عدد مرات الاستخدام الكلي (اختياري)<input name="usage_limit" type="number" min="1" step="1" /></label>
+          <label>حد الاستخدام لكل مستخدم (اختياري)<input name="usage_limit_per_user" type="number" min="1" step="1" /></label>
+          <label>تاريخ الانتهاء (اختياري)<input name="expires_at" type="date" /></label>
+          <label class="admin-check"><input name="is_active" type="checkbox" checked /> الكوبون مفعّل</label>
+          <p class="error" id="adminCouponError"></p>
+          <div class="chip-row">
+            <button type="submit" class="btn-primary small" id="adminCouponSubmit">إضافة كوبون</button>
+            <button type="button" class="btn-outline small" id="adminCouponCancelEdit" hidden>إلغاء التعديل</button>
+          </div>
+        </form>
+        <div id="adminCoupons"></div>
+      </div>
+      <div class="card form" id="adminDriverPromoCard" style="margin-top:14px;">
+        <h2>عرض السواقين الجدد</h2>
+        <p class="muted">أول رحلات مكتملة للسواق الجديد بلا عمولة منصة، بالعدد اللي تحدده هنا.</p>
+        <form id="adminDriverPromoForm" class="form">
+          <label>عدد أول رحلات مكتملة بلا عمولة<input name="rides_limit" type="number" min="0" max="1000" step="1" placeholder="مثال: 10" /></label>
+          <label class="admin-check"><input name="is_active" type="checkbox" /> العرض مفعّل</label>
+          <p class="error" id="adminDriverPromoError"></p>
+          <p class="success" id="adminDriverPromoInfo"></p>
+          <button type="submit" class="btn-primary full">حفظ عرض السواقين الجدد</button>
+        </form>
+      </div>
+      <div class="card form" id="adminRidesCard" style="margin-top:14px;">
         <h2>أحدث الرحلات</h2>
         <input id="adminRideSearch" type="text" placeholder="ابحث باسم الراكب أو السواق أو المكان" />
         <select id="adminRideStatus">
@@ -617,13 +806,15 @@
 
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/rides.js"></script>
-  <script src="js/driver.js"></script>
-  <script src="js/admin.js"></script>
-  <script src="js/drawer.js"></script>
-  <script src="js/features.js"></script>
-  <script src="js/pwa.js"></script>
+  <!-- defer للكل: التحميل بالتوازي من غير تعطيل رسم الـlanding،
+       والتنفيذ بنفس الترتيب الحالي حفاظًا على الاعتماديات بين الملفات -->
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="js/app.js"></script>
+  <script defer src="js/rides.js"></script>
+  <script defer src="js/driver.js"></script>
+  <script defer src="js/admin.js"></script>
+  <script defer src="js/drawer.js"></script>
+  <script defer src="js/features.js"></script>
+  <script defer src="js/pwa.js"></script>
 </body>
 </html>

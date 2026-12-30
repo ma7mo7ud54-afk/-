@@ -244,21 +244,8 @@ function buildDriverRideCard(ride) {
   card.appendChild(meta);
 
   if (['accepted','arrived','started'].includes(ride.status)) {
-    // زرار مشاركة الموقع
-    const shareBtn = document.createElement('button');
-    shareBtn.className = 'btn-outline full';
-    if (sharingRideId === ride.id) {
-      shareBtn.textContent = 'إيقاف مشاركة الموقع 📍';
-      shareBtn.addEventListener('click', () => {
-        stopSharing();
-        loadDriverRides();
-      });
-    } else {
-      shareBtn.textContent = 'ابدأ مشاركة الموقع 📍';
-      shareBtn.addEventListener('click', () => startSharing(ride.id));
-    }
-    card.appendChild(shareBtn);
-
+    // مشاركة الموقع اللحظية تلقائية من features.js مع إيقاف/استئناف،
+    // فلا نضيف watchPosition ثانيًا هنا حتى لا يتضاعف الإرسال.
     if (ride.status === 'accepted') {
       const arrivedBtn = document.createElement('button'); arrivedBtn.className = 'btn-primary'; arrivedBtn.style.marginTop = '10px'; arrivedBtn.textContent = 'وصلت';
       arrivedBtn.addEventListener('click', () => rideAction(ride.id, 'arrived', arrivedBtn)); card.appendChild(arrivedBtn);

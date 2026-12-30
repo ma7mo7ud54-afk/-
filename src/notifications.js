@@ -1,6 +1,6 @@
 // إشعارات محفوظة في قاعدة البيانات + بث SSE فوري.
 // dedupe_key يمنع ازدواج نفس الحدث لنفس المستخدم حتى لو تكرر الاستدعاء.
-function createNotifier({ one, many, emitToUser, logger = console }) {
+function createNotifier({ one, many, emitToUser, onNotify = null, logger = console }) {
   async function notifyUser(userId, { type, message, rideId = null, dedupeKey = null, extra = {} }) {
     if (!userId) return null;
     try {
@@ -21,6 +21,10 @@ function createNotifier({ one, many, emitToUser, logger = console }) {
         notification_id: row.id, unread_count: Number(unread?.count || 0),
         ...extra,
       });
+      if (typeof onNotify === 'function') {
+        // Web Push اختياري ولا يفشل الإشعار المحفوظ/SSE أبدًا.
+        Promise.resolve(onNotify(userId, { type, rideId })).catch(() => {});
+      }
       return row;
     } catch (err) {
       // فشل الإشعار لا يجب أن يُفشل عملية الرحلة نفسها

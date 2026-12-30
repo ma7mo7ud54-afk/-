@@ -1945,9 +1945,21 @@
     const driverId = card.dataset.driverId || card.querySelector('[data-driver-id]')?.dataset.driverId || '';
     const profit = driverNetProfit(card);
     const signature = [rideId, status, role, pin, driverId, profit.net, profit.gross, profit.commission, listId].join('|');
-    if (card.dataset.enhanced === '1' && card.dataset.featSignature === signature) return;
+    if (card.dataset.enhanced === '1' && card.dataset.featSignature === signature) {
+      if (ACTIVE_STATUSES.includes(status)) {
+        const st = rideRt(rideId);
+        st.lastSeenAt = Date.now();
+        st.status = status;
+        st.role = role;
+        if (role === 'driver' && rt.sharing.rideId !== String(rideId)) ensureSharingLocation(rideId);
+        connectRealtime();
+      }
+      return;
+    }
 
-    $all(':scope > .feat-card-tools, :scope > .feat-pin-banner, :scope > .feat-net-banner', card)
+    $all(':scope > .feat-card-tools, :scope > .feat-pin-banner, :scope > .feat-net-banner, ' +
+      ':scope > .feat-ride-actions, :scope > .feat-chat-panel, :scope > .feat-live-panel, ' +
+      ':scope > .feat-sharing-box', card)
       .forEach((node) => node.remove());
     card.dataset.enhanced = '1';
     card.dataset.featSignature = signature;
@@ -1975,6 +1987,7 @@
     }
 
     const isAvailableForDriver = role === 'driver' && listId === 'driversList' && status === 'requested';
+    if (status === 'cancelled') cleanupRideRealtime(rideId, status);
     if (isAvailableForDriver || status === 'cancelled') return;
 
     const tools = el('details', 'feat-card-tools');
@@ -2012,6 +2025,9 @@
       body.appendChild(buildSafetyTool(rideId));
       body.appendChild(buildAudioTool(rideId, role));
     }
+
+    if (ACTIVE_STATUSES.includes(status)) buildRideRealtime(card, rideId, status, role);
+    else if (['completed', 'cancelled'].includes(status)) cleanupRideRealtime(rideId, status);
 
     if (body.children.length) card.appendChild(tools);
   }
@@ -3540,6 +3556,1240 @@
     }, true);
   }
 
+  /* ------------- realtime: ride chat, in-app call, live location -------------
+   * Backend contract assumed (coordinator owns the server side):
+   *   GET  /api/rides/:id/messages            -> { messages: [...] }
+   *   POST /api/rides/:id/messages { body }   -> { message: {...} }
+   *   POST /api/rides/:id/calls
+   *   POST /api/calls/:callId/accept|reject|end
+   *   POST /api/calls/:callId/signal { kind: 'offer'|'answer'|'ice', payload }
+   *   GET  /api/rides/:id/call/ice-servers    -> { iceServers: [...] }
+   *   POST /api/rides/:id/location { lat, lng, heading, speed }
+   *   SSE events: ride_message, ride_call, ride_call_signal, ride_location
+   * app.js owns its own EventSource and does not expose it, so features.js opens
+   * a second connection with its own ticket. If the coordinator later forwards
+   * events from app.js, set window.SIKKA_DISABLE_FEATURES_SSE = true before this
+   * file loads and call window.sikkaRealtime.handleEvent(type, data) instead.
+   * The Leaflet maps in app.js/rides.js are module-scoped `let`s, not on window,
+   * so the rider gets a small live map inside the ride card; if a map instance
+   * is exposed (window.sikkaMap / window.trackMap / window.rideMap) the car
+   * marker is drawn there too. */
+
+  const rt = {
+    es: null,
+    esRetry: null,
+    rides: new Map(), // rideId -> per-ride chat/live state (survives card re-renders)
+    sharing: { rideId: null, watchId: null, timer: null, lastSentAt: 0, lastPos: null, paused: false, error: '' },
+    call: null,
+    iceServers: null,
+    iceHasTurn: false,
+    carMarkers: new Map(), // rideId -> { map, marker } on an exposed host map
+    miniMaps: new Map(), // rideId -> { map, marker, container }
+    reconcileTimer: null,
+  };
+
+  const QUICK_REPLIES = {
+    rider: ['أنا وصلت', 'أنا في الطريق', 'أنا واقف عند...', 'أنا نازل دلوقتي', 'استناني دقيقتين لو سمحت'],
+    driver: ['أنا وصلت', 'أنا في الطريق', 'أنا واقف عند...', 'أنا قريب منك، دقيقتين وأوصل', 'تمام، أنا مستنيك'],
+  };
+
+  function rideRt(rideId) {
+    const key = String(rideId);
+    if (!rt.rides.has(key)) {
+      rt.rides.set(key, {
+        rideId: key, role: 'rider', status: '', lastSeenAt: 0,
+        messages: [], loaded: false, loading: false, loadError: '',
+        unread: 0, chatOpen: false, liveOpen: false, draft: '',
+        live: null, // { lat, lng, heading, speed, etaMin, distanceKm, at }
+      });
+    }
+    return rt.rides.get(key);
+  }
+
+  function maskPhones(text) {
+    return normalizeDigits(text).replace(/(?:\+?20)?01[0125]\d{8}/g, '••• رقم مخفي •••');
+  }
+
+  function containsPhone(text) {
+    return /(?:\+?20)?01[0125]\d{8}/.test(normalizeDigits(text).replace(/[\s()-]/g, ''));
+  }
+
+  function dispatchRt(name, detail) {
+    try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch (_) { /* old engines */ }
+  }
+
+  /* ------------------------------ SSE connection ------------------------------ */
+
+  function connectRealtime() {
+    if (rt.es || rt.esConnecting || !isAuthed() || typeof EventSource === 'undefined') return;
+    if (window.SIKKA_DISABLE_FEATURES_SSE) return; // coordinator forwards events instead
+    rt.esConnecting = true;
+    api('/api/events/ticket', { method: 'POST' }).then((data) => {
+      rt.esConnecting = false;
+      if (!data || !data.ticket || rt.es || !isAuthed()) return;
+      const es = new EventSource('/api/events?ticket=' + encodeURIComponent(data.ticket));
+      rt.es = es;
+      ['ride_message', 'ride_message_read', 'ride_call', 'ride_call_signal', 'ride_location', 'ride'].forEach((type) => {
+        es.addEventListener(type, (event) => {
+          let payload = {};
+          try { payload = JSON.parse(event.data); } catch (_) { return; }
+          handleRealtimeEvent(type, payload);
+        });
+      });
+      es.onerror = () => {
+        try { es.close(); } catch (_) { /* already closed */ }
+        if (rt.es === es) rt.es = null;
+        clearTimeout(rt.esRetry);
+        if (isAuthed()) rt.esRetry = setTimeout(connectRealtime, 5000);
+      };
+    }).catch(() => {
+      rt.esConnecting = false;
+      clearTimeout(rt.esRetry);
+      if (isAuthed()) rt.esRetry = setTimeout(connectRealtime, 8000);
+    });
+  }
+
+  function disconnectRealtime() {
+    clearTimeout(rt.esRetry);
+    if (rt.es) { try { rt.es.close(); } catch (_) { /* ignore */ } rt.es = null; }
+  }
+
+  function handleRealtimeEvent(type, data) {
+    if (!data || typeof data !== 'object') return;
+    const kind = type || data.type || data.event;
+    if (kind === 'ride_message') onRideMessage(data);
+    else if (kind === 'ride_call') onRideCallEvent(data);
+    else if (kind === 'ride_call_signal') onCallSignal(data);
+    else if (kind === 'ride_location') onDriverLocation(data);
+    else if (kind === 'ride') {
+      const rideId = data.ride_id || data.rideId || (data.ride && data.ride.id);
+      const status = normalizeStatus(data.status || (data.ride && data.ride.status) || '');
+      if (rideId && ['completed', 'cancelled'].includes(status)) cleanupRideRealtime(String(rideId), status);
+    }
+  }
+
+  function cleanupRideRealtime(rideId, status) {
+    const st = rt.rides.get(String(rideId));
+    if (st) { st.status = status || st.status; st.chatOpen = false; st.liveOpen = false; }
+    if (rt.sharing.rideId === String(rideId)) stopSharingLocation('انتهت الرحلة، وقفنا مشاركة موقعك.');
+    if (rt.call && rt.call.rideId === String(rideId)) endCall('الرحلة انتهت', false);
+    removeCarMarker(String(rideId));
+    const mini = rt.miniMaps.get(String(rideId));
+    if (mini) { try { mini.map.remove(); } catch (_) { /* ignore */ } rt.miniMaps.delete(String(rideId)); }
+  }
+
+  // Cards disappear transiently while lists re-render; only stop sharing /
+  // calling when the active card has been gone for a while, or on logout.
+  function reconcileRealtime() {
+    const now = Date.now();
+    rt.rides.forEach((st) => {
+      if (!ACTIVE_STATUSES.includes(st.status)) return;
+      if (now - st.lastSeenAt < 20000) return;
+      cleanupRideRealtime(st.rideId, 'completed');
+    });
+    if (!isAuthed()) {
+      if (rt.sharing.rideId) stopSharingLocation('');
+      if (rt.call) endCall('', false);
+      disconnectRealtime();
+    } else {
+      connectRealtime();
+    }
+  }
+
+  /* ------------------------------ ride card actions ------------------------------ */
+
+  function buildRideRealtime(card, rideId, status, role) {
+    const st = rideRt(rideId);
+    st.role = role;
+    st.status = status;
+    st.lastSeenAt = Date.now();
+    connectRealtime();
+
+    const bar = el('div', 'feat-ride-actions');
+    bar.dataset.featActionsRide = rideId;
+
+    const chatBtn = button('', 'feat-btn feat-ride-action feat-chat-open');
+    chatBtn.append(el('span', '', '💬 محادثة الرحلة'));
+    const badge = el('span', 'feat-unread-badge');
+    badge.hidden = !st.unread;
+    badge.textContent = st.unread > 99 ? '99+' : String(st.unread);
+    badge.setAttribute('aria-label', 'رسائل غير مقروءة');
+    chatBtn.appendChild(badge);
+    chatBtn.setAttribute('aria-expanded', String(Boolean(st.chatOpen)));
+    chatBtn.addEventListener('click', () => toggleChat(rideId));
+    bar.appendChild(chatBtn);
+
+    const callBtn = button('📞 مكالمة داخل التطبيق', 'feat-btn feat-ride-action feat-call-open', () => startCall(rideId, role));
+    bar.appendChild(callBtn);
+
+    if (role === 'rider') {
+      const liveBtn = button('', 'feat-btn feat-ride-action feat-live-open');
+      liveBtn.append(el('span', 'feat-live-btn-label', '🚕 موقع السواق لحظة بلحظة'));
+      liveBtn.setAttribute('aria-expanded', String(Boolean(st.liveOpen)));
+      liveBtn.addEventListener('click', () => toggleLivePanel(rideId));
+      bar.appendChild(liveBtn);
+    }
+
+    card.appendChild(bar);
+    card.appendChild(buildChatPanel(rideId, role));
+    if (role === 'rider') card.appendChild(buildLivePanel(rideId));
+    if (role === 'driver') {
+      card.appendChild(buildSharingIndicator(rideId));
+      ensureSharingLocation(rideId); // auto-send while the ride is active
+    }
+    updateChatBadges(rideId);
+    if (st.live) renderLivePanels(rideId);
+  }
+
+  function toggleChat(rideId) {
+    const st = rideRt(rideId);
+    st.chatOpen = !st.chatOpen;
+    $all('[data-feat-chat-ride="' + CSS.escape(String(rideId)) + '"]').forEach((panel) => {
+      panel.hidden = !st.chatOpen;
+    });
+    $all('[data-feat-actions-ride="' + CSS.escape(String(rideId)) + '"] .feat-chat-open')
+      .forEach((btn) => btn.setAttribute('aria-expanded', String(st.chatOpen)));
+    if (st.chatOpen) {
+      markChatRead(rideId);
+      if (!st.loaded && !st.loading) loadMessages(rideId);
+      else renderChatPanels(rideId);
+      const input = $('.feat-chat-input', $('[data-feat-chat-ride="' + CSS.escape(String(rideId)) + '"]'));
+      if (input) setTimeout(() => input.focus({ preventScroll: true }), 60);
+    }
+  }
+
+  function toggleLivePanel(rideId) {
+    const st = rideRt(rideId);
+    st.liveOpen = !st.liveOpen;
+    $all('[data-feat-live-ride="' + CSS.escape(String(rideId)) + '"]').forEach((panel) => {
+      panel.hidden = !st.liveOpen;
+    });
+    if (st.liveOpen) renderLivePanels(rideId);
+  }
+
+  /* --------------------------------- chat --------------------------------- */
+
+  function buildChatPanel(rideId, role) {
+    const st = rideRt(rideId);
+    const panel = el('section', 'feat-chat-panel');
+    panel.dataset.featChatRide = rideId;
+    panel.hidden = !st.chatOpen;
+    panel.setAttribute('aria-label', 'محادثة الرحلة');
+
+    const head = el('div', 'feat-chat-head');
+    head.append(
+      el('strong', '', role === 'driver' ? 'محادثة مع الراكب' : 'محادثة مع السواق'),
+      el('small', '', 'من غير أرقام موبايل — الرسائل جوه Sikka بس')
+    );
+    panel.appendChild(head);
+
+    const list = el('div', 'feat-chat-messages');
+    list.setAttribute('aria-live', 'polite');
+    panel.appendChild(list);
+
+    const errorBox = el('div', 'feat-chat-error');
+    errorBox.hidden = true;
+    panel.appendChild(errorBox);
+
+    const chips = el('div', 'feat-chat-chips');
+    (QUICK_REPLIES[role] || QUICK_REPLIES.rider).forEach((text) => {
+      chips.appendChild(button(text, 'feat-chat-chip', () => {
+        const input = $('.feat-chat-input', panel);
+        if (!input) return;
+        input.value = text; // editable before sending, never auto-sent
+        st.draft = text;
+        input.focus();
+        try { input.setSelectionRange(input.value.length, input.value.length); } catch (_) { /* ignore */ }
+      }));
+    });
+    panel.appendChild(chips);
+
+    const form = el('form', 'feat-chat-form');
+    const input = el('input', 'feat-chat-input');
+    input.type = 'text';
+    input.maxLength = 500;
+    input.placeholder = 'اكتب رسالتك هنا...';
+    input.value = st.draft || '';
+    input.setAttribute('aria-label', 'رسالتك');
+    input.addEventListener('input', () => { st.draft = input.value; });
+    const send = el('button', 'feat-btn feat-btn-primary feat-chat-send', 'إرسال');
+    send.type = 'submit';
+    form.append(input, send);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      sendChatMessage(rideId, input, send);
+    });
+    panel.appendChild(form);
+
+    renderChatPanel(panel, rideId);
+    return panel;
+  }
+
+  function normalizeMessage(raw, rideId, myRole) {
+    if (!raw || typeof raw !== 'object') return null;
+    const body = firstValue(raw, ['body', 'text', 'message', 'content']);
+    if (body === undefined) return null;
+    const senderId = firstValue(raw, ['sender_id', 'senderId', 'user_id', 'from_id']);
+    const senderRole = String(firstValue(raw, ['sender_role', 'senderRole', 'role', 'from_role']) || '').toLowerCase();
+    const me = currentUserId();
+    let mine = false;
+    if (senderId !== undefined && me) mine = String(senderId) === me;
+    else if (senderRole) mine = senderRole === myRole || (myRole === 'rider' && senderRole === 'passenger');
+    return {
+      id: firstValue(raw, ['id', 'message_id']) !== undefined ? String(firstValue(raw, ['id', 'message_id'])) : null,
+      rideId: String(firstValue(raw, ['ride_id', 'rideId']) || rideId),
+      body: String(body),
+      mine,
+      createdAt: firstValue(raw, ['created_at', 'createdAt', 'sent_at']) || null,
+      status: 'sent',
+    };
+  }
+
+  function mergeMessages(rideId, incoming) {
+    const st = rideRt(rideId);
+    const byId = new Map(st.messages.filter((m) => m.id).map((m) => [m.id, m]));
+    incoming.forEach((msg) => {
+      if (!msg) return;
+      if (msg.id && byId.has(msg.id)) {
+        Object.assign(byId.get(msg.id), msg, { status: 'sent' });
+      } else {
+        // Drop a matching optimistic copy once the server echo arrives.
+        const optimistic = st.messages.findIndex((m) => !m.id && m.mine === msg.mine && m.body === msg.body);
+        if (optimistic >= 0 && msg.id) st.messages.splice(optimistic, 1);
+        st.messages.push(msg);
+        if (msg.id) byId.set(msg.id, msg);
+      }
+    });
+    st.messages.sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      if (ta !== tb) return ta - tb;
+      return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true });
+    });
+  }
+
+  function lastReadId(rideId) {
+    try { return localStorage.getItem('sikka_chat_read:' + rideId); } catch (_) { return null; }
+  }
+
+  function markChatRead(rideId) {
+    const st = rideRt(rideId);
+    st.unread = 0;
+    const ids = st.messages.filter((m) => m.id).map((m) => m.id);
+    const upToId = ids.length ? ids[ids.length - 1] : null;
+    if (upToId) {
+      try { localStorage.setItem('sikka_chat_read:' + rideId, upToId); } catch (_) { /* ignore */ }
+    }
+    updateChatBadges(rideId);
+    // إيصال قراءة حقيقي على السيرفر، مع منع تكرار نفس الطلب عند إعادة الرسم.
+    if (isAuthed() && st.readReceiptSentFor !== upToId) {
+      st.readReceiptSentFor = upToId;
+      api('/api/rides/' + encodeURIComponent(rideId) + '/messages/read', {
+        method: 'POST',
+        body: upToId ? { up_to_id: Number(upToId) } : {},
+      }).catch(() => { st.readReceiptSentFor = null; });
+    }
+  }
+
+  function recomputeUnread(rideId) {
+    const st = rideRt(rideId);
+    if (st.chatOpen) { markChatRead(rideId); return; }
+    const read = lastReadId(rideId);
+    if (!read) { st.unread = st.messages.filter((m) => !m.mine).length; }
+    else {
+      const idx = st.messages.findIndex((m) => m.id === read);
+      st.unread = idx >= 0
+        ? st.messages.slice(idx + 1).filter((m) => !m.mine).length
+        : st.messages.filter((m) => !m.mine).length;
+    }
+    updateChatBadges(rideId);
+  }
+
+  function updateChatBadges(rideId) {
+    const st = rideRt(rideId);
+    $all('[data-feat-actions-ride="' + CSS.escape(String(rideId)) + '"] .feat-unread-badge')
+      .forEach((badge) => {
+        badge.hidden = !st.unread;
+        badge.textContent = st.unread > 99 ? '99+' : String(st.unread);
+      });
+  }
+
+  async function loadMessages(rideId) {
+    const st = rideRt(rideId);
+    if (st.loading) return;
+    st.loading = true;
+    st.loadError = '';
+    renderChatPanels(rideId);
+    try {
+      const data = await api('/api/rides/' + encodeURIComponent(rideId) + '/messages');
+      const raw = asArray(data, ['messages', 'items', 'chat']);
+      mergeMessages(rideId, raw.map((m) => normalizeMessage(m, rideId, st.role)));
+      st.loaded = true;
+      recomputeUnread(rideId);
+    } catch (error) {
+      st.loadError = friendlyError(error, 'معرفناش نحمّل رسائل الرحلة. المحادثة ممكن تكون لسه مش مفعّلة على السيرفر.');
+    } finally {
+      st.loading = false;
+      renderChatPanels(rideId);
+    }
+  }
+
+  async function sendChatMessage(rideId, input, sendBtn) {
+    const st = rideRt(rideId);
+    const text = (input ? input.value : st.draft || '').trim();
+    if (!text) return;
+    if (containsPhone(text)) {
+      toast('لأمانك، المحادثة هنا من غير أرقام موبايل. اكتب رسالتك من غير الرقم.');
+      return;
+    }
+    const optimistic = {
+      id: null, rideId: String(rideId), body: text, mine: true,
+      createdAt: new Date().toISOString(), status: 'sending',
+    };
+    st.messages.push(optimistic);
+    st.draft = '';
+    if (input) input.value = '';
+    renderChatPanels(rideId);
+    await deliverChatMessage(rideId, optimistic, sendBtn);
+  }
+
+  async function deliverChatMessage(rideId, message, sendBtn) {
+    const st = rideRt(rideId);
+    message.status = 'sending';
+    renderChatPanels(rideId);
+    try {
+      const data = await api('/api/rides/' + encodeURIComponent(rideId) + '/messages', {
+        method: 'POST',
+        body: { body: message.body, text: message.body, message: message.body },
+      });
+      const saved = normalizeMessage(data && (data.message || data.data || data), rideId, st.role);
+      if (saved && saved.id) {
+        message.id = saved.id;
+        message.createdAt = saved.createdAt || message.createdAt;
+      }
+      message.status = 'sent';
+      st.loaded = true;
+      st.loadError = '';
+    } catch (error) {
+      message.status = 'failed';
+      st.loadError = friendlyError(error, 'الرسالة ما اتبعتتش. اتأكد من النت ودوس «حاول تاني» على الرسالة.');
+    }
+    renderChatPanels(rideId);
+    if (sendBtn && sendBtn.isConnected) sendBtn.disabled = false;
+  }
+
+  function onRideMessage(data) {
+    const raw = data.message && typeof data.message === 'object' ? data.message : data;
+    const rideId = String(firstValue(raw, ['ride_id', 'rideId']) || firstValue(data, ['ride_id', 'rideId']) || '');
+    if (!rideId) return;
+    const st = rideRt(rideId);
+    const msg = normalizeMessage(raw, rideId, st.role);
+    if (!msg) return;
+    const isNew = !msg.id || !st.messages.some((m) => m.id === msg.id);
+    mergeMessages(rideId, [msg]);
+    st.loaded = true;
+    if (isNew && !msg.mine) {
+      if (st.chatOpen) markChatRead(rideId);
+      else {
+        st.unread += 1;
+        updateChatBadges(rideId);
+        toast('💬 رسالة جديدة في رحلتك');
+      }
+    }
+    renderChatPanels(rideId);
+    dispatchRt('sikka:ride-message', { rideId, message: msg });
+  }
+
+  function renderChatPanels(rideId) {
+    $all('[data-feat-chat-ride="' + CSS.escape(String(rideId)) + '"]')
+      .forEach((panel) => renderChatPanel(panel, rideId));
+  }
+
+  function renderChatPanel(panel, rideId) {
+    const st = rideRt(rideId);
+    const list = $('.feat-chat-messages', panel);
+    const errorBox = $('.feat-chat-error', panel);
+    if (!list) return;
+
+    list.replaceChildren();
+    if (st.loading && !st.messages.length) {
+      list.appendChild(el('p', 'feat-chat-empty', 'جاري تحميل الرسائل...'));
+    } else if (!st.messages.length) {
+      list.appendChild(el('p', 'feat-chat-empty',
+        st.loadError ? 'لسه مفيش رسائل معروضة.' : 'لسه مفيش رسائل. ابدأ برسالة سريعة من تحت 👇'));
+    }
+    st.messages.forEach((msg) => {
+      const bubble = el('div', 'feat-chat-bubble ' + (msg.mine ? 'is-mine' : 'is-theirs'));
+      bubble.appendChild(el('p', 'feat-chat-text', maskPhones(msg.body)));
+      const meta = el('small', 'feat-chat-meta');
+      const time = msg.createdAt
+        ? new Date(msg.createdAt).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })
+        : '';
+      meta.textContent = [msg.mine ? 'أنت' : (st.role === 'driver' ? 'الراكب' : 'السواق'), time,
+        msg.status === 'sending' ? 'بيتبعت...' : msg.status === 'failed' ? 'ما اتبعتتش' : '']
+        .filter(Boolean).join(' • ');
+      bubble.appendChild(meta);
+      if (msg.status === 'failed') {
+        bubble.appendChild(button('حاول تاني', 'feat-btn feat-btn-small feat-chat-retry',
+          () => deliverChatMessage(rideId, msg, null)));
+      }
+      list.appendChild(bubble);
+    });
+    list.scrollTop = list.scrollHeight;
+
+    if (errorBox) {
+      errorBox.replaceChildren();
+      errorBox.hidden = !st.loadError;
+      if (st.loadError) {
+        errorBox.append(
+          el('p', 'feat-error', st.loadError),
+          button('إعادة تحميل الرسائل', 'feat-btn feat-btn-small', () => loadMessages(rideId))
+        );
+      }
+    }
+  }
+
+  /* --------------------------- in-app voice call (WebRTC) ---------------------------
+   * Internet call inside Sikka only — never a mobile/carrier call, and no phone
+   * numbers are shown or needed. Production on strict NATs needs a TURN server;
+   * without TURN from /api/rides/:id/call/ice-servers we fall back to STUN and say so. */
+
+  const FALLBACK_ICE = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+
+  async function loadIceServers(rideId) {
+    if (rt.iceServers) return rt.iceServers;
+    try {
+      const data = await api('/api/rides/' + encodeURIComponent(rideId || (rt.call && rt.call.rideId) || '') + '/call/ice-servers');
+      const servers = asArray(data, ['iceServers', 'ice_servers', 'servers']);
+      const valid = servers.filter((s) => s && (s.urls || s.url));
+      if (valid.length) {
+        rt.iceServers = valid;
+        rt.iceHasTurn = valid.some((s) => String(s.urls || s.url).toLowerCase().includes('turn'));
+        return rt.iceServers;
+      }
+    } catch (_) { /* endpoint optional until backend ships it */ }
+    rt.iceServers = FALLBACK_ICE;
+    rt.iceHasTurn = false;
+    return rt.iceServers;
+  }
+
+  function buildCallOverlay() {
+    let overlay = document.getElementById('featCallOverlay');
+    if (overlay) return overlay;
+    overlay = el('div', 'feat-call-overlay');
+    overlay.id = 'featCallOverlay';
+    overlay.hidden = true;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', 'مكالمة داخل تطبيق Sikka');
+    overlay.innerHTML = `
+      <div class="feat-call-card">
+        <div class="feat-call-avatar" aria-hidden="true">🚕</div>
+        <h3 class="feat-call-title">مكالمة داخل التطبيق</h3>
+        <p class="feat-call-status">جاري الاتصال...</p>
+        <p class="feat-call-timer" hidden>00:00</p>
+        <p class="feat-call-note">مكالمة صوتية بالإنترنت جوه Sikka، مش مكالمة موبايل، ومن غير ما رقمك يظهر.</p>
+        <p class="feat-call-turn" hidden>تنبيه: مفيش خادم TURN مفعّل، فالمكالمة ممكن ما توصلش على بعض الشبكات. للإنتاج لازم TURN.</p>
+        <div class="feat-call-actions">
+          <button type="button" class="feat-call-btn feat-call-accept" hidden>قبول</button>
+          <button type="button" class="feat-call-btn feat-call-reject" hidden>رفض</button>
+          <button type="button" class="feat-call-btn feat-call-mute" hidden>كتم الميكروفون</button>
+          <button type="button" class="feat-call-btn feat-call-end" hidden>إنهاء المكالمة</button>
+        </div>
+        <audio class="feat-call-audio" autoplay playsinline></audio>
+      </div>`;
+    document.body.appendChild(overlay);
+    $('.feat-call-accept', overlay).addEventListener('click', acceptCall);
+    $('.feat-call-reject', overlay).addEventListener('click', () => endCall('رفضت المكالمة', true, 'reject'));
+    $('.feat-call-end', overlay).addEventListener('click', () => endCall('انتهت المكالمة', true, 'end'));
+    $('.feat-call-mute', overlay).addEventListener('click', toggleMute);
+    return overlay;
+  }
+
+  function showCallUI(state, title, statusText) {
+    const overlay = buildCallOverlay();
+    overlay.hidden = false;
+    $('.feat-call-title', overlay).textContent = title;
+    $('.feat-call-status', overlay).textContent = statusText;
+    $('.feat-call-turn', overlay).hidden = rt.iceHasTurn;
+    $('.feat-call-accept', overlay).hidden = state !== 'incoming';
+    $('.feat-call-reject', overlay).hidden = state !== 'incoming';
+    $('.feat-call-end', overlay).hidden = state === 'incoming';
+    $('.feat-call-mute', overlay).hidden = !(state === 'connecting' || state === 'in-call');
+    $('.feat-call-timer', overlay).hidden = state !== 'in-call';
+  }
+
+  function hideCallUI() {
+    const overlay = document.getElementById('featCallOverlay');
+    if (overlay) overlay.hidden = true;
+  }
+
+  function peerLabel(role) {
+    return role === 'driver' ? 'الراكب' : 'السواق';
+  }
+
+  async function getMicStream() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('المتصفح ده مش بيدعم المكالمات الصوتية جوه التطبيق.');
+    }
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch (error) {
+      if (error && (error.name === 'NotAllowedError' || error.name === 'SecurityError')) {
+        throw new Error('الميكروفون مقفول. اسمح لـSikka باستخدام الميكروفون من إعدادات المتصفح عشان تقدر تتكلم.');
+      }
+      if (error && error.name === 'NotFoundError') {
+        throw new Error('مفيش ميكروفون متاح على الجهاز ده.');
+      }
+      throw new Error('معرفناش نشغّل الميكروفون، حاول تاني.');
+    }
+  }
+
+  function createPeerConnection(call) {
+    const pc = new RTCPeerConnection({ iceServers: rt.iceServers || FALLBACK_ICE });
+    call.pc = pc;
+    call.stream.getTracks().forEach((track) => pc.addTrack(track, call.stream));
+    pc.addEventListener('icecandidate', (event) => {
+      if (event.candidate) {
+        sendCallSignal(call, { type: 'ice', candidate: event.candidate.toJSON ? event.candidate.toJSON() : event.candidate });
+      }
+    });
+    pc.addEventListener('track', (event) => {
+      const overlay = buildCallOverlay();
+      const audio = $('.feat-call-audio', overlay);
+      if (audio && event.streams && event.streams[0]) {
+        audio.srcObject = event.streams[0];
+        audio.play().catch(() => { /* user gesture on accept/start usually covers this */ });
+      }
+    });
+    pc.addEventListener('connectionstatechange', () => {
+      if (!rt.call || rt.call !== call) return;
+      if (pc.connectionState === 'connected') {
+        call.state = 'in-call';
+        call.connectedAt = Date.now();
+        showCallUI('in-call', 'مكالمة مع ' + peerLabel(call.role), 'المكالمة شغالة');
+        startCallTimer(call);
+      } else if (pc.connectionState === 'failed') {
+        endCall('المكالمة ما وصلتش. جرّب تاني، أو استخدم محادثة الرحلة.', true, 'end');
+      } else if (pc.connectionState === 'disconnected') {
+        showCallUI(call.state === 'in-call' ? 'in-call' : 'connecting',
+          'مكالمة مع ' + peerLabel(call.role), 'الاتصال بيقطّع، بنحاول نرجّعه...');
+      }
+    });
+    return pc;
+  }
+
+  function startCallTimer(call) {
+    clearInterval(call.timer);
+    call.timer = setInterval(() => {
+      const overlay = document.getElementById('featCallOverlay');
+      if (!overlay || !call.connectedAt) return;
+      const sec = Math.floor((Date.now() - call.connectedAt) / 1000);
+      $('.feat-call-timer', overlay).textContent =
+        String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+    }, 1000);
+  }
+
+  function ringIncoming(start) {
+    const call = rt.call;
+    if (!call) return;
+    if (!start) {
+      clearInterval(call.ringTimer);
+      if (call.ringCtx) { try { call.ringCtx.close(); } catch (_) { /* ignore */ } call.ringCtx = null; }
+      if (navigator.vibrate) navigator.vibrate(0);
+      return;
+    }
+    if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      call.ringCtx = new Ctx();
+      const beep = () => {
+        if (!rt.call || rt.call.state !== 'incoming') return;
+        const osc = call.ringCtx.createOscillator();
+        const gain = call.ringCtx.createGain();
+        osc.frequency.value = 880;
+        gain.gain.value = 0.04;
+        osc.connect(gain).connect(call.ringCtx.destination);
+        osc.start();
+        osc.stop(call.ringCtx.currentTime + 0.35);
+      };
+      beep();
+      call.ringTimer = setInterval(beep, 1600);
+    } catch (_) { /* ringing sound is best-effort; vibration + UI still show */ }
+  }
+
+  async function sendCallSignal(call, payload) {
+    try {
+      const kind = payload.type;
+      const signalPayload = kind === 'ice'
+        ? (payload.candidate || null)
+        : { type: kind, sdp: payload.sdp };
+      await api('/api/calls/' + encodeURIComponent(call.callId) + '/signal', {
+        method: 'POST',
+        body: { kind, payload: signalPayload },
+      });
+    } catch (_) {
+      if (rt.call === call && payload.type !== 'ice') {
+        toast('إشارة المكالمة ما وصلتش للسيرفر، اتأكد من النت.');
+      }
+    }
+  }
+
+  async function startCall(rideId, role) {
+    if (rt.call) { toast('في مكالمة شغالة بالفعل.'); return; }
+    if (typeof RTCPeerConnection === 'undefined') {
+      toast('المتصفح ده مش بيدعم المكالمات جوه التطبيق، استخدم محادثة الرحلة.');
+      return;
+    }
+    const call = {
+      rideId: String(rideId), role, callId: null, state: 'calling',
+      pc: null, stream: null, queuedSignals: [], queuedIce: [],
+      timer: null, ringTimer: null, ringCtx: null, timeout: null, muted: false, connectedAt: null,
+    };
+    rt.call = call;
+    showCallUI('calling', 'مكالمة مع ' + peerLabel(role), 'بنجهّز المكالمة...');
+    try {
+      call.stream = await getMicStream();
+      await loadIceServers(rideId);
+      showCallUI('calling', 'مكالمة مع ' + peerLabel(role), 'بنتصل بـ' + peerLabel(role) + '...');
+      const started = await api('/api/rides/' + encodeURIComponent(rideId) + '/calls', { method: 'POST', body: {} });
+      call.callId = firstValue(started, ['call_id', 'callId', 'id']) ||
+        (started && started.call && started.call.id) || null;
+      const pc = createPeerConnection(call);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await sendCallSignal(call, { type: 'offer', sdp: pc.localDescription.sdp });
+      call.timeout = setTimeout(() => {
+        if (rt.call === call && call.state !== 'in-call') {
+          endCall(peerLabel(role) + ' ما ردش. جرّب محادثة الرحلة.', true, 'end');
+        }
+      }, 45000);
+    } catch (error) {
+      const message = error && error.message && hasArabic(error.message)
+        ? error.message
+        : 'المكالمة داخل التطبيق لسه مش مفعّلة أو ما وصلتش. استخدم محادثة الرحلة دلوقتي.';
+      endCall(message, false);
+    }
+  }
+
+  function onCallInvite(data) {
+    const rideId = String(firstValue(data, ['ride_id', 'rideId']) || '');
+    if (!rideId) return;
+    if (rt.call) {
+      const busyCallId = (data.call && data.call.id) || firstValue(data, ['call_id', 'callId']);
+      if (busyCallId) api('/api/calls/' + encodeURIComponent(busyCallId) + '/reject', {
+        method: 'POST', body: { reason: 'busy' },
+      }).catch(() => { /* busy auto-reject is best-effort */ });
+      return;
+    }
+    const st = rideRt(rideId);
+    rt.call = {
+      rideId, role: st.role, callId: (data.call && data.call.id) || firstValue(data, ['call_id', 'callId', 'id']) || null,
+      state: 'incoming', pc: null, stream: null, queuedSignals: [], queuedIce: [],
+      timer: null, ringTimer: null, ringCtx: null, timeout: null, muted: false, connectedAt: null,
+    };
+    loadIceServers(rideId).then(() => {
+      if (rt.call && rt.call.state === 'incoming') {
+        showCallUI('incoming', 'مكالمة من ' + peerLabel(st.role), peerLabel(st.role) + ' بيتصل بيك جوه التطبيق');
+      }
+    });
+    showCallUI('incoming', 'مكالمة من ' + peerLabel(st.role), peerLabel(st.role) + ' بيتصل بيك جوه التطبيق');
+    ringIncoming(true);
+    rt.call.timeout = setTimeout(() => {
+      if (rt.call && rt.call.state === 'incoming') endCall('المكالمة فاتتك.', true, 'reject');
+    }, 45000);
+    dispatchRt('sikka:call-invite', { rideId });
+  }
+
+  async function acceptCall() {
+    const call = rt.call;
+    if (!call || call.state !== 'incoming') return;
+    ringIncoming(false);
+    clearTimeout(call.timeout);
+    call.state = 'connecting';
+    showCallUI('connecting', 'مكالمة مع ' + peerLabel(call.role), 'بنوصّل المكالمة...');
+    try {
+      call.stream = await getMicStream();
+      await loadIceServers(call.rideId);
+      await api('/api/calls/' + encodeURIComponent(call.callId) + '/accept', {
+        method: 'POST', body: {},
+      });
+      createPeerConnection(call);
+      const queued = call.queuedSignals.splice(0);
+      for (const signal of queued) await applyCallSignal(call, signal);
+      call.timeout = setTimeout(() => {
+        if (rt.call === call && call.state !== 'in-call') {
+          endCall('المكالمة ما اكتملتش، جرّب تاني أو استخدم المحادثة.', true, 'end');
+        }
+      }, 45000);
+    } catch (error) {
+      const message = error && error.message && hasArabic(error.message)
+        ? error.message : 'معرفناش نقبل المكالمة، جرّب تاني.';
+      endCall(message, true, 'reject');
+    }
+  }
+
+  function toggleMute() {
+    const call = rt.call;
+    if (!call || !call.stream) return;
+    call.muted = !call.muted;
+    call.stream.getAudioTracks().forEach((track) => { track.enabled = !call.muted; });
+    const overlay = buildCallOverlay();
+    $('.feat-call-mute', overlay).textContent = call.muted ? 'إلغاء الكتم' : 'كتم الميكروفون';
+    $('.feat-call-mute', overlay).setAttribute('aria-pressed', String(call.muted));
+  }
+
+  async function applyCallSignal(call, data) {
+    const type = String(data.kind || data.signal_type || (data.payload && data.payload.type) || '').toLowerCase();
+    const sdp = data.sdp || (data.payload && data.payload.sdp);
+    if (type === 'offer') {
+      if (!call.pc) { call.queuedSignals.push(data); return; }
+      await call.pc.setRemoteDescription({ type: 'offer', sdp });
+      const answer = await call.pc.createAnswer();
+      await call.pc.setLocalDescription(answer);
+      await sendCallSignal(call, { type: 'answer', sdp: call.pc.localDescription.sdp });
+      await flushQueuedIce(call);
+    } else if (type === 'answer') {
+      if (!call.pc) { call.queuedSignals.push(data); return; }
+      await call.pc.setRemoteDescription({ type: 'answer', sdp });
+      await flushQueuedIce(call);
+    } else if (type === 'ice' || type === 'candidate') {
+      const candidate = data.candidate || data.ice_candidate || (data.payload && data.payload.candidate ? data.payload : null);
+      if (!candidate) return;
+      if (!call.pc || !call.pc.remoteDescription) { call.queuedIce.push(candidate); return; }
+      try { await call.pc.addIceCandidate(candidate); } catch (_) { /* stale candidate */ }
+    }
+  }
+
+  async function flushQueuedIce(call) {
+    const queued = call.queuedIce.splice(0);
+    for (const candidate of queued) {
+      try { await call.pc.addIceCandidate(candidate); } catch (_) { /* stale candidate */ }
+    }
+  }
+
+  function onRideCallEvent(data) {
+    const type = String(data.type || '').toLowerCase();
+    if (type === 'ride_call_incoming') { onCallInvite(data); return; }
+    if (!rt.call) return;
+    if (type === 'ride_call_accepted') {
+      showCallUI('connecting', 'مكالمة مع ' + peerLabel(rt.call.role), 'اتقبلت المكالمة، بنوصّل الصوت...');
+    } else if (type === 'ride_call_rejected') {
+      endCall(peerLabel(rt.call.role) + ' رفض المكالمة.', false);
+    } else if (type === 'ride_call_ended') {
+      endCall('الطرف التاني أنهى المكالمة', false);
+    }
+  }
+
+  function onCallSignal(data) {
+    const rideId = String(firstValue(data, ['ride_id', 'rideId']) || (rt.call && rt.call.rideId) || '');
+    const type = String(data.kind || data.signal_type || '').toLowerCase();
+    if (!rt.call || (rideId && rt.call.rideId !== rideId)) {
+      // An offer with no invite seen yet still means someone is calling.
+      if (type === 'offer' && rideId && !rt.call) {
+        onCallInvite(data);
+        if (rt.call) rt.call.queuedSignals.push(data);
+      }
+      return;
+    }
+    if (['end', 'ended', 'hangup'].includes(type)) { endCall('الطرف التاني أنهى المكالمة', false); return; }
+    if (['reject', 'rejected', 'declined', 'busy'].includes(type)) {
+      endCall(type === 'busy' ? peerLabel(rt.call.role) + ' مشغول دلوقتي.' : peerLabel(rt.call.role) + ' رفض المكالمة.', false);
+      return;
+    }
+    if (type === 'accepted') {
+      showCallUI('connecting', 'مكالمة مع ' + peerLabel(rt.call.role), 'اتقبلت المكالمة، بنوصّل الصوت...');
+      return;
+    }
+    applyCallSignal(rt.call, data).catch(() => {
+      if (rt.call) endCall('حصلت مشكلة في توصيل المكالمة، جرّب تاني.', true, 'end');
+    });
+  }
+
+  function endCall(message, notify, action) {
+    const call = rt.call;
+    if (!call) { hideCallUI(); return; }
+    rt.call = null;
+    ringIncoming(false);
+    clearTimeout(call.timeout);
+    clearInterval(call.timer);
+    if (notify) {
+      const endpoint = action === 'reject' ? 'reject' : 'end';
+      if (call.callId) api('/api/calls/' + encodeURIComponent(call.callId) + '/' + endpoint, {
+        method: 'POST', body: {},
+      }).catch(() => { /* the other side also times out */ });
+    }
+    if (call.pc) { try { call.pc.close(); } catch (_) { /* ignore */ } }
+    if (call.stream) call.stream.getTracks().forEach((track) => track.stop());
+    const overlay = document.getElementById('featCallOverlay');
+    if (overlay) {
+      const audio = $('.feat-call-audio', overlay);
+      if (audio) audio.srcObject = null;
+    }
+    hideCallUI();
+    if (message) toast(message);
+    dispatchRt('sikka:call-ended', { rideId: call.rideId });
+  }
+
+  /* ------------------------------ live location ------------------------------ */
+
+  function buildSharingIndicator(rideId) {
+    const box = el('div', 'feat-sharing-box');
+    box.dataset.featSharingRide = rideId;
+    renderSharingIndicator(box, rideId);
+    return box;
+  }
+
+  function renderSharingIndicators(rideId) {
+    $all('[data-feat-sharing-ride="' + CSS.escape(String(rideId)) + '"]')
+      .forEach((box) => renderSharingIndicator(box, rideId));
+  }
+
+  function renderSharingIndicator(box, rideId) {
+    const sharing = rt.sharing;
+    const mine = sharing.rideId === String(rideId);
+    box.replaceChildren();
+    const text = el('p', 'feat-sharing-text');
+    if (sharing.error && mine) {
+      text.textContent = '📍 ' + sharing.error;
+    } else if (mine && sharing.paused) {
+      text.textContent = '📍 مشاركة موقعك واقفة. الراكب مش شايف العربية على الخريطة.';
+    } else if (mine) {
+      text.textContent = '📍 موقعك بيتبعت للراكب كل 5 ثواني أثناء الرحلة بس، وبيقف لوحده لما الرحلة تخلص.';
+    } else {
+      text.textContent = '📍 موقعك هيتبعت للراكب أثناء الرحلة النشطة بس.';
+    }
+    box.appendChild(text);
+    if (mine && sharing.paused) {
+      box.appendChild(button('استئناف مشاركة الموقع', 'feat-btn feat-btn-small', () => {
+        sharing.paused = false;
+        sharing.error = '';
+        ensureSharingLocation(rideId);
+        renderSharingIndicators(rideId);
+      }));
+    } else if (mine) {
+      box.appendChild(button('إيقاف مشاركة الموقع مؤقتًا', 'feat-btn feat-btn-small feat-btn-ghost', () => {
+        sharing.paused = true;
+        stopWatchingPosition();
+        renderSharingIndicators(rideId);
+      }));
+    } else {
+      box.appendChild(button('بدء مشاركة الموقع', 'feat-btn feat-btn-small', () => ensureSharingLocation(rideId)));
+    }
+  }
+
+  function stopWatchingPosition() {
+    if (rt.sharing.watchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(rt.sharing.watchId);
+    }
+    rt.sharing.watchId = null;
+    clearInterval(rt.sharing.timer);
+    rt.sharing.timer = null;
+  }
+
+  function stopSharingLocation(message) {
+    stopWatchingPosition();
+    rt.sharing.rideId = null;
+    rt.sharing.paused = false;
+    rt.sharing.lastPos = null;
+    rt.sharing.error = '';
+    if (message) toast(message);
+  }
+
+  function ensureSharingLocation(rideId) {
+    const sharing = rt.sharing;
+    if (sharing.rideId === String(rideId) && !sharing.paused && sharing.watchId !== null) return;
+    if (!navigator.geolocation) {
+      sharing.rideId = String(rideId);
+      sharing.error = 'المتصفح ده مش بيدعم تحديد الموقع، فالراكب مش هيشوف العربية لحظة بلحظة.';
+      renderSharingIndicators(rideId);
+      return;
+    }
+    if (sharing.rideId && sharing.rideId !== String(rideId)) stopSharingLocation('');
+    sharing.rideId = String(rideId);
+    sharing.paused = false;
+    sharing.error = '';
+    stopWatchingPosition();
+
+    sharing.watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const prev = sharing.lastPos;
+        const pos = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          heading: position.coords.heading,
+          speed: position.coords.speed,
+          at: Date.now(),
+        };
+        if ((pos.heading === null || pos.heading === undefined || Number.isNaN(pos.heading)) && prev) {
+          pos.heading = bearingDegrees(prev, pos);
+        }
+        sharing.lastPos = pos;
+        if (Date.now() - sharing.lastSentAt >= 4500) sendLiveLocation(rideId);
+        renderSharingIndicators(rideId);
+      },
+      (error) => {
+        sharing.error = error && error.code === 1
+          ? 'إذن الموقع مقفول. اسمح لـSikka بالموقع عشان الراكب يشوف العربية على الخريطة.'
+          : 'مش قادرين نحدد موقعك دلوقتي، هنحاول تاني لوحدنا.';
+        renderSharingIndicators(rideId);
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+    );
+    // Resend the freshest fix every ~5s even if the GPS watch goes quiet.
+    sharing.timer = setInterval(() => {
+      if (sharing.paused || sharing.rideId !== String(rideId)) return;
+      if (sharing.lastPos && Date.now() - sharing.lastPos.at < 30000) sendLiveLocation(rideId);
+    }, 5000);
+    renderSharingIndicators(rideId);
+  }
+
+  async function sendLiveLocation(rideId) {
+    const sharing = rt.sharing;
+    if (!sharing.lastPos || sharing.paused || sharing.rideId !== String(rideId)) return;
+    sharing.lastSentAt = Date.now();
+    const pos = sharing.lastPos;
+    try {
+      await api('/api/rides/' + encodeURIComponent(rideId) + '/location', {
+        method: 'POST',
+        body: {
+          lat: pos.lat,
+          lng: pos.lng,
+          heading: pos.heading === null || pos.heading === undefined || Number.isNaN(pos.heading)
+            ? null : Math.round(pos.heading),
+          speed: pos.speed === null || pos.speed === undefined || Number.isNaN(pos.speed)
+            ? null : Number(pos.speed.toFixed(2)),
+        },
+      });
+      if (sharing.error) { sharing.error = ''; renderSharingIndicators(rideId); }
+    } catch (_) {
+      sharing.error = 'موقعك مش بيتبعت دلوقتي (نت أو سيرفر)، هنفضل نحاول كل 5 ثواني.';
+      renderSharingIndicators(rideId);
+    }
+  }
+
+  function bearingDegrees(from, to) {
+    const rad = Math.PI / 180;
+    const dLng = (to.lng - from.lng) * rad;
+    const lat1 = from.lat * rad;
+    const lat2 = to.lat * rad;
+    const y = Math.sin(dLng) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+    return (Math.atan2(y, x) / rad + 360) % 360;
+  }
+
+  function haversineKm(a, b) {
+    const rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad;
+    const dLng = (b.lng - a.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 +
+      Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+
+  function buildLivePanel(rideId) {
+    const st = rideRt(rideId);
+    const panel = el('section', 'feat-live-panel');
+    panel.dataset.featLiveRide = rideId;
+    panel.hidden = !st.liveOpen;
+    panel.setAttribute('aria-label', 'موقع السواق لحظة بلحظة');
+    const head = el('div', 'feat-live-head');
+    head.append(el('strong', '', '🚕 العربية في الطريق'), el('span', 'feat-live-eta', ''));
+    const mapBox = el('div', 'feat-live-map');
+    mapBox.setAttribute('aria-label', 'خريطة موقع العربية');
+    const status = el('p', 'feat-live-status', 'مستنيين أول موقع من السواق...');
+    panel.append(head, mapBox, status);
+    return panel;
+  }
+
+  function riderTargetPoint(status) {
+    try {
+      if (window.SikkaRide && typeof window.SikkaRide.points === 'function') {
+        const points = window.SikkaRide.points() || {};
+        const raw = status === 'started' ? points.dest : points.pickup;
+        if (Array.isArray(raw) && raw.length >= 2) return { lat: Number(raw[0]), lng: Number(raw[1]) };
+        if (raw && raw.lat !== undefined) return { lat: Number(raw.lat), lng: Number(raw.lng) };
+      }
+    } catch (_) { /* points are a bonus, server ETA still works */ }
+    return null;
+  }
+
+  function computeEta(rideId) {
+    const st = rideRt(rideId);
+    const live = st.live;
+    if (!live) return { etaMin: null, distanceKm: null };
+    let distanceKm = live.distanceKm;
+    const target = riderTargetPoint(st.status);
+    if (distanceKm === null && target && Number.isFinite(target.lat)) {
+      distanceKm = haversineKm(live, target) * 1.3; // rough road factor
+    }
+    let etaMin = live.etaMin;
+    if (etaMin === null && distanceKm !== null) {
+      const speedKmh = live.speed && live.speed > 2 ? live.speed * 3.6 : 25;
+      etaMin = Math.max(1, Math.round((distanceKm / Math.max(8, speedKmh)) * 60));
+    }
+    return { etaMin, distanceKm };
+  }
+
+  function etaText(rideId) {
+    const st = rideRt(rideId);
+    const { etaMin, distanceKm } = computeEta(rideId);
+    const parts = [];
+    if (distanceKm !== null && distanceKm !== undefined) {
+      parts.push(distanceKm < 1
+        ? 'على بعد ' + Math.max(50, Math.round(distanceKm * 1000 / 50) * 50) + ' متر تقريبًا'
+        : 'على بعد ' + distanceKm.toFixed(1) + ' كم تقريبًا');
+    }
+    if (etaMin !== null && etaMin !== undefined) {
+      parts.push(st.status === 'started'
+        ? 'الوصول المتوقع بعد حوالي ' + etaMin + ' دقيقة'
+        : 'السواق يوصل بعد حوالي ' + etaMin + ' دقيقة');
+    }
+    return parts.join(' • ');
+  }
+
+  function onDriverLocation(data) {
+    const rideId = String(firstValue(data, ['ride_id', 'rideId']) || '');
+    const lat = num(firstValue(data, ['lat', 'latitude']));
+    const lng = num(firstValue(data, ['lng', 'lon', 'longitude']));
+    if (!rideId || lat === null || lng === null) return;
+    const st = rideRt(rideId);
+    const etaSeconds = num(firstValue(data, ['eta_seconds', 'etaSeconds']));
+    st.live = {
+      lat, lng,
+      heading: num(firstValue(data, ['heading', 'bearing'])),
+      speed: num(firstValue(data, ['speed', 'speed_mps'])),
+      etaMin: num(firstValue(data, ['eta_minutes', 'eta_min', 'etaMinutes'])) ??
+        (etaSeconds !== null ? Math.max(1, Math.round(etaSeconds / 60)) : null),
+      distanceKm: num(firstValue(data, ['distance_km', 'distanceKm'])) ??
+        (() => {
+          const meters = num(firstValue(data, ['distance_m', 'distance_meters']));
+          return meters === null ? null : meters / 1000;
+        })(),
+      at: Date.now(),
+    };
+    if (data.status) st.status = normalizeStatus(data.status);
+    renderLivePanels(rideId);
+    drawCarOnHostMap(rideId);
+    const trackInfo = document.getElementById('trackInfo');
+    const trackScreen = document.getElementById('track');
+    if (trackInfo && trackScreen && trackScreen.classList.contains('active')) {
+      const text = etaText(rideId);
+      if (text) trackInfo.textContent = '🚕 ' + text;
+    }
+    dispatchRt('sikka:driver-location', { rideId, live: st.live, eta: computeEta(rideId) });
+  }
+
+  function carIcon(heading) {
+    const L = window.L;
+    const deg = heading === null || heading === undefined ? 0 : Math.round(heading);
+    return L.divIcon({
+      className: 'feat-car-divicon',
+      html: '<span class="feat-car-marker" style="transform:rotate(' + deg + 'deg)" aria-hidden="true">' +
+        '<svg viewBox="0 0 40 40" width="38" height="38"><path d="M20 2 L31 14 L29 34 Q29 38 25 38 L15 38 Q11 38 11 34 L9 14 Z" fill="#e11d48" stroke="#fff" stroke-width="2.5"/>' +
+        '<path d="M14 16 Q20 12 26 16 L25 22 L15 22 Z" fill="#1b1216"/></svg></span>',
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+    });
+  }
+
+  function drawCarOnHostMap(rideId) {
+    const L = window.L;
+    const st = rideRt(rideId);
+    if (!L || !st.live || typeof L.marker !== 'function') return;
+    const map = findLeafletMap() ||
+      [window.trackMap, window.sikkaTrackMap].find((m) => m && typeof m.addLayer === 'function') || null;
+    if (!map) return; // mini-map inside the card covers this until app.js exposes its map
+    try {
+      const existing = rt.carMarkers.get(rideId);
+      if (existing && existing.map === map) {
+        existing.marker.setLatLng([st.live.lat, st.live.lng]);
+        existing.marker.setIcon(carIcon(st.live.heading));
+      } else {
+        if (existing) { try { existing.map.removeLayer(existing.marker); } catch (_) { /* ignore */ } }
+        const marker = L.marker([st.live.lat, st.live.lng], { icon: carIcon(st.live.heading), interactive: false });
+        marker.addTo(map);
+        rt.carMarkers.set(rideId, { map, marker });
+      }
+    } catch (_) { /* host map is optional */ }
+  }
+
+  function removeCarMarker(rideId) {
+    const existing = rt.carMarkers.get(rideId);
+    if (existing) {
+      try { existing.map.removeLayer(existing.marker); } catch (_) { /* ignore */ }
+      rt.carMarkers.delete(rideId);
+    }
+  }
+
+  function renderLivePanels(rideId) {
+    const st = rideRt(rideId);
+    const text = etaText(rideId);
+    $all('[data-feat-live-ride="' + CSS.escape(String(rideId)) + '"]').forEach((panel) => {
+      const eta = $('.feat-live-eta', panel);
+      const status = $('.feat-live-status', panel);
+      if (eta) eta.textContent = text;
+      if (status) {
+        if (!st.live) {
+          status.textContent = 'مستنيين أول موقع من السواق... لو اتأخر، ابعتله في محادثة الرحلة.';
+        } else {
+          const ageSec = Math.max(0, Math.round((Date.now() - st.live.at) / 1000));
+          status.textContent = (text ? text + ' • ' : '') +
+            (ageSec < 15 ? 'الموقع بيتحدث لحظة بلحظة' : 'آخر تحديث من ' + ageSec + ' ثانية');
+        }
+      }
+      if (!panel.hidden) ensureMiniMap(panel, rideId);
+    });
+    $all('[data-feat-actions-ride="' + CSS.escape(String(rideId)) + '"] .feat-live-btn-label')
+      .forEach((label) => {
+        label.textContent = text ? '🚕 ' + text : '🚕 موقع السواق لحظة بلحظة';
+      });
+  }
+
+  function ensureMiniMap(panel, rideId) {
+    const L = window.L;
+    const st = rideRt(rideId);
+    const container = $('.feat-live-map', panel);
+    if (!container) return;
+    if (!L || typeof L.map !== 'function') {
+      container.replaceChildren(el('p', 'feat-live-nomap',
+        st.live ? 'الخريطة مش متاحة دلوقتي، بس وقت الوصول المتوقع ظاهر فوق.' : 'الخريطة هتظهر أول ما يوصل موقع السواق.'));
+      return;
+    }
+    const existing = rt.miniMaps.get(rideId);
+    if (existing && existing.container !== container) {
+      try { existing.map.remove(); } catch (_) { /* card was re-rendered */ }
+      rt.miniMaps.delete(rideId);
+    }
+    const center = st.live ? [st.live.lat, st.live.lng] : null;
+    if (!rt.miniMaps.has(rideId)) {
+      if (!center) {
+        container.replaceChildren(el('p', 'feat-live-nomap', 'الخريطة هتظهر أول ما يوصل موقع السواق.'));
+        return;
+      }
+      container.replaceChildren();
+      const map = L.map(container, { zoomControl: false, attributionControl: false }).setView(center, 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      const marker = L.marker(center, { icon: carIcon(st.live.heading), interactive: false }).addTo(map);
+      const target = riderTargetPoint(st.status);
+      if (target && Number.isFinite(target.lat)) {
+        L.circleMarker([target.lat, target.lng], {
+          radius: 8, color: '#fff', weight: 3, fillColor: '#171114', fillOpacity: 1,
+        }).addTo(map);
+      }
+      rt.miniMaps.set(rideId, { map, marker, container });
+      setTimeout(() => { try { map.invalidateSize(); } catch (_) { /* ignore */ } }, 80);
+    } else if (center) {
+      const mini = rt.miniMaps.get(rideId);
+      mini.marker.setLatLng(center);
+      mini.marker.setIcon(carIcon(st.live.heading));
+      mini.map.panTo(center, { animate: true });
+    }
+  }
+
   /* ------------------------------ init / observer ------------------------------ */
 
   function buildAll() {
@@ -3566,6 +4816,10 @@
     hookDrawerProfile();
     buildAll();
     if (isAuthed()) refreshFeatureOptions(false);
+    connectRealtime();
+    if (!rt.reconcileTimer) rt.reconcileTimer = setInterval(reconcileRealtime, 5000);
+    const initialUser = window.currentUser || {};
+    state.identityKey = [initialUser.id || '', initialUser.role || '', isAuthed() ? 'auth' : 'guest'].join('|');
 
     if (typeof MutationObserver !== 'undefined' && document.body) {
       const observer = new MutationObserver(scheduleBuild);
@@ -3589,6 +4843,9 @@
       if (!document.hidden) enhanceSikkaCards();
     });
     window.addEventListener('beforeunload', () => {
+      stopSharingLocation('');
+      if (rt.call) endCall('', false);
+      disconnectRealtime();
       state.audio.forEach((audio) => {
         if (audio.stream) audio.stream.getTracks().forEach((track) => track.stop());
         if (audio.url) URL.revokeObjectURL(audio.url);
@@ -3601,7 +4858,12 @@
       const key = [user.id || '', user.role || '', isAuthed() ? 'auth' : 'guest'].join('|');
       if (key !== state.identityKey) {
         state.identityKey = key;
+        disconnectRealtime();
+        stopSharingLocation('');
+        if (rt.call) endCall('', false);
+        rt.rides.clear();
         buildAll();
+        connectRealtime();
         if (isAuthed()) refreshFeatureOptions(true);
       }
     }, 2500);
@@ -3612,6 +4874,20 @@
   window.openSikkaAccount = openAccountPage;
   window.refreshSikkaFeatureOptions = refreshFeatureOptions;
   window.loadSikkaDemandHeatmap = loadHeatmap;
+  // Integration surface for app.js/coordinator (see contract comment above).
+  window.sikkaRealtime = {
+    handleEvent: handleRealtimeEvent,
+    connect: connectRealtime,
+    disconnect: disconnectRealtime,
+    openChat: (rideId) => { if (!rideRt(rideId).chatOpen) toggleChat(rideId); },
+    startCall,
+    endCall: () => endCall('انتهت المكالمة', true, 'end'),
+    liveLocation: (rideId) => {
+      const st = rt.rides.get(String(rideId));
+      return st && st.live ? Object.assign({}, st.live, computeEta(rideId)) : null;
+    },
+    stopSharing: () => stopSharingLocation(''),
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();

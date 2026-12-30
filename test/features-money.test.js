@@ -18,7 +18,7 @@ async function startMoney() {
     { id: 10, rider_id: 1, driver_id: 4, status: 'accepted', price: 60, final_price: 60, payment_method: 'wallet', tip_cents: 0 },
     { id: 11, rider_id: 1, driver_id: 4, status: 'completed', price: 50, final_price: 50, payment_method: 'wallet', tip_cents: 0 },
     { id: 12, rider_id: 1, driver_id: 4, status: 'cancelled', price: 40, final_price: 40, payment_method: 'cash', tip_cents: 0 },
-    { id: 13, rider_id: 1, driver_id: 4, status: 'started', price: 90, final_price: null, payment_method: 'cash', tip_cents: 0 },
+    { id: 13, rider_id: 1, driver_id: 4, status: 'started', price: 90, final_price: null, payment_method: 'cash', tip_cents: 0, loyalty_discount_cents: 1000, coupon_discount_cents: 2000 },
     { id: 15, rider_id: 3, driver_id: 4, status: 'completed', price: 50, final_price: 50, payment_method: 'cash', tip_cents: 0 },
   ];
   const splits = [];
@@ -357,11 +357,11 @@ test('explicit shares: sum capped by fare, cancelled ride never deducts', async 
   const ctx = await startMoney();
   t.after(ctx.close);
 
-  // رحلة 13 أجرتها 90 جنيه (final_price فاضي فبناخد price)
+  // رحلة 13 أجرتها 90 جنيه، وبعد نقاط 10 وكوبون 20 الصافي 60 فقط.
   let r = await ctx.call('POST', '/api/rides/13/split', {
-    body: { shares: [{ phone: '01112345678', amount_cents: 6000 }, { phone: '01212345678', amount_cents: 4000 }] },
+    body: { shares: [{ phone: '01112345678', amount_cents: 4000 }, { phone: '01212345678', amount_cents: 3000 }] },
   });
-  assert.equal(r.status, 400); // المجموع 100 > 90
+  assert.equal(r.status, 400); // المجموع 70 > الصافي 60
   assert.equal(ctx.splits.length, 0);
 
   r = await ctx.call('POST', '/api/rides/13/split', {
@@ -369,7 +369,7 @@ test('explicit shares: sum capped by fare, cancelled ride never deducts', async 
   });
   assert.equal(r.status, 201);
   assert.equal(r.data.split.total_cents, 1000);
-  assert.equal(r.data.rider_share_cents, 8000);
+  assert.equal(r.data.rider_share_cents, 5000);
 
   // الرحلة اتلغت قبل الدفع: لا خصم أبدًا
   ctx.rides.find((ride) => ride.id === 13).status = 'cancelled';

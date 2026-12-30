@@ -9,6 +9,8 @@ let eventReconnectTimer = null;
 
 // ---------- التنقل بين الشاشات ----------
 function showScreen(id) {
+  // أي تنقل فعلي ينهي حالة استعادة الجلسة ويخفي شاشة الانتظار
+  document.documentElement.classList.remove('sikka-restoring');
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   window.scrollTo(0, 0);
@@ -19,6 +21,11 @@ document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-go]');
   if (target) {
     e.preventDefault();
+    // من الـlanding: «سجّل كسواق» يفتح إنشاء الحساب ودور السواق مختار
+    if (target.dataset.registerRole) {
+      const radio = document.querySelector(`#registerForm input[name="role"][value="${target.dataset.registerRole}"]`);
+      if (radio) radio.checked = true;
+    }
     showScreen(target.dataset.go);
   }
 });
@@ -448,6 +455,9 @@ function showHome(user) {
   document.getElementById('roleText').textContent =
     user.role === 'driver' ? 'حسابك: سواق' : user.role === 'admin' ? 'حسابك: إدارة' : 'حسابك: راكب';
   document.getElementById('adminActions').style.display = user.role === 'admin' ? '' : 'none';
+  // نفس منطق driver.js هنا كمان، عشان استعادة الجلسة ما تسبقش تحميله مع defer
+  document.getElementById('riderActions').style.display = user.role === 'rider' ? '' : 'none';
+  document.getElementById('driverActions').style.display = user.role === 'driver' ? '' : 'none';
   document.getElementById('walletCard').style.display = user.role === 'admin' ? 'none' : '';
   showScreen('home');
   loadWallet();
@@ -460,7 +470,7 @@ function logout() {
   disconnectEvents();
   window.currentUser = null;
   localStorage.removeItem(TOKEN_KEY);
-  showScreen('welcome');
+  showScreen('landing');
 }
 document.getElementById('logoutBtn').addEventListener('click', logout);
 document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
@@ -479,8 +489,19 @@ document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
     showHome(data.user);
   } catch {
     localStorage.removeItem(TOKEN_KEY);
+    // جلسة منتهية: ارجع للـlanding (إلا لو المستخدم بدأ تنقل بنفسه)
+    const active = document.querySelector('.screen.active')?.id;
+    if (active === 'landing' || active === 'welcome') showScreen('landing');
+    else document.documentElement.classList.remove('sikka-restoring');
   }
 })();
+
+// زر تنزيل التطبيق في الـlanding: يستخدم نفس منطق pwa.js لو اتحمّل،
+// ومواضع التنزيل الحالية (welcome/ride/drawer/drivers/history) زي ما هي.
+document.getElementById('landingInstallBtn')?.addEventListener('click', () => {
+  if (typeof window.installSikkaApp === 'function') window.installSikkaApp();
+  else showToast('لتثبيت Sikka: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
+});
 
 // ---------- شاشة طلب المشوار ----------
 let map = null;
@@ -964,6 +985,7 @@ document.querySelectorAll('[data-ride-type]').forEach((button) => {
 
 // واجهة صغيرة للقائمة الجانبية دون كسر منطق الخريطة
 window.SikkaRide = {
+  get map() { return map; },
   selectRideType,
   points: () => ({ pickup: myPos, dest: destPos, current: currentPos, pickupLabel, destLabel }),
   usePlace(place, as) {
@@ -1078,6 +1100,7 @@ async function updateRideInfo(options = {}) {
   const mins = Math.max(1, Math.round(estimate.duration_min));
   info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — السعر: ${estimate.price} جنيه${estimate.source === 'fallback' ? ' (تقدير مباشر)' : ''}`;
   btn.disabled = false;
+  onCouponFareChanged();
   document.getElementById('riderSheet')?.scrollTo({ top: document.getElementById('riderSheet').scrollHeight, behavior: 'smooth' });
   loadWallet();
 }
@@ -1122,12 +1145,14 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
         payment_method: document.getElementById('paymentMethod').value,
         ride_type: rideType,
         ...(window.collectSikkaFeatures ? window.collectSikkaFeatures() : {}),
+        ...(collectCouponCode() ? { coupon_code: collectCouponCode() } : {}),
       }),
     });
 
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
+    clearCoupon(false);
     hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
     showToast('تم إرسال طلب المشوار للسواقين');
   } catch (err) {
@@ -1137,4 +1162,108 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
     btn.textContent = 'اطلب سكة';
     btn.disabled = !destPos;
   }
+});
+// ---------- كوبون الخصم عند طلب الرحلة (معزول عن السعر/النقاط) ----------
+// المعاينة: POST /api/coupons/preview { code, fare }
+// الرد المتوقع: { valid, code, discount_egp|discount, final_fare_egp|final_fare, message? }
+// (ندعم كمان discount_cents/final_price كبدائل). الخصم بيتحسب على السعر
+// قبل نقاط الولاء، ومش بنلمس rider_fare ولا loyalty_points_to_redeem.
+let appliedCoupon = null; // { code, fare, discount, finalFare }
+
+function couponFare() {
+  // سعر العميل المكتوب (features.js) له الأولوية، وإلا السعر التقديري
+  const riderFare = Number(document.getElementById('featRiderFare')?.value);
+  if (Number.isFinite(riderFare) && riderFare > 0) return riderFare;
+  const estimate = Number(routeEstimate?.price);
+  return Number.isFinite(estimate) && estimate > 0 ? estimate : null;
+}
+
+function couponMsg(text, kind) {
+  const msg = document.getElementById('couponMsg');
+  if (!msg) return;
+  msg.textContent = text || '';
+  msg.className = 'coupon-msg' + (kind ? ' ' + kind : '');
+}
+
+function clearCoupon(announce = true) {
+  appliedCoupon = null;
+  const input = document.getElementById('couponCode');
+  if (input) { input.value = ''; input.classList.remove('applied'); }
+  const clearBtn = document.getElementById('couponClearBtn');
+  if (clearBtn) clearBtn.hidden = true;
+  if (announce) couponMsg('');
+}
+
+// لو السعر اتغير بعد التطبيق، المعاينة بقت قديمة: نلغي التطبيق ونطلب إعادة
+function onCouponFareChanged() {
+  if (!appliedCoupon) return;
+  const fare = couponFare();
+  if (fare !== null && Math.abs(fare - appliedCoupon.fare) < 0.005) return;
+  const code = appliedCoupon.code;
+  clearCoupon(false);
+  const input = document.getElementById('couponCode');
+  if (input) input.value = code;
+  couponMsg('السعر اتغير، دوس «تطبيق» تاني عشان نحسب خصم الكوبون على السعر الجديد.', 'err');
+}
+
+// الكود اللي هيتبعت مع إنشاء الرحلة: المطبّق والمعاين على السعر الحالي بس
+function collectCouponCode() {
+  if (!appliedCoupon) return null;
+  const fare = couponFare();
+  if (fare === null || Math.abs(fare - appliedCoupon.fare) >= 0.005) return null;
+  return appliedCoupon.code;
+}
+
+async function applyCoupon() {
+  const input = document.getElementById('couponCode');
+  const btn = document.getElementById('couponApplyBtn');
+  const code = (input?.value || '').trim().toUpperCase();
+  if (!code) { couponMsg('اكتب كود الكوبون الأول.', 'err'); input?.focus(); return; }
+  const fare = couponFare();
+  if (fare === null) { couponMsg('حدّد وجهتك الأول عشان نحسب السعر والخصم.', 'err'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'جاري...'; }
+  try {
+    const data = await authFetch('/api/coupons/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, fare }),
+    });
+    if (data.valid === false) throw new Error(data.message || data.error || 'الكوبون ده مش صالح للرحلة دي.');
+    const discount = Number(data.discount_egp ?? data.discount
+      ?? (data.discount_cents != null ? data.discount_cents / 100 : NaN));
+    const finalFare = Number(data.final_fare_egp ?? data.final_fare ?? data.final_price
+      ?? (Number.isFinite(discount) ? fare - discount : NaN));
+    if (!Number.isFinite(discount) || discount <= 0 || !Number.isFinite(finalFare)) {
+      throw new Error(data.message || 'الكوبون ده مش بيدي خصم على السعر ده.');
+    }
+    appliedCoupon = { code: String(data.code || code).toUpperCase(), fare, discount, finalFare };
+    if (input) { input.value = appliedCoupon.code; input.classList.add('applied'); }
+    const clearBtn = document.getElementById('couponClearBtn');
+    if (clearBtn) clearBtn.hidden = false;
+    couponMsg(`تم تطبيق الكوبون ✅ خصم ${discount.toFixed(2)} جنيه — هتدفع ${finalFare.toFixed(2)} جنيه بدل ${fare.toFixed(2)} جنيه (قبل نقاط الولاء).`, 'ok');
+  } catch (err) {
+    appliedCoupon = null;
+    input?.classList.remove('applied');
+    couponMsg(err.message || 'معرفناش نطبق الكوبون، جرّب تاني.', 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'تطبيق'; }
+  }
+}
+
+document.getElementById('couponApplyBtn')?.addEventListener('click', applyCoupon);
+document.getElementById('couponClearBtn')?.addEventListener('click', () => clearCoupon());
+document.getElementById('couponCode')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); }
+});
+// تعديل الكود أو سعر العميل المكتوب بعد التطبيق يلغي المعاينة القديمة
+document.getElementById('couponCode')?.addEventListener('input', (e) => {
+  if (appliedCoupon && e.target.value.trim().toUpperCase() !== appliedCoupon.code) {
+    appliedCoupon = null;
+    e.target.classList.remove('applied');
+    const clearBtn = document.getElementById('couponClearBtn');
+    if (clearBtn) clearBtn.hidden = true;
+    couponMsg('دوس «تطبيق» عشان نحسب خصم الكود الجديد.');
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target?.id === 'featRiderFare') onCouponFareChanged();
 });

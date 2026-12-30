@@ -284,9 +284,14 @@ function createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, no
         return { status: 409, error: 'تقسيم الأجرة اتعمل قبل كده للرحلة دي', split_id: existing.id };
       }
 
-      const fareCents = Math.round(Number(ride.final_price ?? ride.price ?? 0) * 100);
-      if (!Number.isFinite(fareCents) || fareCents <= 0) {
-        return { status: 409, error: 'أجرة الرحلة مش محددة لسه' };
+      const grossFareCents = Math.round(Number(ride.final_price ?? ride.price ?? 0) * 100);
+      // التقسيم على الصافي بعد نقاط الولاء والكوبون المحجوز، حتى لا
+      // يُحصّل من المشاركين أكثر مما يدفعه الراكب فعليًا.
+      const fareCents = Math.max(0, grossFareCents
+        - Number(ride.loyalty_discount_cents || 0)
+        - Number(ride.coupon_discount_cents || 0));
+      if (!Number.isFinite(grossFareCents) || grossFareCents <= 0 || fareCents <= 0) {
+        return { status: 409, error: 'أجرة الرحلة الصافية مش محددة أو الخصومات غطتها كلها' };
       }
       let sharesInput = requested;
       if (requested[0].amount_cents == null) {
@@ -297,7 +302,7 @@ function createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, no
       }
       const totalCents = sharesInput.reduce((sum, share) => sum + share.amount_cents, 0);
       if (totalCents > fareCents) {
-        return { status: 400, error: 'مجموع الحصص أكبر من أجرة الرحلة' };
+        return { status: 400, error: 'مجموع الحصص أكبر من أجرة الرحلة بعد خصم النقاط والكوبون' };
       }
 
       const invited = await many(

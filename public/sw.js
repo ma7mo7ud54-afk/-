@@ -5,7 +5,7 @@
    ارفع رقم الإصدار مع أي تغيير في الأصول الثابتة عشان الكاش القديم يتمسح. */
 'use strict';
 
-var CACHE_VERSION = 'v1';
+var CACHE_VERSION = 'v2';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 var PRECACHE_URLS = [
@@ -105,4 +105,102 @@ self.addEventListener('fetch', function (event) {
 
   // أي GET تاني: شبكة بس، من غير تخزين.
   event.respondWith(fetch(request));
+});
+
+/* ---------- Web Push ----------
+   الإشعار بيعرض عنوان ونص قصير بس؛ مفيش أكواد ولا أرقام ولا بيانات رحلة
+   حساسة بتتخزن أو تتعرض. الرابط لازم يكون مسار داخلي نسبي، وأي رابط
+   خارجي أو مشبوه بيتحول للصفحة الرئيسية. */
+function safeNotificationUrl(value) {
+  if (typeof value !== 'string') return '/';
+  var trimmed = value.trim();
+  // مسار داخلي فقط: يبدأ بـ / واحدة، من غير بروتوكول أو // أو backslash.
+  if (!/^\/(?![/\\])/.test(trimmed) || trimmed.indexOf('\\') !== -1) return '/';
+  try {
+    var url = new URL(trimmed, self.location.origin);
+    if (url.origin !== self.location.origin) return '/';
+    return url.pathname + url.search + url.hash;
+  } catch (err) {
+    return '/';
+  }
+}
+
+function cleanNotificationText(value, fallback, maxLength) {
+  var text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!text) return fallback;
+  return text.length > maxLength ? text.slice(0, maxLength - 1) + '…' : text;
+}
+
+self.addEventListener('push', function (event) {
+  var payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json() || {};
+    } catch (err) {
+      payload = {}; // نص غير JSON: نعرض إشعار عام من غير ما نعرض النص الخام
+    }
+  }
+  var title = cleanNotificationText(payload.title, 'Sikka Safe Speed', 80);
+  var body = cleanNotificationText(payload.body || payload.message, 'في تحديث جديد في رحلتك، افتح Sikka عشان تشوفه.', 160);
+  var url = safeNotificationUrl(payload.url || payload.link || (payload.data && payload.data.url));
+  var tag = typeof payload.tag === 'string' && /^[a-z0-9_-]{1,64}$/i.test(payload.tag)
+    ? payload.tag : 'sikka-update';
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: body,
+      icon: '/assets/sikka-logo-circle.png',
+      badge: '/assets/sikka-logo-circle.png',
+      tag: tag,
+      renotify: false,
+      dir: 'rtl',
+      lang: 'ar',
+      data: { url: url },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var url = safeNotificationUrl(event.notification.data && event.notification.data.url);
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
+      for (var i = 0; i < clients.length; i += 1) {
+        var client = clients[i];
+        try {
+          if (new URL(client.url).origin !== self.location.origin) continue;
+        } catch (err) {
+          continue;
+        }
+        if ('navigate' in client) {
+          return client.navigate(url).then(function (navigated) {
+            return (navigated || client).focus();
+          }).catch(function () { return client.focus(); });
+        }
+        return client.focus();
+      }
+      return self.clients.openWindow(url);
+    })
+  );
+});
+
+/* لو المتصفح جدّد الاشتراك، نعيد الاشتراك بنفس مفتاح VAPID ونبلّغ الصفحة
+   عشان تحفظ الاشتراك الجديد على السيرفر بتوكن المستخدم (الـSW معندوش توكن). */
+self.addEventListener('pushsubscriptionchange', function (event) {
+  var oldSubscription = event.oldSubscription;
+  var applicationServerKey = oldSubscription && oldSubscription.options
+    ? oldSubscription.options.applicationServerKey : null;
+  if (!applicationServerKey) return;
+  event.waitUntil(
+    self.registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: applicationServerKey,
+    }).then(function () {
+      return self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    }).then(function (clients) {
+      clients.forEach(function (client) {
+        client.postMessage({ type: 'sikka:push-subscription-changed' });
+      });
+    }).catch(function () { /* الصفحة هتكتشف غياب الاشتراك من زر الإشعارات */ })
+  );
 });

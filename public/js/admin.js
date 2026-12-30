@@ -11,11 +11,25 @@ for (const id of ['adminUserSearch', 'adminRoleFilter', 'adminRideSearch', 'admi
   });
 }
 
-async function adminFetch(path) {
-  const res = await fetch(path, { headers: { Authorization: 'Bearer ' + localStorage.getItem('sikka_token') } });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'حصلت مشكلة في لوحة الإدارة');
+async function adminFetch(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      Authorization: 'Bearer ' + localStorage.getItem('sikka_token'),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || 'حصلت مشكلة في لوحة الإدارة');
+    err.status = res.status;
+    throw err;
+  }
   return data;
+}
+
+function adminSend(method, path, body) {
+  return adminFetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 }
 
 function statCard(label, value) {
@@ -139,6 +153,7 @@ async function loadAdmin() {
     }
 
     loadAdminFeatures();
+    loadAdminExtras();
     ridesBox.innerHTML = '';
     if (!ridesData.rides.length) ridesBox.innerHTML = '<p class="muted">مفيش رحلات مطابقة</p>';
     ridesData.rides.forEach((ride) => {
@@ -154,15 +169,8 @@ async function loadAdmin() {
   }
 }
 
-async function adminPatch(path, body) {
-  const res = await fetch(path, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
-  return data;
+function adminPatch(path, body) {
+  return adminSend('PATCH', path, body);
 }
 
 function adminActionRow(text, actions) {
@@ -239,3 +247,310 @@ async function loadAdminFeatures() {
     });
   }
 }
+
+// ---------- مؤشرات اللوحة + الكوبونات + عرض السواقين الجدد ----------
+// افتراضات الـAPI (الـbackend يوفرها، والواجهة بتتدهور بنضافة لو لسه مش موجودة):
+//   GET    /api/admin/dashboard
+//     { earnings: { today_egp, week_egp, commission_today_egp?, commission_week_egp? },
+//       rides: { today, week, by_status: { requested: n, ... } | [{status, count}] },
+//       drivers: { verified, pending_verification },
+//       pending: { withdrawals, support, safety_alerts, lost_items } }
+//     (ندعم كمان حقول مسطحة بديلة زي earnings_today_egp وpending_withdrawals)
+//   GET/POST          /api/admin/coupons        { coupons: [{id, code, type:'percent'|'fixed',
+//                       value, min_fare_egp?, max_discount_egp?, usage_limit?, used_count?,
+//                       expires_at?, is_active}] }
+//   PATCH/DELETE      /api/admin/coupons/:id    (PATCH بنفس حقول الكوبون أو {is_active})
+//   GET/PUT           /api/admin/driver-promo   { promo: {title, description, bonus_egp?,
+//                       commission_discount_percent?, rides_limit?, ends_at?, is_active} }
+//                       (أو نفس الحقول مسطحة من غير promo)
+let adminExtrasLoadedAt = 0;
+let editingCouponId = null;
+
+function loadAdminExtras(force = false) {
+  if (window.currentUser?.role !== 'admin') return;
+  if (!force && Date.now() - adminExtrasLoadedAt < 30000) return;
+  adminExtrasLoadedAt = Date.now();
+  loadAdminDashboard();
+  loadAdminCoupons();
+  loadAdminDriverPromo();
+}
+
+// أول قيمة موجودة من مسارات بديلة داخل الرد
+function adminPick(obj, paths) {
+  for (const path of paths) {
+    let value = obj;
+    for (const key of path.split('.')) value = value?.[key];
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return null;
+}
+function adminMoney(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? `${num.toFixed(2)} جنيه` : '—';
+}
+function adminCount(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : '—';
+}
+function scrollToAdminCard(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+const ADMIN_RIDE_STATUS = {
+  requested: 'مطلوبة', accepted: 'مقبولة', arrived: 'السواق وصل',
+  started: 'جارية', completed: 'مكتملة', cancelled: 'ملغية',
+};
+
+function renderAdminDashboard(data, unavailable) {
+  const box = document.getElementById('adminDashboard');
+  if (!box) return;
+  box.innerHTML = '';
+  const head = document.createElement('div'); head.className = 'admin-dash-head';
+  const title = document.createElement('h2'); title.textContent = 'مؤشرات اليوم والأسبوع';
+  const refresh = document.createElement('button');
+  refresh.className = 'btn-outline small'; refresh.type = 'button'; refresh.textContent = 'تحديث';
+  refresh.addEventListener('click', () => loadAdminExtras(true));
+  head.append(title, refresh);
+  box.appendChild(head);
+
+  const pending = {
+    withdrawals: adminPick(data, ['queues.pending_withdrawals', 'pending.withdrawals', 'pending_withdrawals']),
+    support: adminPick(data, ['queues.unresolved_support', 'queues.open_support', 'pending.support', 'pending_support']),
+    safety: adminPick(data, ['queues.unresolved_safety_alerts', 'queues.open_safety_alerts', 'pending.safety_alerts']),
+    lost: adminPick(data, ['queues.unresolved_lost_items', 'queues.open_lost_items', 'pending.lost_items']),
+    verifications: adminPick(data, ['users.pending_driver_reviews', 'drivers.pending_verification', 'pending_verifications']),
+  };
+
+  if (!unavailable) {
+    const grid = document.createElement('div'); grid.className = 'admin-dash-grid';
+    grid.append(
+      statCard('عمولة اليوم الصافية بعد الكوبونات', adminMoney(adminPick(data, ['money.today.net_commission_after_coupon_cents']) / 100)),
+      statCard('عمولة الأسبوع الصافية بعد الكوبونات', adminMoney(adminPick(data, ['money.week.net_commission_after_coupon_cents']) / 100)),
+      statCard('عمولة اليوم', adminMoney(adminPick(data, ['money.today.commission']))),
+      statCard('عمولة الأسبوع', adminMoney(adminPick(data, ['money.week.commission']))),
+      statCard('رحلات اتعملت اليوم', adminCount(adminPick(data, ['rides.today.total', 'rides_today']))),
+      statCard('رحلات مكتملة الأسبوع', adminCount(adminPick(data, ['money.week.completed_rides']))),
+      statCard('سواقون موثقون', adminCount(adminPick(data, ['users.verified_drivers', 'drivers.verified']))),
+      statCard('توثيق قيد المراجعة', adminCount(pending.verifications)),
+      statCard('سحب معلق', adminCount(pending.withdrawals)),
+      statCard('دعم معلق', adminCount(pending.support)),
+      statCard('تنبيهات أمان معلقة', adminCount(pending.safety)),
+      statCard('مفقودات معلقة', adminCount(pending.lost)),
+    );
+    box.appendChild(grid);
+
+    const byStatus = adminPick(data, ['rides.today.by_status', 'rides.by_status']);
+    if (byStatus) {
+      const entries = Array.isArray(byStatus)
+        ? byStatus.map((r) => [r.status, r.count])
+        : Object.entries(byStatus);
+      const line = document.createElement('p');
+      line.className = 'muted admin-dash-note';
+      line.textContent = 'الرحلات حسب الحالة: ' + (entries.length
+        ? entries.map(([status, count]) => `${ADMIN_RIDE_STATUS[status] || status}: ${count}`).join(' • ')
+        : 'لا توجد رحلات');
+      box.appendChild(line);
+    }
+  } else {
+    const note = document.createElement('p');
+    note.className = 'muted admin-dash-note';
+    note.textContent = 'مؤشرات الأرباح والرحلات لسه مش متاحة من السيرفر (GET /api/admin/dashboard). باقي أقسام اللوحة شغالة عادي من الروابط اللي تحت.';
+    box.appendChild(note);
+  }
+
+  // تنقل سريع للأقسام الحالية، مع إبراز اللي فيه معلّقات
+  const nav = document.createElement('div'); nav.className = 'admin-dash-nav';
+  const links = [
+    ['المستخدمون', 'adminUsersCard', null],
+    ['رسائل الدعم', 'adminSupportCard', pending.support],
+    ['طلبات السحب', 'adminWithdrawalsCard', pending.withdrawals],
+    ['توثيق السواقين', 'adminVerificationsCard', pending.verifications],
+    ['تنبيهات الأمان', 'adminSafetyCard', pending.safety],
+    ['الكوبونات', 'adminCouponsCard', null],
+    ['عرض السواقين الجدد', 'adminDriverPromoCard', null],
+    ['أحدث الرحلات', 'adminRidesCard', null],
+  ];
+  for (const [label, cardId, count] of links) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const num = Number(count);
+    btn.textContent = Number.isFinite(num) && num > 0 ? `${label} (${num})` : label;
+    if (Number.isFinite(num) && num > 0) btn.classList.add('has-pending');
+    btn.addEventListener('click', () => scrollToAdminCard(cardId));
+    nav.appendChild(btn);
+  }
+  box.appendChild(nav);
+}
+
+async function loadAdminDashboard() {
+  if (!document.getElementById('adminDashboard')) return;
+  try {
+    const data = await adminFetch('/api/admin/dashboard');
+    renderAdminDashboard(data?.dashboard || data || {}, false);
+  } catch {
+    renderAdminDashboard({}, true); // fallback نظيف: تنقل بس، من غير كسر اللوحة
+  }
+}
+
+// ---------- الكوبونات ----------
+function couponSummary(coupon) {
+  const type = coupon.discount_type === 'fixed' ? 'مبلغ ثابت' : 'نسبة';
+  const value = coupon.discount_type === 'fixed'
+    ? `${coupon.discount_amount} جنيه` : `${coupon.discount_percent}%`;
+  const parts = [`${coupon.code} — ${type} ${value}`];
+  if (coupon.min_fare) parts.push(`حد أدنى ${coupon.min_fare} جنيه`);
+  if (coupon.max_discount) parts.push(`أقصى خصم ${coupon.max_discount} جنيه`);
+  if (coupon.usage_limit_total) parts.push(`استخدم ${coupon.usage_count || 0}/${coupon.usage_limit_total}`);
+  else if (coupon.usage_count) parts.push(`استخدم ${coupon.usage_count} مرة`);
+  if (coupon.usage_limit_per_user) parts.push(`لكل مستخدم ${coupon.usage_limit_per_user}`);
+  if (coupon.ends_at) parts.push(`ينتهي ${String(coupon.ends_at).slice(0, 10)}`);
+  parts.push(coupon.is_active ? 'مفعّل' : 'متوقف');
+  return parts.join(' • ');
+}
+
+function fillCouponForm(coupon) {
+  const form = document.getElementById('adminCouponForm');
+  if (!form) return;
+  editingCouponId = coupon ? coupon.id : null;
+  const f = form.elements;
+  f.code.value = coupon?.code || '';
+  f.type.value = coupon?.discount_type === 'fixed' ? 'fixed' : 'percent';
+  f.value.value = coupon
+    ? (coupon.discount_type === 'fixed' ? coupon.discount_amount : coupon.discount_percent) : '';
+  f.min_fare_egp.value = coupon?.min_fare ?? '';
+  f.max_discount_egp.value = coupon?.max_discount ?? '';
+  f.usage_limit.value = coupon?.usage_limit_total ?? '';
+  if (f.usage_limit_per_user) f.usage_limit_per_user.value = coupon?.usage_limit_per_user ?? '';
+  f.expires_at.value = coupon?.ends_at ? String(coupon.ends_at).slice(0, 10) : '';
+  f.is_active.checked = coupon ? Boolean(coupon.is_active) : true;
+  document.getElementById('adminCouponSubmit').textContent = coupon ? 'حفظ تعديل الكوبون' : 'إضافة كوبون';
+  document.getElementById('adminCouponCancelEdit').hidden = !coupon;
+  document.getElementById('adminCouponError').textContent = '';
+}
+
+async function loadAdminCoupons() {
+  const box = document.getElementById('adminCoupons');
+  if (!box) return;
+  try {
+    const data = await adminFetch('/api/admin/coupons');
+    const coupons = data.coupons || data.items || [];
+    box.innerHTML = '';
+    if (!coupons.length) box.innerHTML = '<p class="muted">مفيش كوبونات لسه، ضيف أول كوبون من النموذج اللي فوق.</p>';
+    coupons.forEach((coupon) => {
+      const row = document.createElement('div'); row.className = 'admin-row admin-coupon-row';
+      const text = document.createElement('div'); text.textContent = couponSummary(coupon);
+      const actions = document.createElement('div'); actions.className = 'admin-support-actions';
+      const mkBtn = (label, handler) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-outline small'; btn.type = 'button'; btn.textContent = label;
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try { await handler(); } catch (err) { alert(err.message); }
+          btn.disabled = false;
+        });
+        return btn;
+      };
+      actions.append(
+        mkBtn('تعديل', () => { fillCouponForm(coupon); scrollToAdminCard('adminCouponsCard'); }),
+        mkBtn(coupon.is_active ? 'إيقاف' : 'تفعيل', async () => {
+          await adminPatch(`/api/admin/coupons/${coupon.id}`, { is_active: !coupon.is_active });
+          loadAdminCoupons();
+        }),
+        mkBtn('حذف', async () => {
+          if (!confirm(`حذف كوبون ${coupon.code} نهائيًا؟`)) return;
+          await adminSend('DELETE', `/api/admin/coupons/${coupon.id}`);
+          if (editingCouponId === coupon.id) fillCouponForm(null);
+          loadAdminCoupons();
+        }),
+      );
+      row.append(text, actions);
+      box.appendChild(row);
+    });
+  } catch {
+    box.innerHTML = '<p class="muted">إدارة الكوبونات لسه مش متاحة من السيرفر (/api/admin/coupons).</p>';
+  }
+}
+
+document.getElementById('adminCouponCancelEdit')?.addEventListener('click', () => fillCouponForm(null));
+document.getElementById('adminCouponForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const errorEl = document.getElementById('adminCouponError');
+  errorEl.textContent = '';
+  const numOrUndef = (v) => (v === '' ? undefined : Number(v));
+  const f = form.elements;
+  const body = {
+    code: f.code.value.trim().toUpperCase(),
+    discount_type: f.type.value,
+    ...(f.type.value === 'fixed'
+      ? { discount_amount_egp: Number(f.value.value), discount_percent: null }
+      : { discount_percent: Number(f.value.value), discount_amount_egp: null }),
+    min_fare_egp: numOrUndef(f.min_fare_egp.value) ?? 0,
+    max_discount_egp: numOrUndef(f.max_discount_egp.value) ?? null,
+    usage_limit_total: numOrUndef(f.usage_limit.value) ?? null,
+    usage_limit_per_user: f.usage_limit_per_user
+      ? (numOrUndef(f.usage_limit_per_user.value) ?? null) : null,
+    ends_at: f.expires_at.value || null,
+    is_active: f.is_active.checked,
+  };
+  const submit = document.getElementById('adminCouponSubmit');
+  submit.disabled = true;
+  try {
+    if (editingCouponId) await adminPatch(`/api/admin/coupons/${editingCouponId}`, body);
+    else await adminSend('POST', '/api/admin/coupons', body);
+    fillCouponForm(null);
+    loadAdminCoupons();
+  } catch (err) {
+    errorEl.textContent = err.status === 404
+      ? 'إدارة الكوبونات لسه مش متاحة من السيرفر (/api/admin/coupons).'
+      : err.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+// ---------- عرض السواقين الجدد ----------
+async function loadAdminDriverPromo() {
+  const form = document.getElementById('adminDriverPromoForm');
+  if (!form) return;
+  try {
+    const data = await adminFetch('/api/admin/driver-offer');
+    const promo = data.driver_offer || data.promo || data || {};
+    const f = form.elements;
+    if (f.rides_limit) f.rides_limit.value = promo.new_driver_commission_free_rides ?? promo.rides_limit ?? '';
+    f.is_active.checked = Boolean(promo.new_driver_offer_enabled ?? promo.is_active);
+    const info = document.getElementById('adminDriverPromoInfo');
+    if (info && promo.consumed_rides !== undefined) {
+      info.textContent = `اتستهلك ${promo.consumed_rides} رحلة بلا عمولة، واتنازل عن ${promo.waived_commission || 0} جنيه عمولة.`;
+    }
+  } catch {
+    const info = document.getElementById('adminDriverPromoInfo');
+    if (info) info.textContent = 'عرض السواقين الجدد لسه مش متاح من السيرفر (/api/admin/driver-offer)، تقدر تجهز بياناته وتحفظ لما يتوفر.';
+  }
+}
+
+document.getElementById('adminDriverPromoForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const errorEl = document.getElementById('adminDriverPromoError');
+  const infoEl = document.getElementById('adminDriverPromoInfo');
+  errorEl.textContent = ''; infoEl.textContent = '';
+  const numOrUndef = (v) => (v === '' ? undefined : Number(v));
+  const f = form.elements;
+  const body = {
+    new_driver_commission_free_rides: numOrUndef(f.rides_limit.value) ?? 0,
+    new_driver_offer_enabled: f.is_active.checked,
+  };
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    await adminSend('PATCH', '/api/admin/driver-offer', body);
+    infoEl.textContent = 'اتحفظ عرض السواقين الجدد ✅';
+  } catch (err) {
+    errorEl.textContent = err.status === 404
+      ? 'عرض السواقين الجدد لسه مش متاح من السيرفر (/api/admin/driver-offer).'
+      : err.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
