@@ -2658,7 +2658,7 @@
         <div class="acct-avatar-wrap">
           <button class="acct-avatar" id="acctAvatarBtn" type="button" aria-label="تغيير الصورة الشخصية">
             <span id="acctAvatarInitials">S</span>
-            <img id="acctAvatarImg" alt="صورتك الشخصية" hidden>
+            <img id="acctAvatarImg" alt="صورتك الشخصية" width="116" height="116" decoding="async" hidden>
           </button>
           <button class="acct-avatar-camera" id="acctCameraBtn" type="button" aria-label="التقط صورة بالكاميرا" title="الكاميرا">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
@@ -3053,6 +3053,9 @@
           const img = el('img');
           img.src = accountState.avatar;
           img.alt = '';
+          img.width = 60;
+          img.height = 60;
+          img.decoding = 'async';
           avatarEl.replaceChildren(img);
         } else {
           avatarEl.querySelector('img').src = accountState.avatar;

@@ -19,6 +19,8 @@
       --accent-soft: #f0567c;
     }
     * { box-sizing: border-box; }
+    img, svg { max-width: 100%; height: auto; }
+    body { overflow-x: clip; }
     html, body { margin: 0; padding: 0; }
     body {
       min-height: 100vh;
@@ -44,7 +46,7 @@
       box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
     }
     .mark {
-      width: 84px; height: 84px;
+      width: 84px; height: 84px; max-width: 84px; max-height: 84px; aspect-ratio: 1 / 1; flex: 0 0 auto;
       margin: 0 auto 18px;
       border-radius: 50%;
       background: #100b0e;

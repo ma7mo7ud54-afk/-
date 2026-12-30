@@ -467,7 +467,7 @@
     }).join('');
     slot.innerHTML =
       '<article class="growth-banner" aria-roledescription="بطاقة عرض" aria-label="' + esc(card.title) + '">' +
-        (card.image ? '<img class="growth-banner-img" src="' + esc(card.image) + '" alt="" loading="lazy" onerror="this.remove()" />' : '') +
+        (card.image ? '<img class="growth-banner-img" src="' + esc(card.image) + '" alt="" width="800" height="300" loading="lazy" decoding="async" onerror="this.remove()" />' : '') +
         '<span class="growth-banner-kicker">' + esc(card.kicker || 'Sikka') + '</span>' +
         '<h3>' + esc(card.title) + '</h3>' +
         (card.body ? '<p>' + esc(card.body) + '</p>' : '') +
@@ -1718,7 +1718,7 @@
         var doc = byType[type] || {};
         var image = safeImageUrl(pick(doc, ['image_url', 'image']));
         if (image) {
-          preview.innerHTML = '<img class="growth-proof" src="' + esc(image) + '" alt="صورة المستند المرفوعة" />';
+          preview.innerHTML = '<img class="growth-proof" src="' + esc(image) + '" alt="صورة المستند المرفوعة" width="420" height="320" decoding="async" />';
           viewBtn.textContent = 'إخفاء الصورة';
         }
       });
@@ -1999,7 +1999,7 @@
         })[0] || {};
         var image = safeImageUrl(pick(item, ['proof_image', 'image_url', 'image']));
         if (image) {
-          box.innerHTML = '<img class="growth-proof" src="' + esc(image) + '" alt="صورة الإثبات أو المستند" />';
+          box.innerHTML = '<img class="growth-proof" src="' + esc(image) + '" alt="صورة الإثبات أو المستند" width="420" height="320" decoding="async" />';
           viewBtn.textContent = 'إخفاء الصورة';
         }
       });

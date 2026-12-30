@@ -18,7 +18,9 @@
   text-align: start;
 }
 .growth-banner-img {
-  display: block; width: 100%; max-height: 150px; object-fit: cover;
+  display: block; width: 100%; max-width: 100%;
+  height: clamp(96px, 22vw, 150px); max-height: 150px;
+  aspect-ratio: 16 / 6; object-fit: cover; object-position: center;
   border-radius: 12px; margin-bottom: 10px;
 }
 .growth-banner-kicker {
@@ -179,7 +181,7 @@
 .growth-msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.7; background: #f4ede3; justify-self: start; }
 .growth-msg-me { background: #171016; color: #fff; justify-self: end; }
 .growth-msg small { display: block; opacity: .65; font-size: 11px; }
-.growth-proof { display: block; max-width: 100%; max-height: 320px; border-radius: 12px; margin-top: 10px; border: 1px solid var(--beige-dark, #e6d9c6); }
+.growth-proof { display: block; width: min(100%, 420px); max-width: 100%; height: auto; max-height: 320px; object-fit: contain; border-radius: 12px; margin-top: 10px; border: 1px solid var(--beige-dark, #e6d9c6); }
 .growth-subtabs { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
 .growth-subtab {
   appearance: none; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700;

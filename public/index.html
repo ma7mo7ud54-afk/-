@@ -144,7 +144,7 @@
 
     <!-- شاشة انتظار قصيرة أثناء استعادة جلسة محفوظة (بتختفي من app.js) -->
     <div id="sessionSplash" class="session-splash" aria-hidden="true">
-      <img src="assets/sikka-logo-circle.png" alt="" width="800" height="800" />
+      <img class="sikka-logo splash-logo" src="assets/sikka-logo-circle.png" alt="" width="120" height="120" decoding="async" />
       <strong>Sikka</strong><small>Safe Speed</small>
     </div>
 
@@ -153,33 +153,40 @@
       <div class="landing-hero">
         <div class="landing-top">
           <span class="landing-brand">
-            <img src="assets/sikka-logo-circle.png" alt="لوجو Sikka" width="800" height="800" fetchpriority="high" decoding="async" />
+            <img class="sikka-logo landing-brand-logo" src="assets/sikka-logo-circle.png" alt="لوجو Sikka" width="52" height="52" fetchpriority="high" decoding="async" />
             <span><strong>Sikka</strong><small>Safe Speed</small></span>
           </span>
           <button class="landing-login-btn" type="button" data-go="login">تسجيل الدخول</button>
         </div>
-        <p class="landing-badge">مشاوير داخل المدينة وبين المدن</p>
-        <h1>مشوارك على <span>سكة</span>…<br />بأمان وسرعة</h1>
-        <p class="landing-sub">Sikka Safe Speed منصة توصيل ركاب مصرية من Storexia. اطلب مشوارك في ثواني، شوف السعر قبل ما تطلب، وتابع السواق لحظة بلحظة. ادفع كاش أو من محفظتك الداخلية، ولو عندك عربية سجّل كسواق واكسب من مشاويرك.</p>
-        <div class="landing-cta">
-          <button class="btn-primary" type="button" data-go="register">إنشاء حساب</button>
-          <button class="landing-ghost-btn" type="button" data-go="login">عندي حساب، سجّل دخول</button>
+        <div class="landing-hero-main">
+          <div class="landing-hero-copy">
+            <p class="landing-badge">مشاوير داخل المدينة وبين المدن</p>
+            <h1>مشوارك على <span>سكة</span>…<br />بأمان وسرعة</h1>
+            <p class="landing-sub">Sikka Safe Speed منصة توصيل ركاب مصرية من Storexia. اطلب مشوارك في ثواني، شوف السعر قبل ما تطلب، وتابع السواق لحظة بلحظة. ادفع كاش أو من محفظتك الداخلية، ولو عندك عربية سجّل كسواق واكسب من مشاويرك.</p>
+            <div class="landing-cta">
+              <button class="btn-primary" type="button" data-go="register">إنشاء حساب</button>
+              <button class="landing-ghost-btn" type="button" data-go="login">عندي حساب، سجّل دخول</button>
+            </div>
+            <button class="landing-install-btn" type="button" id="landingInstallBtn">
+              <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
+            </button>
+            <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
+              <span>خدمات Sikka<small>توصيل طرود · اشتراكات · حسابات شركات · شحن محفظة</small></span>
+              <span class="growth-hub-arrow" aria-hidden="true">‹</span>
+            </button>
+            <div class="growth-slot" id="growthLandingSlot" data-growth-placement="landing" hidden></div>
+          </div>
+          <div class="landing-hero-visual" aria-label="مميزات Sikka">
+            <img class="sikka-logo landing-hero-logo" src="assets/sikka-logo-circle.png" alt="لوجو Sikka Safe Speed" width="132" height="132" loading="lazy" decoding="async" />
+            <img class="landing-car" src="assets/ride-car-city.webp" alt="عربية Sikka لمشاوير داخل المدينة" width="640" height="218" decoding="async" />
+            <ul class="landing-trust">
+              <li>سعر واضح قبل الطلب</li>
+              <li>تتبع مباشر للسواق</li>
+              <li>كود PIN لبدء الرحلة</li>
+              <li>كاش أو محفظة داخلية</li>
+            </ul>
+          </div>
         </div>
-        <button class="landing-install-btn" type="button" id="landingInstallBtn">
-          <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
-        </button>
-        <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
-          <span>خدمات Sikka<small>توصيل طرود · اشتراكات · حسابات شركات · شحن محفظة</small></span>
-          <span class="growth-hub-arrow" aria-hidden="true">‹</span>
-        </button>
-        <div class="growth-slot" id="growthLandingSlot" data-growth-placement="landing" hidden></div>
-        <img class="landing-car" src="assets/ride-car-city.webp" alt="عربية Sikka لمشاوير داخل المدينة" width="800" height="272" decoding="async" />
-        <ul class="landing-trust">
-          <li>سعر واضح قبل الطلب</li>
-          <li>تتبع مباشر للسواق</li>
-          <li>كود PIN لبدء الرحلة</li>
-          <li>كاش أو محفظة داخلية</li>
-        </ul>
       </div>
 
       <div class="landing-section">
@@ -215,7 +222,7 @@
 
       <div class="landing-section landing-driver">
         <h2>عندك عربية؟ اكسب مع سكة</h2>
-        <img class="landing-car" src="assets/ride-car-intercity.webp" alt="عربية Sikka لمشاوير بين المدن" width="800" height="288" loading="lazy" decoding="async" />
+        <img class="landing-car" src="assets/ride-car-intercity.webp" alt="عربية Sikka لمشاوير بين المدن" width="640" height="230" loading="lazy" decoding="async" />
         <ul class="landing-driver-points">
           <li>طلبات رحلات قريبة منك داخل المدينة وبين المدن.</li>
           <li>ابعت عرض السعر اللي يناسبك، والعمولة واضحة من الأول.</li>
@@ -242,7 +249,7 @@
       </div>
 
       <div class="landing-final">
-        <img src="assets/sikka-logo-circle.png" alt="" width="800" height="800" loading="lazy" decoding="async" />
+        <img class="sikka-logo landing-final-logo" src="assets/sikka-logo-circle.png" alt="" width="84" height="84" loading="lazy" decoding="async" />
         <h2>جاهز تتحرك على سكة؟</h2>
         <button class="btn-primary full" type="button" data-go="register">إنشاء حساب</button>
         <button class="landing-ghost-btn full" type="button" data-go="login">تسجيل الدخول</button>
@@ -256,7 +263,7 @@
     <!-- شاشة الترحيب -->
     <section id="welcome" class="screen">
       <div class="center-box">
-        <img src="assets/sikka-logo-circle.png" alt="لوجو سكة" class="logo-circle" width="800" height="800" loading="lazy" decoding="async" />
+        <img src="assets/sikka-logo-circle.png" alt="لوجو سكة" class="sikka-logo logo-circle" width="144" height="144" loading="lazy" decoding="async" />
         <h1 class="brand">سكة</h1>
         <p class="muted">اطلب مشوارك في ثواني</p>
         <button class="btn-primary full" data-go="register">إنشاء حساب</button>
@@ -269,6 +276,7 @@
       <header class="top-bar">
         <button class="back" data-go="landing">→</button>
         <h2>إنشاء حساب</h2>
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="registerForm" class="card form">
         <label>الاسم بالكامل
@@ -312,6 +320,7 @@
       <header class="top-bar">
         <button class="back" data-go="landing">→</button>
         <h2>تسجيل الدخول</h2>
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="loginForm" class="card form">
         <p class="success center" id="loginInfo"></p>
@@ -341,6 +350,7 @@
       <header class="top-bar">
         <button class="back" data-go="login">→</button>
         <h2>استعادة كلمة المرور</h2>
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="forgotPasswordForm" class="card form">
         <p class="muted">دخّل الموبايل أو الإيميل اللي سجلت بيه. لو نسيت الإيميل استخدم رقم الموبايل وهنبعت الكود واتساب، ولو نسيت الرقم استخدم الإيميل.</p>
@@ -359,6 +369,7 @@
       <header class="top-bar">
         <button class="back" data-go="forgotPassword">→</button>
         <h2>كلمة مرور جديدة</h2>
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="resetPasswordForm" class="card form">
         <p class="muted" id="resetPasswordInfo">دخّل كود الاستعادة اللي وصلك واختار كلمة مرور جديدة.</p>
@@ -400,6 +411,7 @@
       <header class="top-bar">
         <button class="back" data-go="landing">→</button>
         <h2>تأكيد الحساب</h2>
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <p class="muted center">لازم تأكد الموبايل والإيميل عشان الحساب يتفعّل.</p>
 
@@ -479,7 +491,7 @@
         <span></span><span></span><span></span><em class="menu-badge" id="menuNotifBadge" hidden>0</em>
       </button>
       <div class="rider-brand-chip" aria-label="Sikka Safe Speed">
-        <img src="assets/sikka-logo-circle.png" alt="" width="800" height="800" loading="lazy" decoding="async" />
+        <img class="sikka-logo rider-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="42" height="42" loading="lazy" decoding="async" />
         <span><strong>Sikka</strong><small>Safe Speed</small></span>
       </div>
 
@@ -498,7 +510,7 @@
             <!-- صورة السيارة الشفافة لاحقًا: assets/ride-car-city.svg أو .png بنفس الاسم -->
             <span class="ride-car-slot" data-car-image-slot="city" aria-hidden="true">
               <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M8 24l5-10c1-2 3-3 6-3h18c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H5v-3c0-1 1-2 3-2z"/><circle cx="17" cy="27" r="5"/><circle cx="46" cy="27" r="5"/></svg>
-              <img class="ride-car-image" data-car-image="city" src="assets/ride-car-city.webp" alt="" width="800" height="272" loading="lazy" decoding="async" hidden />
+              <img class="ride-car-image" data-car-image="city" src="assets/ride-car-city.webp" alt="" width="118" height="40" loading="lazy" decoding="async" hidden />
             </span>
             <span>مشوار</span>
           </button>
@@ -506,7 +518,7 @@
             <!-- صورة السيارة الشفافة لاحقًا: assets/ride-car-intercity.svg أو .png بنفس الاسم -->
             <span class="ride-car-slot" data-car-image-slot="intercity" aria-hidden="true">
               <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M4 25l6-11c1-2 3-3 6-3h20c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H2v-3c0-1 1-1 2-1z"/><circle cx="16" cy="27" r="5"/><circle cx="45" cy="27" r="5"/><path class="car-flag" d="M51 4v13M51 5h9l-3 4 3 4h-9"/></svg>
-              <img class="ride-car-image" data-car-image="intercity" src="assets/ride-car-intercity.webp" alt="" width="800" height="288" loading="lazy" decoding="async" hidden />
+              <img class="ride-car-image" data-car-image="intercity" src="assets/ride-car-intercity.webp" alt="" width="118" height="43" loading="lazy" decoding="async" hidden />
             </span>
             <span>بين المدن</span>
           </button>
