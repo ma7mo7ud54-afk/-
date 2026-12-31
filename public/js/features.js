@@ -1598,6 +1598,10 @@
         circle.addTo(state.heatLayer);
       });
       state.heatLayer.addTo(map);
+      if (typeof map.invalidateSize === 'function') {
+        requestAnimationFrame(() => { try { map.invalidateSize({ animate: false }); } catch (_) { /* ignore */ } });
+        setTimeout(() => { try { map.invalidateSize({ animate: false }); } catch (_) { /* ignore */ } }, 120);
+      }
     } catch (_) {
       /* the card list remains the reliable fallback */
     }
@@ -3604,6 +3608,17 @@
     reconcileTimer: null,
   };
 
+  function refreshAllMiniMaps() {
+    rt.miniMaps.forEach((mini) => refreshMiniMapSize(mini));
+  }
+  window.addEventListener('resize', refreshAllMiniMaps);
+  window.addEventListener('orientationchange', () => setTimeout(refreshAllMiniMaps, 250));
+  window.visualViewport?.addEventListener('resize', refreshAllMiniMaps);
+  window.addEventListener('sikka:drawer-toggle', refreshAllMiniMaps);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAllMiniMaps();
+  });
+
   const QUICK_REPLIES = {
     rider: ['أنا وصلت', 'أنا في الطريق', 'أنا واقف عند...', 'أنا نازل دلوقتي', 'استناني دقيقتين لو سمحت'],
     driver: ['أنا وصلت', 'أنا في الطريق', 'أنا واقف عند...', 'أنا قريب منك، دقيقتين وأوصل', 'تمام، أنا مستنيك'],
@@ -3691,7 +3706,11 @@
     if (rt.call && rt.call.rideId === String(rideId)) endCall('الرحلة انتهت', false);
     removeCarMarker(String(rideId));
     const mini = rt.miniMaps.get(String(rideId));
-    if (mini) { try { mini.map.remove(); } catch (_) { /* ignore */ } rt.miniMaps.delete(String(rideId)); }
+    if (mini) {
+      try { mini.resizeObserver?.disconnect(); } catch (_) { /* ignore */ }
+      try { mini.map.remove(); } catch (_) { /* ignore */ }
+      rt.miniMaps.delete(String(rideId));
+    }
   }
 
   // Cards disappear transiently while lists re-render; only stop sharing /
@@ -4765,6 +4784,17 @@
       });
   }
 
+  function refreshMiniMapSize(mini) {
+    if (!mini || !mini.map || !mini.container) return;
+    const run = () => {
+      if (!mini.container.isConnected || mini.container.clientWidth < 1 || mini.container.clientHeight < 1) return;
+      try { mini.map.invalidateSize({ animate: false }); } catch (_) { /* ignore */ }
+    };
+    requestAnimationFrame(run);
+    setTimeout(run, 90);
+    setTimeout(run, 340);
+  }
+
   function ensureMiniMap(panel, rideId) {
     const L = window.L;
     const st = rideRt(rideId);
@@ -4777,6 +4807,7 @@
     }
     const existing = rt.miniMaps.get(rideId);
     if (existing && existing.container !== container) {
+      try { existing.resizeObserver?.disconnect(); } catch (_) { /* ignore */ }
       try { existing.map.remove(); } catch (_) { /* card was re-rendered */ }
       rt.miniMaps.delete(rideId);
     }
@@ -4796,10 +4827,16 @@
           radius: 8, color: '#fff', weight: 3, fillColor: '#171114', fillOpacity: 1,
         }).addTo(map);
       }
-      rt.miniMaps.set(rideId, { map, marker, container });
-      setTimeout(() => { try { map.invalidateSize(); } catch (_) { /* ignore */ } }, 80);
+      const mini = { map, marker, container, resizeObserver: null };
+      if (typeof ResizeObserver !== 'undefined') {
+        mini.resizeObserver = new ResizeObserver(() => refreshMiniMapSize(mini));
+        mini.resizeObserver.observe(container);
+      }
+      rt.miniMaps.set(rideId, mini);
+      refreshMiniMapSize(mini);
     } else if (center) {
       const mini = rt.miniMaps.get(rideId);
+      refreshMiniMapSize(mini);
       mini.marker.setLatLng(center);
       mini.marker.setIcon(carIcon(st.live.heading));
       mini.map.panTo(center, { animate: true });

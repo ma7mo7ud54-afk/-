@@ -91,6 +91,7 @@
     drawer.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
     menuBtn?.setAttribute('aria-expanded', 'true');
+    window.dispatchEvent(new CustomEvent('sikka:drawer-toggle', { detail: { open: true } }));
     window.refreshDrawerProfile();
   }
   window.closeDrawer = function closeDrawer() {
@@ -98,7 +99,11 @@
     drawer.setAttribute('aria-hidden', 'true');
     backdrop.classList.remove('show');
     menuBtn?.setAttribute('aria-expanded', 'false');
-    setTimeout(() => { if (!drawer.classList.contains('open')) backdrop.hidden = true; }, 300);
+    window.dispatchEvent(new CustomEvent('sikka:drawer-toggle', { detail: { open: false } }));
+    setTimeout(() => {
+      if (!drawer.classList.contains('open')) backdrop.hidden = true;
+      window.dispatchEvent(new CustomEvent('sikka:drawer-toggle', { detail: { open: false } }));
+    }, 340);
   };
 
   menuBtn?.addEventListener('click', openDrawer);

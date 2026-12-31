@@ -157,6 +157,37 @@ let trackMap = null;
 let trackLayer = null;
 let trackTimer = null;
 let trackFitted = false;
+let trackMapSizeTimers = [];
+let trackMapResizeObserver = null;
+
+function refreshTrackMapSize() {
+  if (!trackMap) return;
+  trackMapSizeTimers.forEach(clearTimeout);
+  trackMapSizeTimers = [];
+  const run = () => {
+    const el = document.getElementById('trackMap');
+    if (!trackMap || !el || el.clientWidth < 1 || el.clientHeight < 1) return;
+    trackMap.invalidateSize({ animate: false });
+  };
+  requestAnimationFrame(run);
+  trackMapSizeTimers.push(setTimeout(run, 90), setTimeout(run, 340));
+}
+function observeTrackMapSize() {
+  if (trackMapResizeObserver || typeof ResizeObserver === 'undefined') return;
+  const el = document.getElementById('trackMap');
+  if (!el) return;
+  trackMapResizeObserver = new ResizeObserver(() => refreshTrackMapSize());
+  trackMapResizeObserver.observe(el);
+}
+window.addEventListener('resize', refreshTrackMapSize);
+window.addEventListener('orientationchange', () => setTimeout(refreshTrackMapSize, 250));
+window.visualViewport?.addEventListener('resize', refreshTrackMapSize);
+window.addEventListener('sikka:drawer-toggle', refreshTrackMapSize);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && document.getElementById('track')?.classList.contains('active')) {
+    refreshTrackMapSize();
+  }
+});
 
 function openTrack(ride) {
   showScreen('track');
@@ -170,8 +201,10 @@ function openTrack(ride) {
         attribution: '&copy; OpenStreetMap',
       }).addTo(trackMap);
       trackLayer = L.layerGroup().addTo(trackMap);
+      window.trackMap = trackMap;
     }
-    trackMap.invalidateSize();
+    observeTrackMapSize();
+    refreshTrackMapSize();
     startTracking(ride.id);
   }, 50);
 }

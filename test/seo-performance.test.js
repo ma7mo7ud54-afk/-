@@ -111,8 +111,10 @@ test('performance loading hints defer scripts and lazy-load noncritical assets',
   for (const script of externalScripts) {
     assert.match(`${script[1]} ${script[3]}`, /\bdefer\b/, `deferred: ${script[2]}`);
   }
-  assert.match(index, /rel="preload" as="style" href="https:\/\/unpkg\.com\/leaflet@1\.9\.4\/dist\/leaflet\.css"/);
-  assert.match(index, /rel="preload" as="style" href="css\/features\.css"/);
+  // CSP blocks inline handlers, so preload/onload stylesheet swaps never run.
+  assert.match(index, /<link rel="stylesheet" href="css\/leaflet\.css" \/>/);
+  assert.match(index, /<link rel="stylesheet" href="css\/features\.css" \/>/);
+  assert.doesNotMatch(index, /rel="preload" as="style"[^>]*onload=/);
   assert.match(index, /rel="preconnect" href="https:\/\/fonts\.googleapis\.com"/);
   assert.match(index, /loading="lazy" decoding="async"/);
   assert.match(read('public/css/style.css'), /content-visibility:\s*auto/);

@@ -538,9 +538,29 @@ let rideType = 'city';
 let destinationDragging = false;
 let suppressMapClickUntil = 0;
 
+let rideMapSizeTimers = [];
+let rideMapResizeObserver = null;
 function refreshRideMapSize() {
   if (!map) return;
-  requestAnimationFrame(() => map.invalidateSize({ animate: false }));
+  rideMapSizeTimers.forEach(clearTimeout);
+  rideMapSizeTimers = [];
+  const run = () => {
+    const el = document.getElementById('map');
+    if (!map || !el || el.clientWidth < 1 || el.clientHeight < 1) return;
+    map.invalidateSize({ animate: false });
+  };
+  requestAnimationFrame(run);
+  // Layout/fonts/sheet transitions can settle after the first frame.
+  rideMapSizeTimers.push(setTimeout(run, 90), setTimeout(run, 340));
+}
+function observeRideMapSize() {
+  if (rideMapResizeObserver || typeof ResizeObserver === 'undefined') return;
+  const mapEl = document.getElementById('map');
+  const rideScreen = document.getElementById('ride');
+  if (!mapEl) return;
+  rideMapResizeObserver = new ResizeObserver(() => refreshRideMapSize());
+  rideMapResizeObserver.observe(mapEl);
+  if (rideScreen) rideMapResizeObserver.observe(rideScreen);
 }
 
 // الضغط على الخريطة يُنزل اللوحة السفلية لتظهر الخريطة كاملة،
@@ -591,6 +611,10 @@ function refreshRideMapSize() {
     // أزرار وروابط Leaflet داخل الخريطة لا تُخفي اللوحة
     return !event.target.closest?.('.leaflet-control, button, a, input, select, textarea');
   }
+
+  document.getElementById('riderSheet')?.addEventListener('transitionend', (event) => {
+    if (event.propertyName === 'transform') refreshRideMapSize();
+  });
 
   if (window.PointerEvent) {
     mapEl.addEventListener('pointerdown', (event) => {
@@ -940,6 +964,7 @@ function setupDestinationDrag() {
 function initRideMap() {
   loadWallet();
   if (map) {
+    observeRideMapSize();
     refreshRideMapSize();
     return;
   }
@@ -949,6 +974,7 @@ function initRideMap() {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap',
   }).addTo(map);
+  observeRideMapSize();
   refreshRideMapSize();
   setupDestinationDrag();
   locateMe(true);
@@ -969,6 +995,13 @@ function initRideMap() {
 
 window.addEventListener('resize', refreshRideMapSize);
 window.addEventListener('orientationchange', () => setTimeout(refreshRideMapSize, 250));
+window.visualViewport?.addEventListener('resize', refreshRideMapSize);
+window.addEventListener('sikka:drawer-toggle', refreshRideMapSize);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && document.getElementById('ride')?.classList.contains('active')) {
+    refreshRideMapSize();
+  }
+});
 
 document.getElementById('pickupCard')?.addEventListener('click', () => {
   pickingPickup = !pickingPickup;
@@ -998,6 +1031,7 @@ document.querySelectorAll('[data-ride-type]').forEach((button) => {
 // واجهة صغيرة للقائمة الجانبية دون كسر منطق الخريطة
 window.SikkaRide = {
   get map() { return map; },
+  refreshMapSize: refreshRideMapSize,
   selectRideType,
   points: () => ({ pickup: myPos, dest: destPos, current: currentPos, pickupLabel, destLabel }),
   usePlace(place, as) {

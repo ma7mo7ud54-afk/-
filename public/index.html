@@ -39,15 +39,13 @@
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- Leaflet CSS محلي وحرج لتموضع البلاطات. لا تستخدم preload/onload هنا:
+       CSP الإنتاج يمنع inline handlers فلا يتحول الرابط إلى stylesheet أبدًا. -->
+  <link rel="stylesheet" href="css/leaflet.css" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/growth.css" />
-  <link rel="preload" as="style" href="css/expansion.css" onload="this.onload=null;this.rel='stylesheet'" />
-  <noscript><link rel="stylesheet" href="css/expansion.css" /></noscript>
-  <!-- CSS الخريطة والمزايا غير حرج للـlanding: يتحمّل بالتوازي من غير ما يعطّل أول رسم -->
-  <link rel="preload" as="style" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onload="this.onload=null;this.rel='stylesheet'" />
-  <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /></noscript>
-  <link rel="preload" as="style" href="css/features.css" onload="this.onload=null;this.rel='stylesheet'" />
-  <noscript><link rel="stylesheet" href="css/features.css" /></noscript>
+  <link rel="stylesheet" href="css/expansion.css" />
+  <link rel="stylesheet" href="css/features.css" />
   <link rel="stylesheet" href="css/simple-ui.css" />
   <script>
     // لو فيه جلسة محفوظة، اخفي الـlanding من أول رسم لحد ما app.js يتحقق
