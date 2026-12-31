@@ -279,6 +279,7 @@
     };
     var byPlacement = {
       landing: ['delivery', 'subscription', 'driver', 'install', 'storexia'],
+      home: ['coupon', 'delivery', 'subscription', 'invite', 'storexia'],
       drawer: ['delivery', 'points', 'invite', 'subscription', 'storexia'],
       rider_sheet: ['coupon', 'delivery', 'saved', 'subscription'],
       waiting_offers: ['points', 'invite', 'safety', 'delivery'],
@@ -1739,7 +1740,7 @@
   /* Built and loaded ONLY while the admin screen is active for an admin. */
 
   var adminBuilt = false;
-  var PLACEMENTS = ['landing', 'drawer', 'rider_sheet', 'waiting_offers',
+  var PLACEMENTS = ['landing', 'home', 'drawer', 'rider_sheet', 'waiting_offers',
     'post_ride', 'driver_idle', 'account', 'history_empty'];
 
   function maybeBuildAdmin() {

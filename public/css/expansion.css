@@ -276,3 +276,20 @@ html[data-expansion-theme="dark"] .exp-calc-net { color: #ff8fab; }
   padding: 7px 12px; border-radius: 999px; pointer-events: none;
 }
 .exp-eta[hidden] { display: none !important; }
+
+/* Desktop: اكتشف Sikka لوحة واسعة بدل عمود 760px */
+@media (min-width: 768px) {
+  .exp-overlay { padding: 24px; }
+  .exp-panel {
+    width: min(1240px, calc(100vw - 64px));
+    max-width: 1240px;
+    max-height: calc(100dvh - 48px);
+  }
+  .exp-body { padding: 20px 24px 34px; }
+  .exp-grid-2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .exp-quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .exp-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .exp-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1628,3 +1628,34 @@
   .feat-call-avatar { animation: none; }
   .feat-car-marker { transition: none; }
 }
+
+/* Desktop: المزايا والحساب بعرض واسع وبطاقات متوازية */
+@media (min-width: 768px) {
+  #featuresHub.feat-screen,
+  #accountPage.feat-screen {
+    left: auto;
+    transform: none;
+    width: min(1440px, calc(100vw - 64px));
+    max-width: 1440px;
+    margin-inline: auto;
+    padding: 34px 0 56px;
+    overflow-x: visible;
+  }
+  #featuresHub .feat-details { margin-top: 16px; }
+  #accountPage .acct-card { margin-top: 16px; padding: 24px; }
+}
+@media (min-width: 1180px) {
+  #featuresHub.screen.active,
+  #accountPage.screen.active {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  #featuresHub .feat-hero,
+  #featuresHub .feat-chip-nav,
+  #accountPage .feat-hero,
+  #accountPage #acctLoadState { grid-column: 1 / -1; }
+  #featuresHub .feat-details,
+  #accountPage .acct-card { margin-top: 0; min-width: 0; }
+}

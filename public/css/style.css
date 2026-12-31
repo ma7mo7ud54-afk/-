@@ -866,3 +866,351 @@ html.sikka-restoring .session-splash {
 .admin-check input { width: 20px; height: 20px; accent-color: var(--red); }
 .admin-coupon-row { align-items: flex-start; flex-direction: column; }
 .admin-coupon-row .admin-support-actions { width: 100%; }
+
+/* ===== استغلال عرض الديسكتوب بعد تسجيل الدخول =====
+   الخلفية بهوية Sikka بدل كريمي فارغ، والمحتوى يتمدد على الشاشات الواسعة
+   مع بقاء الموبايل عمودًا واحدًا مريحًا. */
+body {
+  background:
+    radial-gradient(760px 420px at 92% -120px, rgba(168,23,58,.20), transparent 68%),
+    radial-gradient(680px 460px at -120px 38%, rgba(168,23,58,.10), transparent 70%),
+    linear-gradient(145deg, #f8f1e7 0%, var(--beige) 48%, #efe2d2 100%);
+  background-attachment: fixed;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .34;
+  background-image: radial-gradient(rgba(110,15,38,.16) 1.2px, transparent 1.3px);
+  background-size: 30px 30px;
+  mask-image: linear-gradient(180deg, rgba(0,0,0,.75), transparent 72%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.75), transparent 72%);
+}
+.app { position: relative; z-index: 1; }
+html[data-expansion-theme="dark"] body {
+  background:
+    radial-gradient(760px 420px at 92% -120px, rgba(225,29,72,.24), transparent 68%),
+    radial-gradient(680px 460px at -120px 38%, rgba(225,29,72,.13), transparent 70%),
+    linear-gradient(145deg, #211318 0%, #171013 52%, #100b0e 100%);
+  color: #f6ecec;
+}
+html[data-expansion-theme="dark"] body::before {
+  opacity: .22;
+  background-image: radial-gradient(rgba(240,183,198,.18) 1.2px, transparent 1.3px);
+}
+html[data-expansion-theme="dark"] .muted { color: #cdb2b8; }
+html[data-expansion-theme="dark"] h2 { color: #f6ecec; }
+html[data-expansion-theme="dark"] .back,
+html[data-expansion-theme="dark"] .place-result {
+  background: #241a1e; border-color: #46323a; color: #f6ecec;
+}
+html[data-expansion-theme="dark"] .form input[type="text"],
+html[data-expansion-theme="dark"] .form input[type="tel"],
+html[data-expansion-theme="dark"] .form input[type="email"],
+html[data-expansion-theme="dark"] .form input[type="password"],
+html[data-expansion-theme="dark"] .form textarea,
+html[data-expansion-theme="dark"] select,
+html[data-expansion-theme="dark"] .form input[type="number"] {
+  background: #1d1418; border-color: #46323a; color: #f6ecec;
+}
+html[data-expansion-theme="dark"] .safety-tips { color: #f6ecec; }
+html[data-expansion-theme="dark"] .notif-item.unread { background: #33131e; }
+
+/* الرئيسية: عمود حساب واضح + لوحة بطاقات حقيقية */
+.home-top-bar { align-items: center; }
+.home-brand {
+  display: flex; align-items: center; gap: 10px; direction: rtl; min-width: 0;
+}
+.home-brand-logo {
+  width: 46px; height: 46px; max-width: 46px; max-height: 46px;
+  border-radius: 50%; border: 2px solid rgba(168,23,58,.4);
+  box-shadow: 0 8px 22px rgba(110,15,38,.22);
+}
+.home-brand span { display: flex; flex-direction: column; line-height: 1.05; }
+.home-brand strong { font-size: 28px; color: var(--red); }
+.home-brand small {
+  color: var(--muted); font-size: 10px; font-weight: 800;
+  letter-spacing: 1.6px; text-transform: uppercase;
+}
+.home-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.home-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.home-main .wallet-card { margin: 0; }
+.home-welcome-card {
+  position: relative; overflow: hidden; color: #fff; border-color: rgba(240,183,198,.35);
+  background:
+    radial-gradient(420px 220px at 92% -70px, rgba(214,28,78,.62), transparent 68%),
+    linear-gradient(145deg, #2a121a, #171114 62%, #100b0e);
+  box-shadow: 0 20px 46px rgba(23,17,20,.30);
+}
+.home-welcome-card h2 { color: #fff; font-size: clamp(25px, 6vw, 38px); line-height: 1.35; overflow-wrap: anywhere; }
+.home-welcome-card .muted { color: #e8dde0; }
+.home-eyebrow, .home-kicker {
+  color: #f0b7c6; font-size: 12px; font-weight: 800; letter-spacing: .04em; margin-bottom: 5px;
+}
+.home-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 18px;
+}
+.home-stats span {
+  display: flex; flex-direction: column; gap: 1px; padding: 11px 8px; text-align: center;
+  border: 1px solid rgba(255,255,255,.14); border-radius: 15px; background: rgba(255,255,255,.065);
+}
+.home-stats strong { font-size: 21px; line-height: 1.2; }
+.home-stats small { color: #d8c9ce; font-size: 11.5px; font-weight: 700; }
+.home-wallet-card { box-shadow: 0 14px 34px rgba(74,26,31,.10); }
+.home-wallet-card #walletBalance { color: var(--red); font-size: 22px; white-space: nowrap; }
+.home-primary-actions { display: grid; gap: 12px; }
+.home-primary-actions .btn-primary,
+.home-primary-actions .btn-outline { margin-top: 0; min-height: 58px; font-size: 17px; }
+.home-vehicle-form { margin-top: 0; }
+.home-dashboard {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch;
+}
+.home-card {
+  display: flex; flex-direction: column; min-width: 0; padding: 17px;
+  border: 1px solid var(--beige-dark); border-radius: 20px;
+  background: linear-gradient(160deg, rgba(255,255,255,.82), var(--beige-light));
+  box-shadow: 0 12px 30px rgba(74,26,31,.09);
+}
+.home-card h3 { color: var(--red-dark); font-size: 18px; line-height: 1.45; margin-bottom: 7px; }
+.home-card > p:not(.home-kicker), .home-dynamic { color: var(--brown); font-size: 14px; line-height: 1.8; }
+.home-card .home-kicker { color: var(--red); }
+.home-card-wide, .home-offer-slot { grid-column: 1 / -1; }
+.home-card-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px;
+}
+.home-card-link {
+  flex: none; border: 0; background: transparent; color: var(--red);
+  font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; padding: 4px;
+}
+.home-dynamic { flex: 1; }
+.home-dynamic strong { color: var(--red-dark); overflow-wrap: anywhere; }
+.home-status-line {
+  display: inline-block; align-self: flex-start; padding: 2px 10px; margin-bottom: 7px;
+  border-radius: 999px; background: #fdf0f3; color: var(--red-dark);
+  font-size: 12px; font-weight: 800;
+}
+.home-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.home-quick-btn {
+  min-width: 0; border: 1.5px solid var(--beige-dark); border-radius: 15px;
+  background: #fff; color: var(--brown); font: inherit; text-align: start;
+  padding: 12px; cursor: pointer;
+}
+.home-quick-btn:hover, .home-quick-btn:focus-visible {
+  border-color: var(--red); outline: 3px solid rgba(168,23,58,.16); outline-offset: 1px;
+}
+.home-quick-btn strong, .home-quick-btn span { display: block; overflow-wrap: anywhere; }
+.home-quick-btn strong { color: var(--red-dark); font-size: 15px; margin-bottom: 3px; }
+.home-quick-btn span { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.home-chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-chip {
+  border: 1.5px solid rgba(168,23,58,.35); border-radius: 999px;
+  background: #fdf0f3; color: var(--red-dark); font: inherit;
+  font-size: 13px; font-weight: 800; padding: 8px 13px; cursor: pointer;
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.home-chip:hover { border-color: var(--red); background: #fbe3ea; }
+.home-inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.home-card-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  margin-top: 13px; border: 0; border-radius: 999px; padding: 10px 17px;
+  background: var(--red); color: #fff; font: inherit; font-size: 14px;
+  font-weight: 800; text-decoration: none; cursor: pointer;
+}
+.home-inline-actions .home-card-btn { margin-top: 0; }
+.home-card-btn:hover { background: var(--red-dark); }
+.home-card-btn.ghost {
+  background: transparent; color: var(--red); border: 1.5px solid rgba(168,23,58,.5);
+}
+.home-card-btn.ghost:hover { background: #fdf0f3; }
+.home-referral-code {
+  display: inline-block; margin-top: 8px; padding: 5px 12px; border-radius: 999px;
+  background: #171114; color: #fff; font-weight: 800; letter-spacing: .03em;
+}
+.home-offer-slot { display: contents; }
+.home-offer-slot .growth-slot { margin: 0; }
+.home-storexia-card {
+  color: #fff; border-color: rgba(240,183,198,.35);
+  background:
+    radial-gradient(320px 190px at 100% -50px, rgba(214,28,78,.55), transparent 68%),
+    linear-gradient(145deg, #241318, #171114 68%);
+}
+.home-storexia-card h3, .home-storexia-card > p:not(.home-kicker) { color: #fff; }
+.home-storexia-card > p:not(.home-kicker) { color: #e8dde0; }
+.home-storexia-card .home-kicker { color: #f0b7c6; }
+html[data-expansion-theme="dark"] .home-card {
+  background: linear-gradient(160deg, #2b1d23, #21161b);
+  border-color: #46323a; color: #f6ecec;
+  box-shadow: 0 14px 34px rgba(0,0,0,.28);
+}
+html[data-expansion-theme="dark"] .home-card h3,
+html[data-expansion-theme="dark"] .home-dynamic strong { color: #fff; }
+html[data-expansion-theme="dark"] .home-card > p:not(.home-kicker),
+html[data-expansion-theme="dark"] .home-dynamic { color: #eadde0; }
+html[data-expansion-theme="dark"] .home-quick-btn {
+  background: #1d1418; border-color: #46323a; color: #f6ecec;
+}
+html[data-expansion-theme="dark"] .home-quick-btn strong { color: #fff; }
+html[data-expansion-theme="dark"] .home-quick-btn span { color: #cdb2b8; }
+html[data-expansion-theme="dark"] .home-chip,
+html[data-expansion-theme="dark"] .home-status-line {
+  background: #3a1622; color: #ffdbe5; border-color: rgba(240,183,198,.35);
+}
+html[data-expansion-theme="dark"] .home-card-btn.ghost { color: #f0b7c6; }
+html[data-expansion-theme="dark"] .home-wallet-card #walletBalance { color: #ff8fab; }
+
+@media (max-width: 560px) {
+  .home-dashboard { grid-template-columns: minmax(0, 1fr); }
+  .home-card { padding: 16px; }
+  .home-quick-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-stats { gap: 7px; }
+  .home-stats span { padding-inline: 4px; }
+  .home-brand strong { font-size: 24px; }
+}
+
+/* الديسكتوب: الشاشات الداخلية واسعة ومقسمة بدل عمود 480px */
+@media (min-width: 768px) {
+  .app { width: 100%; max-width: none; padding: 0; }
+  .screen:not(.landing-screen):not(.rider-screen) {
+    width: min(1240px, calc(100vw - 64px));
+    max-width: 1240px;
+    margin-inline: auto;
+    padding: 34px 0 56px;
+  }
+  #welcome.screen, #register.screen, #login.screen, #forgotPassword.screen,
+  #resetPassword.screen, #verify.screen, #sharedRide.screen, #driverActivate.screen {
+    width: min(760px, calc(100vw - 64px));
+    max-width: 760px;
+  }
+  #home.screen, #admin.screen.admin-screen, #growthHub.screen,
+  #featuresHub.feat-screen, #accountPage.feat-screen {
+    width: min(1440px, calc(100vw - 64px));
+    max-width: 1440px !important;
+  }
+  #featuresHub.feat-screen, #accountPage.feat-screen {
+    left: auto; transform: none; margin-inline: auto;
+  }
+  .top-bar { margin-bottom: 22px; }
+  .top-bar > h2 { font-size: 27px; }
+
+  .home-layout {
+    grid-template-columns: minmax(360px, 4fr) minmax(0, 8fr);
+    gap: 20px;
+  }
+  .home-main { position: sticky; top: 24px; }
+  .home-dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+    align-items: start;
+  }
+  .home-card { padding: 20px; }
+  .home-quick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-primary-actions { grid-template-columns: 1.25fr 1fr; }
+  #driverActions .home-primary-actions { grid-template-columns: 1fr 1fr; }
+  .home-vehicle-form {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end;
+  }
+  .home-vehicle-form h2, .home-vehicle-form .error,
+  .home-vehicle-form button { grid-column: 1 / -1; }
+
+  /* القوائم: بطاقات جنب بعض بدل عمود طويل */
+  #ridesList, #historyList, #driversList, #driverRidesList,
+  #notificationsList, #supportList, #savedPlacesList {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px; align-items: start;
+  }
+  #ridesList > *, #historyList > *, #driversList > *, #driverRidesList > *,
+  #notificationsList > *, #supportList > *, #savedPlacesList > * {
+    min-width: 0; margin-bottom: 0;
+  }
+  #rides .growth-slot, #history .growth-slot, #driverRides .growth-slot {
+    max-width: 760px; margin-inline: auto;
+  }
+
+  /* النماذج والشاشات ذات البطاقات */
+  #savedPlaces.screen.active, #safety.screen.active,
+  #settings.screen.active, #support.screen.active {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px; align-items: start;
+  }
+  #savedPlaces .top-bar, #safety .top-bar,
+  #settings .top-bar, #support .top-bar,
+  #support > h2, #supportList { grid-column: 1 / -1; }
+  #savedPlacesList { grid-template-columns: minmax(0, 1fr); margin-top: 0 !important; }
+  #savedPlaces .card, #safety .card, #settings .card,
+  #settings .growth-slot, #settings #settingsLogoutBtn { margin-top: 0 !important; }
+  #settings #settingsLogoutBtn { align-self: start; min-height: 54px; }
+  #notifications #readAllNotifBtn { width: auto; min-width: 260px; }
+  #track.screen.active {
+    display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, .8fr);
+    gap: 16px; align-items: start;
+  }
+  #track .top-bar { grid-column: 1 / -1; }
+  #track #trackMap { height: min(72vh, 720px) !important; margin-bottom: 0 !important; }
+
+  /* الأدمن: لوحة واسعة وبطاقات إدارة متوازية */
+  #admin.screen.active {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px; align-items: start;
+  }
+  #admin .top-bar, #adminDashboard, #adminStats, #growthAdmin { grid-column: 1 / -1; }
+  #admin > .card { margin-top: 0 !important; min-width: 0; }
+  #adminStats, .admin-dash-grid {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+  #adminCouponForm {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end;
+  }
+  #adminCouponForm .error, #adminCouponForm .chip-row { grid-column: 1 / -1; }
+
+  /* خدمات Sikka واكتشف Sikka والمزايا والحساب */
+  #growthHub .growth-hero { padding: 28px; }
+  #growthHub .growth-panel:not([hidden]) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px; align-items: start;
+  }
+  #growthHub .growth-panel > * { min-width: 0; margin-bottom: 0; }
+  #growthHub .growth-panel > .growth-loading,
+  #growthHub .growth-panel > .growth-empty,
+  #growthHub .growth-panel > .growth-notice,
+  #growthHub .growth-panel > .growth-plans { grid-column: 1 / -1; }
+  #growthHub .growth-plans { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .exp-overlay { padding: 24px; }
+  .exp-panel {
+    width: min(1240px, calc(100vw - 64px));
+    max-width: 1240px; max-height: calc(100dvh - 48px);
+  }
+  .exp-body { padding: 20px 24px 34px; }
+  .exp-grid-2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .exp-quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .exp-form-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  #featuresHub .feat-details { margin-top: 16px; }
+  #accountPage .acct-card { margin-top: 16px; padding: 24px; }
+}
+
+@media (min-width: 1180px) {
+  .home-dashboard { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-card-wide { grid-column: span 2; }
+  #ridesList, #historyList, #driversList, #driverRidesList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #featuresHub.screen.active, #accountPage.screen.active {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px; align-items: start;
+  }
+  #featuresHub .feat-hero, #featuresHub .feat-chip-nav,
+  #accountPage .feat-hero, #accountPage #acctLoadState {
+    grid-column: 1 / -1;
+  }
+  #featuresHub .feat-details, #accountPage .acct-card { margin-top: 0; min-width: 0; }
+}
+
+@media (min-width: 768px) and (max-width: 1100px) {
+  .home-layout { grid-template-columns: minmax(340px, 1fr) minmax(0, 1.25fr); }
+  .home-dashboard { grid-template-columns: minmax(0, 1fr); }
+  .home-card-wide { grid-column: auto; }
+  .home-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

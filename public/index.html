@@ -450,46 +450,148 @@
     </section>
 
     <!-- الصفحة الرئيسية بعد الدخول -->
-    <section id="home" class="screen">
-      <header class="top-bar">
+    <section id="home" class="screen home-screen" aria-label="الرئيسية">
+      <header class="top-bar home-top-bar">
         <button class="home-menu-btn" type="button" data-open-drawer aria-label="فتح القائمة">
           <span></span><span></span><span></span>
         </button>
-        <h2 class="brand-small">سكة</h2>
+        <div class="home-brand" aria-label="Sikka Safe Speed">
+          <img class="sikka-logo home-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="46" height="46" loading="lazy" decoding="async" />
+          <span><strong>سكة</strong><small>Safe Speed</small></span>
+        </div>
         <button class="btn-outline small" id="logoutBtn">خروج</button>
       </header>
-      <div class="card">
-        <h2 id="welcomeName">أهلاً</h2>
-        <p class="muted" id="roleText"></p>
-      </div>
-      <div class="card wallet-card" id="walletCard">
-        <div class="ride-top"><h2>المحفظة الداخلية</h2><strong id="walletBalance">0 جنيه</strong></div>
-        <p class="muted">الدفع الحالي كاش أو من رصيد المحفظة الداخلية فقط.</p>
-        <button class="btn-outline full" id="testTopupBtn" style="display:none; margin-top:10px;">شحن تجريبي للاختبار</button>
-        <div id="walletTransactions" class="wallet-transactions"></div>
-      </div>
-      <div id="adminActions" style="display:none;">
-        <button class="btn-primary full" data-go="admin">لوحة الإدارة</button>
-      </div>
 
-      <!-- أزرار الراكب -->
-      <div id="riderActions">
-        <button class="btn-primary full" data-go="ride">اطلب مشوار 🚗</button>
-        <button class="btn-outline full" data-go="rides" style="margin-top: 12px;">رحلاتي 🧾</button>
-      </div>
+      <div class="home-layout">
+        <div class="home-main">
+          <div class="card home-welcome-card">
+            <p class="home-eyebrow">Sikka Safe Speed</p>
+            <h2 id="welcomeName">أهلاً</h2>
+            <p class="muted" id="roleText"></p>
+            <div class="home-stats" aria-label="ملخص حسابك">
+              <span><strong id="homeTripsStat">—</strong><small>رحلة مكتملة</small></span>
+              <span><strong id="homePointsStat">—</strong><small>نقطة ولاء</small></span>
+              <span><strong id="homeNotifStat">—</strong><small>إشعار غير مقروء</small></span>
+            </div>
+          </div>
+          <div class="card wallet-card home-wallet-card" id="walletCard">
+            <div class="ride-top"><h2>المحفظة الداخلية</h2><strong id="walletBalance">0 جنيه</strong></div>
+            <p class="muted">الدفع الحالي كاش أو من رصيد المحفظة الداخلية فقط.</p>
+            <div class="home-inline-actions">
+              <button class="btn-outline small" type="button" data-growth-open="topup">شحن المحفظة</button>
+              <button class="btn-outline small" type="button" data-drawer-action="history">سجل الطلبات</button>
+            </div>
+            <button class="btn-outline full" id="testTopupBtn" style="display:none; margin-top:10px;">شحن تجريبي للاختبار</button>
+            <div id="walletTransactions" class="wallet-transactions"></div>
+          </div>
+          <div id="adminActions" style="display:none;">
+            <button class="btn-primary full" data-go="admin">لوحة الإدارة</button>
+          </div>
 
-      <!-- أزرار السواق -->
-      <div id="driverActions" style="display: none;">
-        <button class="btn-primary full" data-go="drivers">الرحلات المتاحة 🚕</button>
-        <button class="btn-outline full" data-go="driverRides" style="margin-top: 12px;">رحلاتي كسواق 🛣️</button>
-        <form id="vehicleForm" class="card form" style="margin-top: 16px;">
-          <h2>بيانات العربية</h2>
-          <label>الموديل<input name="vehicle_model" type="text" maxlength="60" placeholder="مثال: هيونداي فيرنا" /></label>
-          <label>اللون<input name="vehicle_color" type="text" maxlength="60" placeholder="مثال: أبيض" /></label>
-          <label>رقم اللوحة<input name="plate_number" type="text" maxlength="60" placeholder="مثال: أ ب ج 1234" /></label>
-          <p class="error" id="vehicleMsg"></p>
-          <button type="submit" class="btn-primary full">حفظ بيانات العربية</button>
-        </form>
+          <!-- أزرار الراكب -->
+          <div id="riderActions" class="home-primary-actions">
+            <button class="btn-primary full" data-go="ride">اطلب مشوار 🚗</button>
+            <button class="btn-outline full" data-go="rides">رحلاتي 🧾</button>
+          </div>
+
+          <!-- أزرار السواق -->
+          <div id="driverActions" style="display: none;">
+            <div class="home-primary-actions">
+              <button class="btn-primary full" data-go="drivers">الرحلات المتاحة 🚕</button>
+              <button class="btn-outline full" data-go="driverRides">رحلاتي كسواق 🛣️</button>
+            </div>
+            <form id="vehicleForm" class="card form home-vehicle-form">
+              <h2>بيانات العربية</h2>
+              <label>الموديل<input name="vehicle_model" type="text" maxlength="60" placeholder="مثال: هيونداي فيرنا" /></label>
+              <label>اللون<input name="vehicle_color" type="text" maxlength="60" placeholder="مثال: أبيض" /></label>
+              <label>رقم اللوحة<input name="plate_number" type="text" maxlength="60" placeholder="مثال: أ ب ج 1234" /></label>
+              <p class="error" id="vehicleMsg"></p>
+              <button type="submit" class="btn-primary full">حفظ بيانات العربية</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="home-dashboard" aria-label="خدمات واختصارات Sikka">
+          <article class="home-card home-card-wide home-quick-card">
+            <div class="home-card-head">
+              <div><p class="home-kicker">طلب سريع</p><h3>مشوارك المعتاد بضغطة</h3></div>
+              <button class="home-card-link" type="button" data-expansion-open="quick">كل الاختصارات</button>
+            </div>
+            <div id="homeQuickBody" class="home-dynamic"><p class="muted">جاري تحميل آخر مشوار ووجهاتك المتكررة…</p></div>
+          </article>
+
+          <article class="home-card">
+            <p class="home-kicker">آخر رحلة</p>
+            <h3>آخر نشاط في حسابك</h3>
+            <div id="homeLastRideBody" class="home-dynamic"><p class="muted">جاري تحميل آخر رحلة…</p></div>
+            <button class="home-card-btn" type="button" data-drawer-action="history">افتح سجل الطلبات</button>
+          </article>
+
+          <article class="home-card">
+            <p class="home-kicker">أماكن محفوظة</p>
+            <h3>البيت والشغل وأماكنك</h3>
+            <div id="homeSavedBody" class="home-dynamic"><p class="muted">جاري تحميل أماكنك المحفوظة…</p></div>
+            <button class="home-card-btn" type="button" data-drawer-action="saved">إدارة الأماكن</button>
+          </article>
+
+          <div class="home-offer-slot">
+            <div class="growth-slot" id="growthHomeSlot" data-growth-placement="home" hidden></div>
+            <article class="home-card home-coupon-card">
+              <p class="home-kicker">عروض وكوبونات</p>
+              <h3>عندك كود خصم؟</h3>
+              <p>جرّبه قبل طلب المشوار وشوف السعر بعد الخصم على طول.</p>
+              <button class="home-card-btn" type="button" id="homeCouponBtn">استخدم كوبون</button>
+            </article>
+          </div>
+
+          <article class="home-card">
+            <p class="home-kicker">نقاط ودعوة صديق</p>
+            <h3 id="homePointsTitle">نقاط الولاء</h3>
+            <div id="homeReferralBody" class="home-dynamic"><p class="muted">جاري تحميل نقاطك وكود دعوتك…</p></div>
+            <div class="home-inline-actions">
+              <button class="home-card-btn" type="button" id="homeInviteBtn">شارك الدعوة</button>
+              <button class="home-card-btn ghost" type="button" data-expansion-open="offers">العروض والمسابقة</button>
+            </div>
+          </article>
+
+          <article class="home-card home-service-card">
+            <p class="home-kicker">توصيل ومحلات</p>
+            <h3>طرود وأكل وصيدلية</h3>
+            <p id="homeDeliveryText">وصّل طرد مع سواق Sikka، أو اطلب من محلات الأكل والصيدلية والسوبر ماركت.</p>
+            <div class="home-inline-actions">
+              <button class="home-card-btn" type="button" data-growth-open="deliveries">وصّل طرد</button>
+              <button class="home-card-btn ghost" type="button" data-expansion-open="shops">تصفح المحلات</button>
+            </div>
+          </article>
+
+          <article class="home-card">
+            <p class="home-kicker">اشتراكات</p>
+            <h3 id="homeSubscriptionTitle">بتتحرك كتير؟</h3>
+            <div id="homeSubscriptionBody" class="home-dynamic"><p class="muted">جاري تحميل حالة اشتراكك…</p></div>
+            <button class="home-card-btn" type="button" data-growth-open="subscriptions">شوف خطط الاشتراك</button>
+          </article>
+
+          <article class="home-card">
+            <p class="home-kicker">تطبيق Sikka</p>
+            <h3>نزّل المنصة على جهازك</h3>
+            <p>ثبّتها على الشاشة الرئيسية واطلب مشوارك بضغطة واحدة.</p>
+            <button class="home-card-btn" type="button" id="homeInstallBtn">تنزيل التطبيق</button>
+          </article>
+
+          <article class="home-card">
+            <p class="home-kicker">أمانك أولًا</p>
+            <h3>شارك رحلتك وجهة الطوارئ</h3>
+            <p>ابعت رابط متابعة مؤقت لحد تثق فيه، واحفظ جهة اتصال للطوارئ.</p>
+            <button class="home-card-btn" type="button" data-drawer-action="safety">إعدادات الأمان</button>
+          </article>
+
+          <article class="home-card home-storexia-card">
+            <p class="home-kicker">من Storexia</p>
+            <h3>محتاج موقع أو متجر لشغلك؟</h3>
+            <p>Sikka من تطوير Storexia. شوف خدمات تطوير المواقع والمتاجر الإلكترونية.</p>
+            <a class="home-card-btn" href="https://storexia.site" target="_blank" rel="noopener">زور Storexia</a>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -863,5 +965,6 @@
   <script defer src="js/pwa.js"></script>
   <script defer src="js/growth.js"></script>
   <script defer src="js/expansion.js"></script>
+  <script defer src="js/home-dashboard.js"></script>
 </body>
 </html>

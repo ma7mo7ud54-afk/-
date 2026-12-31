@@ -5,7 +5,7 @@
    ارفع رقم الإصدار مع أي تغيير في الأصول الثابتة عشان الكاش القديم يتمسح. */
 'use strict';
 
-var CACHE_VERSION = 'v4';
+var CACHE_VERSION = 'v5';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 var PRECACHE_URLS = [
@@ -17,6 +17,7 @@ var PRECACHE_URLS = [
   '/assets/ride-car-intercity.svg',
   '/css/expansion.css',
   '/js/expansion.js',
+  '/js/home-dashboard.js',
   '/cities/',
 ];
 
