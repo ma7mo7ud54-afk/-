@@ -137,7 +137,7 @@ function buildOffersBlock(ride) {
     const car = [offer.vehicle_model, offer.vehicle_color, offer.plate_number].filter(Boolean).join(' • ');
     text.textContent = `${offer.driver_name} — ${offer.price} جنيه${car ? ' • ' + car : ''}`;
     const btn = document.createElement('button'); btn.className = 'btn-primary small'; btn.textContent = 'قبول العرض';
-    btn.addEventListener('click', () => acceptOffer(ride.id, offer.id, btn));
+    btn.addEventListener('click', () => { if (confirm(`هتقبل عرض ${offer.driver_name} بسعر ${offer.price} جنيه وتثبت المشوار. أكمل؟`)) acceptOffer(ride.id, offer.id, btn); });
     if (offer.driver_verified) text.textContent += ' ✓ موثّق';
     row.append(text, btn); wrap.appendChild(row);
   });

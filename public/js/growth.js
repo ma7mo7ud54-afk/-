@@ -683,12 +683,21 @@
   var hubLoaded = {}; /* section -> true once loaded in this visit */
 
   var HUB_SECTIONS = [
-    ['deliveries', 'توصيل طرود'],
-    ['subscriptions', 'اشتراكات'],
-    ['companies', 'شركات'],
-    ['topup', 'شحن محفظة'],
-    ['documents', 'مستندات سواق']
+    ['deliveries', 'وصّل طرد', '📦', 'ابعت حاجة مع سواق وتابعها بكود استلام وتسليم'],
+    ['subscriptions', 'الاشتراكات', '⭐', 'خطط توفر عليك لو بتتحرك كتير'],
+    ['companies', 'حساب شركة', '🏢', 'مشاوير فريقك وحد إنفاق وتقارير في مكان واحد'],
+    ['topup', 'شحن المحفظة', '👛', 'اشحن رصيدك بتحويل يدوي وادفع من غير كاش'],
+    ['documents', 'مستندات السواق', '🪪', 'ارفع بطاقتك ورخصتك عشان علامة التوثيق']
   ];
+  var hubSection = 'overview';
+  function canSeeHubSection(section) {
+    if (section === 'documents') return me().role === 'driver' || me().role === 'admin' || Boolean(me().is_driver);
+    if (section === 'companies') return me().role === 'admin' || Boolean(me().company_id || me().company_role || me().is_company_member);
+    return true;
+  }
+  function visibleHubSections() {
+    return HUB_SECTIONS.filter(function (section) { return canSeeHubSection(section[0]); });
+  }
 
   function buildHub() {
     if (hubBuilt) return document.getElementById('growthHub');
@@ -703,8 +712,13 @@
         '<h2>خدمات Sikka</h2>' +
         '<button class="btn-outline small" type="button" id="growthHubRefresh">تحديث</button>' +
       '</header>' +
-      '<div class="growth-hero"><h2>كل خدمات سكة في مكان واحد</h2>' +
-      '<p>وصّل طرودك، اشترك ووفر، ادير مشاوير شركتك، اشحن محفظتك، ووثّق مستنداتك كسواق.</p></div>' +
+      '<div class="growth-hero"><h2>عايز تعمل إيه؟</h2>' +
+      '<p>اختار خدمة واحدة، وهنمشي معاك خطوة بخطوة من غير زحمة أزرار.</p></div>' +
+      '<label class="simple-search"><span aria-hidden="true">⌕</span>' +
+        '<input type="search" id="growthHubSearch" placeholder="دوّر على خدمة…" aria-label="دوّر على خدمة" autocomplete="off"></label>' +
+      '<div class="simple-back-row" id="growthHubBackRow" hidden>' +
+        '<button type="button" class="simple-back-btn" id="growthHubAll">→ كل الخدمات</button></div>' +
+      '<div class="simple-group-grid" id="growthHubCards"></div>' +
       '<div class="growth-tabs" role="tablist" aria-label="أقسام خدمات Sikka">' +
         HUB_SECTIONS.map(function (section) {
           return '<button type="button" class="growth-tab" role="tab" aria-selected="false" ' +
@@ -714,7 +728,9 @@
       HUB_SECTIONS.map(function (section) {
         return '<div class="growth-panel" id="growthPanel-' + section[0] + '" data-growth-panel="' +
           section[0] + '" hidden></div>';
-      }).join('');
+      }).join('') +
+      '<details class="simple-disclosure" id="growthHubMore"><summary>خدمات تانية ممكن تحتاجها</summary>' +
+      '<div class="simple-disclosure-body"><div class="simple-subgrid" id="growthHubMoreCards"></div></div></details>';
     app.appendChild(hub);
     hubBuilt = true;
 
@@ -723,27 +739,74 @@
     });
     $('#growthHubRefresh', hub).addEventListener('click', function () {
       var current = $('.growth-tab[aria-selected="true"]', hub);
-      var section = current ? current.getAttribute('data-growth-tab') : 'deliveries';
+      var section = hubSection && hubSection !== 'overview' ? hubSection : 'overview';
       hubLoaded = {};
-      loadHubSection(section, true);
+      if (section !== 'overview') loadHubSection(section, true);
     });
     $all('[data-growth-tab]', hub).forEach(function (tab) {
       tab.addEventListener('click', function () {
         selectHubSection(tab.getAttribute('data-growth-tab'));
       });
     });
+    $('#growthHubAll', hub).addEventListener('click', function () { selectHubSection('overview'); });
+    $('#growthHubSearch', hub).addEventListener('input', function (event) {
+      renderHubCards(event.target.value);
+    });
+    renderHubCards('');
     return hub;
+  }
+
+  function renderHubCards(query) {
+    var hub = document.getElementById('growthHub');
+    if (!hub) return;
+    query = String(query || '').trim().toLowerCase();
+    var primary = ['deliveries', 'subscriptions', 'topup'];
+    var sections = HUB_SECTIONS.filter(function (section) {
+      var haystack = (section[1] + ' ' + section[3]).toLowerCase();
+      return !query || haystack.indexOf(query) >= 0;
+    });
+    function card(section) {
+      return '<button type="button" class="simple-group-card" data-growth-card="' + section[0] + '">' +
+        '<span class="simple-icon" aria-hidden="true">' + section[2] + '</span>' +
+        '<strong>' + esc(section[1]) + '</strong><small>' + esc(section[3]) + '</small>' +
+        '<span class="simple-arrow" aria-hidden="true">‹</span></button>';
+    }
+    var main = sections.filter(function (section) {
+      return primary.indexOf(section[0]) >= 0 && canSeeHubSection(section[0]);
+    });
+    var more = sections.filter(function (section) { return primary.indexOf(section[0]) < 0; });
+    $('#growthHubCards', hub).innerHTML = main.length ? main.map(card).join('') :
+      '<p class="simple-empty-search">مش لاقيين خدمة بالاسم ده. جرّب كلمة أبسط.</p>';
+    $('#growthHubMoreCards', hub).innerHTML = more.map(card).join('');
+    $('#growthHubMore', hub).hidden = !more.length;
+    if (query) $('#growthHubMore', hub).open = true;
+    $all('[data-growth-card]', hub).forEach(function (btn) {
+      btn.addEventListener('click', function () { selectHubSection(btn.getAttribute('data-growth-card')); });
+    });
   }
 
   function selectHubSection(section) {
     buildHub();
+    if (section !== 'overview' && !canSeeHubSection(section) && section !== 'companies' && section !== 'documents') {
+      section = 'overview';
+    }
+    hubSection = section || 'overview';
+    var overview = hubSection === 'overview';
+    $('#growthHubCards').hidden = !overview;
+    $('#growthHubMore').hidden = !overview || !$('#growthHubMoreCards').children.length;
+    $('#growthHubSearch').closest('.simple-search').hidden = !overview;
+    $('#growthHubBackRow').hidden = overview;
+    var tabs = $('.growth-tabs');
+    tabs.className = 'growth-tabs' + (overview ? '' : ' simple-subnav');
     $all('[data-growth-tab]').forEach(function (tab) {
-      tab.setAttribute('aria-selected', tab.getAttribute('data-growth-tab') === section ? 'true' : 'false');
+      var key = tab.getAttribute('data-growth-tab');
+      tab.hidden = overview || (!canSeeHubSection(key) && key !== hubSection);
+      tab.setAttribute('aria-selected', key === hubSection ? 'true' : 'false');
     });
     $all('[data-growth-panel]').forEach(function (panel) {
-      panel.hidden = panel.getAttribute('data-growth-panel') !== section;
+      panel.hidden = overview || panel.getAttribute('data-growth-panel') !== hubSection;
     });
-    loadHubSection(section, false);
+    if (!overview) loadHubSection(hubSection, false);
   }
 
   function openHub(section) {
@@ -757,7 +820,7 @@
     if (current && current !== 'growthHub' && current !== 'landing') hubReturnScreen = current;
     buildHub();
     goScreen('growthHub');
-    selectHubSection(section || 'deliveries');
+    selectHubSection(section || 'overview');
   }
 
   function panel(section) { return document.getElementById('growthPanel-' + section); }
@@ -806,7 +869,7 @@
     if (!box) return;
     box.innerHTML =
       '<div class="growth-subtabs" role="tablist" aria-label="أقسام التوصيل">' +
-        [['create', 'ابعت طرد'], ['mine', 'طلباتي'], ['available', 'متاحة للسواقين']].map(function (tab) {
+        (me().role === 'driver' || me().role === 'admin' || me().is_driver ? [['create', 'ابعت طرد'], ['mine', 'طلباتي'], ['available', 'طلبات توصيل للسواقين']] : [['create', 'ابعت طرد'], ['mine', 'طلباتي']]).map(function (tab) {
           return '<button type="button" class="growth-subtab" role="tab" data-delivery-tab="' + tab[0] +
             '" aria-selected="' + (deliveryTab === tab[0]) + '">' + esc(tab[1]) + '</button>';
         }).join('') +
@@ -1031,6 +1094,7 @@
 
       var acceptBtn = $('[data-delivery-accept]', card);
       if (acceptBtn) acceptBtn.addEventListener('click', function () {
+        if (!window.confirm('هتقبل طلب التوصيل ده وتلتزم باستلامه وتسليمه بالسعر المعروض. أكمل؟')) return;
         var done = busy(acceptBtn, 'جاري القبول...');
         api(base + '/accept', { method: 'POST', body: {} })
           .then(function () { toast('قبلت طلب التوصيل، تواصل مع العميل من المحادثة.'); deliveryTab = 'mine'; loadDeliveries(); })
@@ -1060,6 +1124,7 @@
           }).join('');
           $all('[data-accept-offer]', box).forEach(function (btn) {
             btn.addEventListener('click', function () {
+              if (!window.confirm('هتقبل عرض السواق ده وتثبت طلب التوصيل بالسعر المعروض. أكمل؟')) return;
               var done = busy(btn, 'جاري القبول...');
               api(base + '/offers/' + encodeURIComponent(btn.getAttribute('data-accept-offer')) + '/accept',
                 { method: 'POST', body: {} })
@@ -1494,6 +1559,7 @@
         event.preventDefault();
         var amount = num(topupForm.elements.amount.value);
         if (!amount || amount <= 0) { toast('اكتب مبلغ صحيح.'); return; }
+        if (!window.confirm('هتبعت طلب شحن رصيد الشركة بمبلغ ' + amount + ' جنيه للمراجعة اليدوية. أكمل؟')) return;
         var btn = topupForm.querySelector('button[type="submit"]');
         var done = busy(btn, 'جاري إرسال الطلب...');
         api(base + '/topup-request', { method: 'POST', body: { amount: amount, amount_egp: amount } })

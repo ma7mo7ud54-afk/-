@@ -138,14 +138,15 @@
       'box-shadow:0 8px 24px rgba(0,0,0,.28)}',
       '.sikka-install-btn:active{transform:scale(.98)}',
       '.sikka-install-btn .sikka-install-dot{width:9px;height:9px;border-radius:50%;background:#A8173A;flex:none}',
-      '.sikka-install-close{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.22);',
+      '.sikka-install-close:focus-visible{outline:3px solid rgba(240,86,124,.72);outline-offset:3px}' +
+      '.sikka-install-close{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.22);',
       'background:rgba(23,17,20,.85);color:#fff;font-size:16px;line-height:1;cursor:pointer}',
       /* شاشة الراكب: شريط صغير أسفل شارة العلامة (top-left) فوق الخريطة،
          بعيد عن اللوحة السفلية وبطاقة نقطة الالتقاط في المنتصف. */
       '.sikka-install-wrap--ride{position:absolute;z-index:590;left:16px;',
       'top:calc(max(16px, env(safe-area-inset-top)) + 68px);margin:0;max-width:min(240px,62vw)}',
       '.sikka-install-wrap--ride .sikka-install-btn{padding:8px 12px;font-size:13px}',
-      '.sikka-install-wrap--ride .sikka-install-close{width:28px;height:28px;font-size:13px}',
+      '.sikka-install-wrap--ride .sikka-install-close{width:44px;height:44px;min-width:44px;min-height:44px;font-size:15px}',
       '#sideDrawer .sikka-install-wrap{max-width:none;margin:16px 0 4px}',
       '.sikka-push-wrap{margin:14px 0 4px}',
       '.sikka-push-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;',

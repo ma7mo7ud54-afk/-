@@ -61,6 +61,29 @@
       tabOverview: 'نظرة عامة', tabDriver: 'اشتغل سواق', tabOffers: 'العروض والدعوات',
       tabQuick: 'طلب سريع', tabAds: 'إعلانات محلية', tabShops: 'المحلات',
       tabRecurring: 'رحلات متكررة', tabRentals: 'تأجير بسواق', tabSettings: 'الإعدادات',
+      simpleTitle: 'عايز تعمل إيه؟', simpleSub: 'اختار مجموعة واحدة، وهنوريك الاختيارات اللي تخصها بس.',
+      simpleSearch: 'دوّر على خدمة…', simpleBack: 'رجوع', simpleAll: 'كل الخدمات',
+      simpleNoResults: 'مش لاقيين خدمة بالاسم ده. جرّب كلمة أبسط.',
+      groupRide: 'اطلب مشوار', groupRideSub: 'مشوار دلوقتي، طلب سريع، أو مواعيد ثابتة',
+      groupDeliver: 'وصّل حاجة', groupDeliverSub: 'طرد أو طلب من محل قريب',
+      groupMoney: 'عروض وفلوس', groupMoneySub: 'عروض، محفظة، اشتراكات ونقاط',
+      groupWork: 'اشتغل معانا', groupWorkSub: 'سواقة، توصيل، أو إعلان لنشاطك',
+      groupAccount: 'حسابي ومساعدة', groupAccountSub: 'بياناتك، الأمان، الدعم وشكل التطبيق',
+      rideNow: 'مشوار دلوقتي', rideNowSub: 'حدد رايح فين وشوف السعر قبل الطلب',
+      parcel: 'وصّل طرد', parcelSub: 'ابعت حاجة مع سواق وتابعها بكود استلام وتسليم',
+      shopOrders: 'طلباتي من المحلات', shopOrdersSub: 'تابع طلب الأكل أو الصيدلية أو السوبر ماركت',
+      wallet: 'المحفظة', walletSub: 'رصيدك وحركاتك وشحن المحفظة',
+      subscriptions: 'الاشتراكات', subscriptionsSub: 'خطط توفر عليك لو بتتحرك كتير',
+      advertise: 'أعلن عن نشاطك', advertiseSub: 'وصّل عرض محلك لعملاء Sikka القريبين',
+      account: 'حسابي', accountSub: 'اسمك وصورتك ومدينتك وبيانات العربية',
+      safety: 'الأمان', safetySub: 'جهة الطوارئ ومشاركة رحلتك',
+      support: 'الدعم', supportSub: 'كلمنا لو في مشكلة أو سؤال',
+      displayPrefs: 'اللغة وشكل التطبيق', displayPrefsSub: 'عربي أو إنجليزي، ليلي أو نهاري، وحجم الخط',
+      adminTools: 'أدوات الإدارة', adminToolsSub: 'للأدمن بس: عروض ومسابقات ومحلات وإعلانات',
+      newRecurring: 'رحلة متكررة جديدة', newRental: 'طلب عربية بسواق جديد',
+      confirmShop: 'هتبعت الطلب ده للمحل. راجع الأصناف والعنوان وطريقة الدفع قبل التأكيد.',
+      confirmRental: 'هتقبل عرض السواق ده وتثبت التأجير بالسعر المعروض. أكمل؟',
+      confirmAd: 'هتبعت طلب الإعلان بالميزانية اللي كتبتها، وهيتراجع قبل النشر. أكمل؟',
       ovDriverT: 'عندك عربية؟ اكسب من مشاويرك', ovDriverB: 'احسب دخلك المتوقع بشفافية وسجّل كسواق في دقايق.',
       ovOffersT: 'عروض أول رحلة ودعوات الأصحاب', ovOffersB: 'شوف العروض المتاحة ومسابقة الدعوات والصدارة.',
       ovShopsT: 'أكل وصيدلية وسوبر ماركت', ovShopsB: 'اطلب من محلات قريبة وتابع حالة طلبك خطوة بخطوة.',
@@ -154,6 +177,29 @@
       tabOverview: 'Overview', tabDriver: 'Drive & earn', tabOffers: 'Offers & invites',
       tabQuick: 'Quick order', tabAds: 'Local ads', tabShops: 'Shops',
       tabRecurring: 'Recurring rides', tabRentals: 'Car with driver', tabSettings: 'Settings',
+      simpleTitle: 'What would you like to do?', simpleSub: 'Pick one group and we will show only the choices that belong to it.',
+      simpleSearch: 'Search for a service…', simpleBack: 'Back', simpleAll: 'All services',
+      simpleNoResults: 'No service matches that search. Try a simpler word.',
+      groupRide: 'Order a ride', groupRideSub: 'Ride now, quick order, or fixed schedules',
+      groupDeliver: 'Send something', groupDeliverSub: 'A parcel or an order from a nearby shop',
+      groupMoney: 'Offers & money', groupMoneySub: 'Offers, wallet, subscriptions and points',
+      groupWork: 'Work with us', groupWorkSub: 'Driving, delivery, or advertising your business',
+      groupAccount: 'My account & help', groupAccountSub: 'Your details, safety, support and app appearance',
+      rideNow: 'Ride now', rideNowSub: 'Choose where you are going and see the price first',
+      parcel: 'Send a parcel', parcelSub: 'Send something with a driver and track it with pickup and delivery codes',
+      shopOrders: 'My shop orders', shopOrdersSub: 'Track food, pharmacy or supermarket orders',
+      wallet: 'Wallet', walletSub: 'Your balance, transactions and wallet top-up',
+      subscriptions: 'Subscriptions', subscriptionsSub: 'Plans that save money if you travel often',
+      advertise: 'Advertise your business', advertiseSub: 'Show your shop offer to nearby Sikka customers',
+      account: 'My account', accountSub: 'Your name, photo, city and car details',
+      safety: 'Safety', safetySub: 'Emergency contact and trip sharing',
+      support: 'Support', supportSub: 'Talk to us if you have a problem or question',
+      displayPrefs: 'Language & appearance', displayPrefsSub: 'Arabic or English, dark or light, and font size',
+      adminTools: 'Admin tools', adminToolsSub: 'Admin only: offers, contests, shops and ads',
+      newRecurring: 'New recurring ride', newRental: 'New car-with-driver request',
+      confirmShop: 'You are about to send this order to the shop. Check the items, address and payment method before confirming.',
+      confirmRental: 'Accept this driver offer and confirm the rental at the shown price?',
+      confirmAd: 'Send this ad request with the budget you entered? It will be reviewed before publishing.',
       ovDriverT: 'Own a car? Earn from your trips', ovDriverB: 'Estimate your earnings transparently and register as a driver in minutes.',
       ovOffersT: 'First-ride offers & friend invites', ovOffersB: 'See available offers, the invite contest and the leaderboard.',
       ovShopsT: 'Food, pharmacy & supermarket', ovShopsB: 'Order from nearby shops and track your order step by step.',
@@ -375,7 +421,7 @@
   settings.font = settings.font === 'large' ? 'large' : 'normal';
 
   var state = {
-    tab: 'overview', open: false, loaded: false, loading: false,
+    tab: 'overview', group: null, history: [], settingsView: 'prefs', open: false, loaded: false, loading: false,
     pub: null, my: null, quick: null, pubError: false, myError: false,
     shopCategory: 'all', openShopId: null, cart: {}, cartShop: null,
     seenImpressions: {}
@@ -559,6 +605,101 @@
     ['quick', 'tabQuick'], ['ads', 'tabAds'], ['shops', 'tabShops'],
     ['recurring', 'tabRecurring'], ['rentals', 'tabRentals'], ['settings', 'tabSettings']
   ];
+  var GROUPS = [
+    { id: 'ride', icon: '🚗', title: 'groupRide', sub: 'groupRideSub', choices: [
+      { icon: '📍', title: 'rideNow', sub: 'rideNowSub', action: 'ride-now' },
+      { icon: '⚡', title: 'quickTitle', sub: 'quickLead', tab: 'quick' },
+      { icon: '🗓️', title: 'recTitle', sub: 'recLead', tab: 'recurring' },
+      { icon: '🚙', title: 'rentTitle', sub: 'rentLead', tab: 'rentals' }
+    ] },
+    { id: 'deliver', icon: '📦', title: 'groupDeliver', sub: 'groupDeliverSub', choices: [
+      { icon: '📦', title: 'parcel', sub: 'parcelSub', growth: 'deliveries' },
+      { icon: '🛒', title: 'shopsTitle', sub: 'shopsLead', tab: 'shops' },
+      { icon: '🧾', title: 'shopOrders', sub: 'shopOrdersSub', tab: 'shops', anchor: 'orders' }
+    ] },
+    { id: 'money', icon: '🎁', title: 'groupMoney', sub: 'groupMoneySub', choices: [
+      { icon: '🎁', title: 'offTitle', sub: 'ovOffersB', tab: 'offers' },
+      { icon: '👛', title: 'wallet', sub: 'walletSub', drawer: 'wallet' },
+      { icon: '⭐', title: 'subscriptions', sub: 'subscriptionsSub', growth: 'subscriptions' }
+    ] },
+    { id: 'work', icon: '💼', title: 'groupWork', sub: 'groupWorkSub', choices: [
+      { icon: '🚕', title: 'drvTitle', sub: 'ovDriverB', tab: 'driver' },
+      { icon: '📣', title: 'advertise', sub: 'advertiseSub', tab: 'ads' },
+      { icon: '🚙', title: 'rentOpen', sub: 'rentLead', tab: 'rentals', anchor: 'open-rentals' }
+    ] },
+    { id: 'account', icon: '👤', title: 'groupAccount', sub: 'groupAccountSub', choices: [
+      { icon: '👤', title: 'account', sub: 'accountSub', screen: 'settings' },
+      { icon: '🛡️', title: 'safety', sub: 'safetySub', screen: 'safety' },
+      { icon: '💬', title: 'support', sub: 'supportSub', screen: 'support' },
+      { icon: '🌙', title: 'displayPrefs', sub: 'displayPrefsSub', tab: 'settings', settingsView: 'prefs' }
+    ] }
+  ];
+  var TAB_GROUP = {
+    quick: 'ride', recurring: 'ride', rentals: 'ride', shops: 'deliver',
+    offers: 'money', driver: 'work', ads: 'work', settings: 'account'
+  };
+  function groupById(id) {
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].id === id) return GROUPS[i];
+    return null;
+  }
+  function choicesForGroup(group) {
+    var choices = (group.choices || []).filter(function (choice) {
+      if (choice.growth) return Boolean(document.querySelector('[data-growth-open="' + choice.growth + '"]'));
+      if (choice.drawer) return Boolean(document.querySelector('[data-drawer-action="' + choice.drawer + '"]'));
+      return true;
+    });
+    if (group.id === 'account' && me() && me().role === 'admin') {
+      choices.push({ icon: '🛠️', title: 'adminTools', sub: 'adminToolsSub', tab: 'settings', settingsView: 'admin' });
+    }
+    return choices;
+  }
+  function navigateTab(tab, options) {
+    options = options || {};
+    if (tab === 'overview') {
+      state.tab = 'overview'; state.group = null; state.history = [];
+    } else {
+      state.group = options.group || TAB_GROUP[tab] || state.group;
+      state.tab = tab;
+      state.settingsView = options.settingsView || (tab === 'settings' ? 'prefs' : state.settingsView);
+      state.history = ['overview'];
+      if (state.group) state.history.push('group:' + state.group);
+    }
+    renderPanel(); loadData();
+    if (options.anchor) {
+      setTimeout(function () {
+        var target = document.querySelector('[data-exp-anchor="' + options.anchor + '"]');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    }
+  }
+  function goBack() {
+    var previous = state.history.pop();
+    if (!previous) { closePanel(); return; }
+    if (previous === 'overview') {
+      state.tab = 'overview'; state.group = null;
+    } else if (previous.indexOf('group:') === 0) {
+      state.tab = 'overview'; state.group = previous.slice(6);
+    }
+    renderPanel();
+  }
+  function runChoice(choice) {
+    if (choice.tab) {
+      navigateTab(choice.tab, { group: state.group, anchor: choice.anchor, settingsView: choice.settingsView });
+      return;
+    }
+    closePanel();
+    if (choice.action === 'ride-now') { goScreen(isAuthed() ? 'ride' : 'login'); return; }
+    if (choice.screen) { goScreen(isAuthed() ? choice.screen : 'login'); return; }
+    if (choice.growth) {
+      var growthBtn = document.querySelector('[data-growth-open="' + choice.growth + '"]');
+      if (growthBtn) growthBtn.click();
+      return;
+    }
+    if (choice.drawer) {
+      var drawerBtn = document.querySelector('[data-drawer-action="' + choice.drawer + '"]');
+      if (drawerBtn) drawerBtn.click();
+    }
+  }
 
   function ensureRoot() {
     var root = document.getElementById('expansionRoot');
@@ -571,7 +712,7 @@
       root.innerHTML =
         '<div class="exp-overlay" hidden>' +
           '<div class="exp-panel" role="dialog" aria-modal="true" aria-label="' + esc(t('discover')) + '">' +
-            '<div class="exp-head"><h2></h2>' +
+            '<div class="exp-head"><button type="button" class="exp-icon-btn" data-exp-back hidden aria-label="' + esc(t('simpleBack')) + '">→</button><h2></h2>' +
               '<button type="button" class="exp-icon-btn" data-exp-close aria-label="' + esc(t('close')) + '">✕</button>' +
             '</div>' +
             '<nav class="exp-tabs" role="tablist"></nav>' +
@@ -579,6 +720,7 @@
           '</div>' +
         '</div>';
       root.querySelector('[data-exp-close]').addEventListener('click', closePanel);
+      root.querySelector('[data-exp-back]').addEventListener('click', goBack);
       root.querySelector('.exp-overlay').addEventListener('click', function (e) {
         if (e.target === e.currentTarget) closePanel();
       });
@@ -596,7 +738,12 @@
   }
   function openPanel(tab) {
     ensureRoot();
-    if (tab) state.tab = tab;
+    if (tab) {
+      state.tab = tab;
+      state.group = tab === 'overview' ? null : (TAB_GROUP[tab] || null);
+      state.history = tab === 'overview' ? [] : ['overview'].concat(state.group ? ['group:' + state.group] : []);
+      if (tab === 'settings') state.settingsView = 'prefs';
+    }
     state.open = true;
     var overlay = $('#expansionRoot .exp-overlay');
     overlay.hidden = false;
@@ -613,7 +760,7 @@
     document.body.style.overflow = '';
   }
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && state.open) closePanel();
+    if (e.key === 'Escape' && state.open) { if (state.history.length) goBack(); else closePanel(); }
   });
   document.addEventListener('click', function (e) {
     var opener = e.target.closest && e.target.closest('[data-expansion-open]');
@@ -625,18 +772,35 @@
 
   function renderPanel() {
     var root = ensureRoot();
-    root.querySelector('.exp-head h2').innerHTML =
-      esc(t('discover')) + '<small>' + esc(t('discoverSub')) + '</small>';
+    var group = groupById(state.group);
+    var title = state.tab === 'overview'
+      ? (group ? t(group.title) : t('simpleTitle'))
+      : t((TABS.filter(function (pair) { return pair[0] === state.tab; })[0] || ['overview', 'tabOverview'])[1]);
+    var subtitle = state.tab === 'overview'
+      ? (group ? t(group.sub) : t('simpleSub'))
+      : (group ? t(group.title) : t('discoverSub'));
+    root.querySelector('.exp-head h2').innerHTML = esc(title) + '<small>' + esc(subtitle) + '</small>';
+    var back = root.querySelector('[data-exp-back]');
+    if (back) {
+      back.hidden = !state.history.length;
+      back.setAttribute('aria-label', t('simpleBack'));
+    }
     var tabs = root.querySelector('.exp-tabs');
-    tabs.innerHTML = TABS.map(function (pair) {
-      return '<button type="button" class="exp-tab" role="tab" data-exp-tab="' + pair[0] + '"' +
-        ' aria-selected="' + (state.tab === pair[0]) + '">' + esc(t(pair[1])) + '</button>';
+    var siblings = [];
+    if (state.tab !== 'overview' && group) {
+      choicesForGroup(group).forEach(function (choice) {
+        if (choice.tab && siblings.indexOf(choice.tab) < 0) siblings.push(choice.tab);
+      });
+    }
+    tabs.className = 'exp-tabs' + (siblings.length > 1 ? ' simple-subnav' : '');
+    tabs.innerHTML = siblings.map(function (tab) {
+      var pair = TABS.filter(function (item) { return item[0] === tab; })[0] || [tab, tab];
+      return '<button type="button" class="exp-tab" role="tab" data-exp-tab="' + tab + '"' +
+        ' aria-selected="' + (state.tab === tab) + '">' + esc(t(pair[1])) + '</button>';
     }).join('');
     $all('[data-exp-tab]', tabs).forEach(function (btn) {
       btn.addEventListener('click', function () {
-        state.tab = btn.getAttribute('data-exp-tab');
-        renderPanel();
-        loadData();
+        navigateTab(btn.getAttribute('data-exp-tab'), { group: state.group });
       });
     });
     var body = root.querySelector('.exp-body');
@@ -733,35 +897,74 @@
       Promise.resolve()
         .then(function () { return handler(new FormData(form)); })
         .then(function () { toast(t('done')); refresh(); })
-        .catch(function (err) { toast(friendlyError(err)); })
+        .catch(function (err) { if (!err || err.message !== 'cancelled') toast(friendlyError(err)); })
         .then(function () { if (btn) btn.disabled = false; });
     });
   }
 
   /* ----------------------------- overview ----------------------------- */
   function renderOverview(el) {
-    sectionHead(el, 'discover', 'discoverSub');
-    var cards = [
-      ['driver', 'ovDriverT', 'ovDriverB'], ['offers', 'ovOffersT', 'ovOffersB'],
-      ['shops', 'ovShopsT', 'ovShopsB'], ['rentals', 'ovRentalsT', 'ovRentalsB'],
-      ['quick', 'quickTitle', 'quickLead'], ['recurring', 'recTitle', 'recLead'],
-      ['ads', 'adsTitle', 'adsLead'], ['settings', 'setTitle', 'setNote']
-    ];
+    var group = groupById(state.group);
+    if (!group) {
+      var search = document.createElement('label');
+      search.className = 'simple-search';
+      search.innerHTML = '<span aria-hidden="true">⌕</span>' +
+        '<input type="search" data-exp-service-search placeholder="' + esc(t('simpleSearch')) +
+        '" aria-label="' + esc(t('simpleSearch')) + '" autocomplete="off">';
+      el.appendChild(search);
+    }
+
     var grid = document.createElement('div');
-    grid.className = 'exp-grid exp-grid-2';
-    grid.innerHTML = cards.map(function (c) {
-      return '<article class="exp-card"><h4>' + esc(t(c[1])) + '</h4><p>' + esc(t(c[2])) + '</p>' +
-        '<button type="button" class="exp-btn exp-btn-small" data-exp-goto="' + c[0] + '">' +
-        esc(t('open')) + '</button></article>';
-    }).join('');
+    grid.className = group ? 'simple-subgrid' : 'simple-group-grid';
     el.appendChild(grid);
-    $all('[data-exp-goto]', grid).forEach(function (btn) {
-      btn.addEventListener('click', function () { state.tab = btn.getAttribute('data-exp-goto'); renderPanel(); loadData(); });
-    });
-    var promoHost = document.createElement('div');
-    promoHost.setAttribute('data-expansion-slot', 'panel');
-    el.appendChild(promoHost);
-    renderPromoInto(promoHost, 'panel');
+
+    function draw(query) {
+      query = String(query || '').trim().toLowerCase();
+      var cards = [];
+      if (!group) {
+        GROUPS.forEach(function (item) {
+          var haystack = (t(item.title) + ' ' + t(item.sub) + ' ' +
+            choicesForGroup(item).map(function (c) { return t(c.title) + ' ' + t(c.sub); }).join(' ')).toLowerCase();
+          if (!query || haystack.indexOf(query) >= 0) {
+            cards.push({ group: item, icon: item.icon, title: item.title, sub: item.sub });
+          }
+        });
+      } else {
+        choicesForGroup(group).forEach(function (choice) {
+          cards.push({ choice: choice, icon: choice.icon, title: choice.title, sub: choice.sub });
+        });
+      }
+      if (!cards.length) {
+        grid.innerHTML = '<p class="simple-empty-search">' + esc(t('simpleNoResults')) + '</p>';
+        return;
+      }
+      grid.innerHTML = cards.map(function (card, index) {
+        return '<button type="button" class="' + (group ? 'simple-choice-card' : 'simple-group-card') +
+          '" data-exp-simple-card="' + index + '">' +
+          '<span class="simple-icon" aria-hidden="true">' + esc(card.icon) + '</span>' +
+          (group
+            ? '<span><strong>' + esc(t(card.title)) + '</strong><small>' + esc(t(card.sub)) + '</small></span>'
+            : '<strong>' + esc(t(card.title)) + '</strong><small>' + esc(t(card.sub)) + '</small>') +
+          '<span class="simple-arrow" aria-hidden="true">' + (settings.lang === 'en' ? '›' : '‹') + '</span>' +
+          '</button>';
+      }).join('');
+      $all('[data-exp-simple-card]', grid).forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var card = cards[Number(btn.getAttribute('data-exp-simple-card'))];
+          if (!card) return;
+          if (card.group) {
+            state.group = card.group.id;
+            state.history = ['overview'];
+            renderPanel();
+          } else {
+            runChoice(card.choice);
+          }
+        });
+      });
+    }
+    draw('');
+    var searchInput = el.querySelector('[data-exp-service-search]');
+    if (searchInput) searchInput.addEventListener('input', function () { draw(searchInput.value); });
   }
 
   /* ------------------------------ driver ------------------------------ */
@@ -1101,9 +1304,9 @@
     el.appendChild(host);
     observeAds();
 
-    var req = document.createElement('div');
-    req.className = 'exp-card';
-    req.innerHTML = '<h4>' + esc(t('adsRequest')) + '</h4>' +
+    var req = document.createElement('details');
+    req.className = 'exp-disclosure';
+    req.innerHTML = '<summary>' + esc(t('adsRequest')) + '</summary><div class="exp-disclosure-body">' +
       '<form class="exp-form" data-exp-ad-form>' +
         '<div class="exp-form-2">' +
           field('business_name', t('adsBusiness'), 'text', '', 'required maxlength="100"') +
@@ -1124,10 +1327,11 @@
         '<label class="exp-field">' + esc(t('adsBody')) +
           '<textarea name="body" rows="3" maxlength="500"></textarea></label>' +
         '<button type="submit" class="exp-btn">' + esc(t('adsSend')) + '</button>' +
-      '</form>';
+      '</form></div>';
     el.appendChild(req);
     requireLogin(req); if (true) { // submit stays bound: unauthenticated submit gets a friendly API error, never a page reload
       submitForm(req.querySelector('[data-exp-ad-form]'), function (fd) {
+        if (!window.confirm(t('confirmAd'))) return Promise.reject(new Error('cancelled'));
         return api(API + '/ads', { method: 'POST', body: {
           business_name: fd.get('business_name'), title: fd.get('title'),
           body: fd.get('body'), city: fd.get('city'), phone: fd.get('phone'),
@@ -1192,7 +1396,7 @@
     visible.forEach(function (shop) { host.appendChild(shopCard(shop)); });
     el.appendChild(host);
     el.appendChild(cartCard());
-    el.appendChild(myOrdersCard());
+    var ordersCard = myOrdersCard(); ordersCard.setAttribute('data-exp-anchor', 'orders'); el.appendChild(ordersCard);
     el.appendChild(shopOpsCard());
   }
   function shopCard(shop) {
@@ -1281,11 +1485,7 @@
   function cartCard() {
     var wrap = document.createElement('div');
     var items = cartItems();
-    if (!items.length) {
-      wrap.innerHTML = '<div class="exp-card"><h4>' + esc(t('cart')) + '</h4><p>' +
-        esc(t('cartEmpty')) + '</p></div>';
-      return wrap;
-    }
+    if (!items.length) return wrap;
     var total = cartTotalCents(items);
     var card = document.createElement('div');
     card.className = 'exp-cart-bar';
@@ -1311,6 +1511,7 @@
     wrap.appendChild(card);
     requireLogin(card); if (true) { // submit stays bound: unauthenticated submit gets a friendly API error, never a page reload
       submitForm(card.querySelector('[data-exp-checkout]'), function (fd) {
+        if (!window.confirm(t('confirmShop'))) return Promise.reject(new Error('cancelled'));
         return api(API + '/shop-orders', { method: 'POST', body: {
           shop_id: state.cartShop && state.cartShop.id,
           items: items.map(function (it) {
@@ -1461,9 +1662,9 @@
   }
   function renderRecurring(el) {
     sectionHead(el, 'recTitle', 'recLead');
-    var formCard = document.createElement('div');
-    formCard.className = 'exp-card';
-    formCard.innerHTML =
+    var formCard = document.createElement('details');
+    formCard.className = 'exp-disclosure';
+    formCard.innerHTML = '<summary>' + esc(t('newRecurring')) + '</summary><div class="exp-disclosure-body">' +
       '<form class="exp-form" data-exp-rec-form>' +
         '<label class="exp-field">' + esc(t('recKind')) +
           '<select name="kind">' +
@@ -1490,7 +1691,7 @@
           '</div></div>' +
         field('notes', t('recNotes'), 'text', '', 'maxlength="300"') +
         '<button type="submit" class="exp-btn">' + esc(t('recCreate')) + '</button>' +
-      '</form>';
+      '</form></div>';
     el.appendChild(formCard);
     $all('[data-exp-day]', formCard).forEach(function (chip) {
       chip.addEventListener('click', function () {
@@ -1608,6 +1809,7 @@
         }).join('');
       $all('[data-exp-accept]', offersHost).forEach(function (btn) {
         btn.addEventListener('click', function () {
+          if (!window.confirm(t('confirmRental'))) return;
           btn.disabled = true;
           api(API + '/rentals/' + encodeURIComponent(rental.id) + '/offers/' +
             encodeURIComponent(btn.getAttribute('data-exp-accept')) + '/accept',
@@ -1646,6 +1848,7 @@
         btn.className = 'exp-btn exp-btn-small exp-btn-ghost';
         btn.textContent = t(pair[1]);
         btn.addEventListener('click', function () {
+          if (!window.confirm(t('confirmRental'))) return;
           btn.disabled = true;
           api(API + '/rentals/' + encodeURIComponent(rental.id) + '/' + pair[0],
             { method: 'POST', body: {} })
@@ -1660,9 +1863,9 @@
   function renderRentals(el) {
     sectionHead(el, 'rentTitle', 'rentLead');
     statusBox(el);
-    var formCard = document.createElement('div');
-    formCard.className = 'exp-card';
-    formCard.innerHTML =
+    var formCard = document.createElement('details');
+    formCard.className = 'exp-disclosure';
+    formCard.innerHTML = '<summary>' + esc(t('newRental')) + '</summary><div class="exp-disclosure-body">' +
       '<form class="exp-form" data-exp-rent-form>' +
         '<div class="exp-form-2">' +
           field('city', t('rentCity'), 'text', '', 'required maxlength="60"') +
@@ -1677,7 +1880,7 @@
         '<label class="exp-field">' + esc(t('paymentMethod')) +
           '<select name="payment_method"><option value="cash">' + esc(t('payCash')) + '</option><option value="wallet">' + esc(t('payWallet')) + '</option></select></label>' +
         '<button type="submit" class="exp-btn">' + esc(t('rentCreate')) + '</button>' +
-      '</form>';
+      '</form></div>';
     el.appendChild(formCard);
     requireLogin(formCard); if (true) { // submit stays bound: unauthenticated submit gets a friendly API error, never a page reload
       submitForm(formCard.querySelector('[data-exp-rent-form]'), function (fd) {
@@ -1719,7 +1922,7 @@
     open = open.filter(function (r) { return !myIds[String(r.id)]; });
     if (open.length) {
       var openHost = document.createElement('div');
-      openHost.innerHTML = '<h4 style="margin:6px 0 10px">' + esc(t('rentOpen')) + '</h4>';
+      openHost.setAttribute('data-exp-anchor', 'open-rentals'); openHost.innerHTML = '<h4 style="margin:6px 0 10px">' + esc(t('rentOpen')) + '</h4>';
       open.forEach(function (r) { openHost.appendChild(rentalCard(r, false)); });
       el.appendChild(openHost);
     }
@@ -1797,7 +2000,12 @@
     return wrap;
   }
   function renderSettings(el) {
-    sectionHead(el, 'setTitle', null);
+    if (state.settingsView === 'admin' && me() && me().role === 'admin') {
+      sectionHead(el, 'adminTools', 'adminToolsSub');
+      el.appendChild(adminCard());
+      return;
+    }
+    sectionHead(el, 'displayPrefs', 'displayPrefsSub');
     el.appendChild(segmented('setLang', [['ar', 'العربية'], ['en', 'English']], settings.lang,
       function (v) { settings.lang = v; applySettings(true); }));
     el.appendChild(segmented('setTheme', [['light', t('setLight')], ['dark', t('setDark')]], settings.theme,
@@ -1808,7 +2016,6 @@
     note.className = 'exp-note';
     note.textContent = t('setNote');
     el.appendChild(note);
-    el.appendChild(adminCard());
   }
 
   /* --------------------------- promo spaces ---------------------------- */

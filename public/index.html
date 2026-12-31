@@ -48,6 +48,7 @@
   <noscript><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /></noscript>
   <link rel="preload" as="style" href="css/features.css" onload="this.onload=null;this.rel='stylesheet'" />
   <noscript><link rel="stylesheet" href="css/features.css" /></noscript>
+  <link rel="stylesheet" href="css/simple-ui.css" />
   <script>
     // لو فيه جلسة محفوظة، اخفي الـlanding من أول رسم لحد ما app.js يتحقق
     // منها ويدخل المستخدم لشاشته مباشرة من غير وميض صفحة تعريفية.
@@ -109,7 +110,7 @@
         <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8 9.5h8M8 13h5"/></svg></span>
         <span>الدعم</span>
       </button>
-      <button type="button" class="drawer-item" data-growth-open="deliveries">
+      <button type="button" class="drawer-item" data-growth-open="overview">
         <span class="drawer-icon"><svg viewBox="0 0 24 24"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg></span>
         <span>خدمات Sikka</span>
       </button>
@@ -176,8 +177,8 @@
             <button class="landing-install-btn" type="button" id="landingInstallBtn">
               <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
             </button>
-            <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
-              <span>خدمات Sikka<small>توصيل طرود · اشتراكات · حسابات شركات · شحن محفظة</small></span>
+            <button class="growth-hub-entry" type="button" data-growth-open="overview">
+              <span>خدمات Sikka<small>اختار اللي محتاجه: توصيل، اشتراك، محفظة، أو شغل</small></span>
               <span class="growth-hub-arrow" aria-hidden="true">‹</span>
             </button>
             <button class="growth-hub-entry" type="button" data-expansion-open="overview">
@@ -666,8 +667,8 @@
           </div>
           <button class="btn-primary rider-request" id="requestBtn" disabled>اطلب سكة</button>
         </div>
-        <button class="growth-hub-entry" type="button" data-growth-open="deliveries">
-          <span>خدمات Sikka<small>وصّل طرد، اشترك، أو اشحن محفظتك</small></span>
+        <button class="growth-hub-entry" type="button" data-growth-open="overview">
+          <span>خدمات Sikka<small>وصّل حاجة، اشترك، أو اشحن محفظتك</small></span>
           <span class="growth-hub-arrow" aria-hidden="true">‹</span>
         </button>
         <div class="growth-slot" id="growthRiderSheetSlot" data-growth-placement="rider_sheet" hidden></div>
@@ -966,5 +967,6 @@
   <script defer src="js/growth.js"></script>
   <script defer src="js/expansion.js"></script>
   <script defer src="js/home-dashboard.js"></script>
+  <script defer src="js/simple-ui.js"></script>
 </body>
 </html>

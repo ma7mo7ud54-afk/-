@@ -339,8 +339,8 @@
   const FEATURE_GROUPS = {
     money: ['featMoneyDetails', 'featWithdrawDetails'],
     family: ['featFamilyDetails', 'featFavoritesDetails'],
-    safety: ['featSafetyDetails', 'featLostDetails', 'featVerificationDetails'],
-    demand: ['featDemandDetails'],
+    safety: ['featSafetyDetails', 'featLostDetails'],
+    demand: ['featDemandDetails', 'featVerificationDetails'],
   };
 
   function buildHub() {
@@ -354,20 +354,20 @@
         <button class="feat-back" id="featHubBack" type="button" aria-label="رجوع">→</button>
         <div class="feat-hero-text">
           <span class="feat-eyebrow">Sikka Safe Speed</span>
-          <h2>مزايا Sikka المتقدمة</h2>
-          <p>الفلوس والولاء، العائلة والمفضلة، والأمان — كلها في مكان واحد.</p>
+          <h2>عايز تعمل إيه؟</h2>
+          <p>اختار مجموعة واحدة، وهنفتح لك اللي يخصها بس.</p>
         </div>
         <button class="feat-btn feat-btn-ghost" id="featRefreshAll" type="button">تحديث</button>
       </header>
 
       <nav class="feat-chip-nav" aria-label="أقسام المزايا">
-        <button type="button" data-open-feature="money">السعر والولاء</button>
-        <button type="button" data-open-feature="family">العائلة والمفضلة</button>
-        <button type="button" data-open-feature="safety">الأمان المتقدم</button>
-        <button type="button" data-open-feature="demand">مناطق الطلب العالي</button>
+        <button type="button" data-open-feature="money"><strong>🎁 عروض وفلوس</strong><small>المحفظة والنقاط والدعوات والسحب</small></button>
+        <button type="button" data-open-feature="family"><strong>👨‍👩‍👧 العائلة والمفضلة</strong><small>ادفع لحد من عيلتك واختار سواقك المفضل</small></button>
+        <button type="button" data-open-feature="safety"><strong>🛡️ الأمان والحاجات المفقودة</strong><small>تنبيهات وبلاغات وتقسيم الأجرة</small></button>
+        <button type="button" data-open-feature="demand" data-driver-only><strong>🚕 اشتغل كسواق</strong><small>مناطق الطلب العالي وتوثيق السواق</small></button>
       </nav>
 
-      <details class="feat-details" id="featMoneyDetails" data-feature-section="money" open>
+      <details class="feat-details" id="featMoneyDetails" data-feature-section="money">
         <summary><span>المحفظة ونقاط الولاء والإحالة</span><small>رصيدك ومكافآتك</small></summary>
         <div class="feat-details-body">
           <div id="featMoneyStats"></div>
@@ -527,6 +527,13 @@
     $('#featRefreshAll', hub).addEventListener('click', (event) => {
       withBusy(event.currentTarget, () => loadHub(true), 'جاري التحديث...');
     });
+    const user = window.currentUser || {};
+    const isDriver = user.role === 'driver' || user.role === 'admin' || Boolean(user.is_driver);
+    $all('[data-driver-only]', hub).forEach((node) => { node.hidden = !isDriver; });
+    const verification = document.getElementById('featVerificationDetails');
+    if (verification) verification.hidden = !isDriver;
+    const demand = document.getElementById('featDemandDetails');
+    if (demand) demand.hidden = !isDriver;
     $all('[data-open-feature]', hub).forEach((chip) => {
       chip.addEventListener('click', () => openFeatureGroup(chip.dataset.openFeature, true));
     });
@@ -551,9 +558,13 @@
 
   function openFeatureGroup(group, scroll) {
     const ids = FEATURE_GROUPS[group] || FEATURE_GROUPS.money;
-    ids.forEach((id) => {
-      const details = document.getElementById(id);
-      if (details) details.open = true;
+    $all('[data-open-feature]').forEach((chip) => {
+      const active = chip.dataset.openFeature === group;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-pressed', String(active));
+    });
+    $all('details.feat-details').forEach((details) => {
+      details.open = ids.includes(details.id) && !details.hidden;
     });
     if (scroll) {
       const first = document.getElementById(ids[0]);
@@ -565,7 +576,7 @@
     buildHub();
     closeDrawer();
     goScreen('featuresHub');
-    openFeatureGroup(group || 'money', true);
+    if (group) openFeatureGroup(group, true);
     loadHub(false);
   }
 
@@ -753,6 +764,7 @@
       return;
     }
     if (!walletNumber) { toast('اكتب رقم المحفظة أو حساب إنستاباي.'); return; }
+    if (!window.confirm('هتبعت طلب سحب ' + amount + ' جنيه إلى ' + (PROVIDER_TEXT[provider] || provider) + ' على ' + walletNumber + '. راجع الرقم كويس، أكمل؟')) return;
 
     const submit = event.currentTarget.querySelector('[type="submit"]');
     await withBusy(submit, async () => {
@@ -1476,6 +1488,7 @@
       const mine = shareIsMine(share);
       if (share.id && !['paid', 'completed', 'cancelled'].includes(status) && mine !== false) {
         row.appendChild(button(mine ? 'ادفع حصتي' : 'دفع الحصة', 'feat-btn feat-btn-primary feat-btn-small', async (event) => {
+          if (!window.confirm('هتدفع حصتك من الأجرة من محفظة Sikka. أكمل؟')) return;
           await withBusy(event.currentTarget, async () => {
             try {
               await api('/api/split-shares/' + encodeURIComponent(share.id) + '/pay', { method: 'POST', body: {} });
