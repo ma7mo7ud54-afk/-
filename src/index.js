@@ -203,7 +203,9 @@ app.use(express.static(path.join(__dirname, '..', 'public'), {
     } else if (/\.(?:png|jpe?g|webp|gif|ico)$/i.test(name)) {
       res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
     } else if (/\.(?:css|js|svg)$/i.test(name)) {
-      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      // no-cache (إعادة تحقق) مش max-age: كاش HTTP على الموبايل كان
+      // بيخدم JS/CSS قديم لمدة ساعة حتى بعد ما النسخة الجديدة نزلت.
+      res.setHeader('Cache-Control', 'no-cache');
     }
   },
 }));

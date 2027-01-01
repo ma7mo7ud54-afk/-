@@ -7,28 +7,31 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v50';
+var CACHE_VERSION = 'v51';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
-  'الخريطة بقت خريطة مصر بس: ما بتطلعش بره مصر وأقل زوم بيبين مصر كلها.',
-  'بحث الأماكن بقى داخل مصر بس.',
+  'التحديثات بقت تنزل على الموبايل على طول من غير ما تفضل على نسخة قديمة.',
+  'صوت العربية بقى مع عربية كارت الترحيب الأزرق في الرئيسية بعد ما تدخل حسابك.',
 ];
 
+/* كل ملف مرقّم برقم الإصدار: الموبايل ما يقدرش يخدم نسخة قديمة من
+   كاش HTTP، والـprecache صغير ومركّز على الأساسي عشان التثبيت ما يعلقش
+   على شبكة بطيئة ويأخر تفعيل النسخة الجديدة. */
 var PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/assets/ride-car-real.webp',
-  '/css/bundle.css?v=50',
-  '/js/app.js',
-  '/js/session-bootstrap.js',
-  '/js/landing-sounds.js?v=50',
-  '/cities/',
+  '/css/bundle.css?v=51',
+  '/js/app.js?v=51',
+  '/js/session-bootstrap.js?v=51',
+  '/js/pwa.js?v=51',
+  '/js/notification-sound.js?v=51',
+  '/js/landing-sounds.js?v=51',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
@@ -47,6 +50,10 @@ function isStaticAsset(pathname) {
 }
 
 self.addEventListener('install', function (event) {
+  // تفعيل فوري من أول لحظة: ما نستناش الـprecache يخلص، عشان على
+  // الموبايل بشبكة بطيئة النسخة الجديدة ما تفضلش مستنية والعميل
+  // شايف القديمة. الكاش القديم بيتمسح في activate.
+  self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {
       // كل أصل لوحده عشان فشل واحد ما يوقعش التثبيت كله.
@@ -55,9 +62,6 @@ self.addEventListener('install', function (event) {
         return cache.add(new Request(url, { cache: 'reload' }))
           .catch(function () { /* هيتخزن عند أول طلب */ });
       }));
-    }).then(function () {
-      // تفعيل فوري: النسخة الجديدة ما تستناش، والكاش القديم يتمسح في activate.
-      return self.skipWaiting();
     })
   );
 });
@@ -142,7 +146,9 @@ self.addEventListener('fetch', function (event) {
         return cache.match(request);
       }).then(function (cached) {
         if (cached) return cached;
-        return fetch(request).then(function (response) {
+        // no-cache: نتحقق من السيرفر بدل ما كاش HTTP على الموبايل
+        // يرجّع ملف JS/CSS قديم بعد ما الكاش القديم اتمسح.
+        return fetch(request, { cache: 'no-cache' }).then(function (response) {
           if (response && response.ok) {
             var copy = response.clone();
             caches.open(STATIC_CACHE).then(function (cache) {

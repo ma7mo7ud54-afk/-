@@ -5031,3 +5031,18 @@ html.sikka-splashing .landing-wheel,html.sikka-splashing .landing-smoke{animatio
 @media (max-width:767px){
   #landing .landing-hero-visual .landing-car-wrap{width:min(310px,92%);margin-top:4px}
 }
+
+/* عربية كارت الترحيب الأزرق: تدخل من اليمين ماشية لقدام وتقف مع
+   الفرامل والزمارة (نفس خط زمن الصوت: دخول 1.15 ثانية ثم وقوف). */
+.home-hero-car{cursor:pointer}
+.home-hero-car.home-car-arriving{animation:sikka-home-car-in 1.15s cubic-bezier(.16,.84,.3,1) both}
+@keyframes sikka-home-car-in{
+  0%{transform:translateX(55%) scale(.96);opacity:0}
+  18%{opacity:1}
+  78%{transform:translateX(-1.5%) scale(1)}
+  88%{transform:translateX(.6%)}
+  100%{transform:translateX(0) scale(1);opacity:1}
+}
+@media (prefers-reduced-motion: reduce){
+  .home-hero-car.home-car-arriving{animation:none}
+}

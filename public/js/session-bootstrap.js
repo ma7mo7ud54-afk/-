@@ -28,7 +28,10 @@
     root.classList.add('sikka-splash-leaving');
     // تسلسل الوصول: موتور مع دخول العربية، وفرامل وزمارة مرتين أول ما
     // تقف على طول مع بعض من غير فاصل، وبعدها اللوجو و«سيارتك جاهزة».
-    if (document.getElementById('landing')) {
+    // اللي ما سجلش قبل كده الصوت مع عربية الخانة الحمرا في صفحة البداية،
+    // والمسجل دخوله صوته مع عربية الخانة الزرقة في الرئيسية (notification-sound.js)
+    // فما نشغّلش صوت البداية له عشان ما يتكررش مرتين.
+    if (!hasToken && document.getElementById('landing')) {
       playArrivalSounds().then(function (played) {
         if (played) return;
         var onFirstTouch = function () { playHornTwice(); };
@@ -54,7 +57,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=50';
+  bundle.href = 'css/bundle.css?v=51';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -87,7 +90,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=50';
+      script.src = 'js/landing-sounds.js?v=51';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
@@ -167,6 +170,10 @@
   function enter() {
     if (entered) return;
     entered = true;
+    // نبلّغ باقي المنصة إن المستخدم دخل بضغطته (الصوت بقى مسموح)،
+    // فعربية كارت الترحيب الأزرق تشغّل صوتها أول ما الرئيسية تظهر.
+    root.classList.add('sikka-entered');
+    try { window.dispatchEvent(new Event('sikka:entered')); } catch (_) {}
     var splash = document.getElementById('sessionSplash');
     var btn = document.getElementById('splashStart');
     if (splash) splash.classList.add('loading');

@@ -649,6 +649,12 @@
       banner.appendChild(button);
       document.body.appendChild(banner);
       updateBanner = banner;
+      // التحديث ينزل على طول: البانر بيعلن عنه لحظة وبعدين النسخة
+      // الجديدة تتفعّل لوحدها، عشان العميل على الموبايل ما يفضلش
+      // على نسخة قديمة لو ما شافش الزر أو ما داسش عليه.
+      window.setTimeout(function () {
+        if (waitingWorker === worker && !updateRequested) applyPlatformUpdate();
+      }, 1200);
     });
   }
 
@@ -744,11 +750,11 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in window.navigator)) return;
     if (!swRegistrationPromise) {
-      swRegistrationPromise = window.navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      swRegistrationPromise = window.navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then(function (registration) {
           watchRegistration(registration);
           // فحص صريح بعد ما الصفحة تهدى، وبعدين دوريًا ومع رجوع العميل.
-          window.setTimeout(function () { checkForPlatformUpdate(true); }, 1500);
+          window.setTimeout(function () { checkForPlatformUpdate(true); }, 0);
           return registration;
         })
         .catch(function () {
@@ -766,13 +772,18 @@
     if (document.readyState === 'complete') registerServiceWorker();
     else window.addEventListener('load', registerServiceWorker);
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') checkForPlatformUpdate(false);
+      // رجوع العميل للتطبيق على الموبايل: فحص فوري من غير throttle،
+      // عشان النسخة الجديدة تنزل أول ما يفتح مش بعد دقيقة.
+      if (document.visibilityState === 'visible') checkForPlatformUpdate(true);
     });
+    // pageshow بيغطي الرجوع من bfcache على الموبايل (الصفحة القديمة
+    // بترجع زي ما هي من غير reload)، فبنفحص التحديث فورًا.
+    window.addEventListener('pageshow', function () { checkForPlatformUpdate(true); });
     window.addEventListener('focus', function () { checkForPlatformUpdate(false); });
-    window.addEventListener('online', function () { checkForPlatformUpdate(false); });
+    window.addEventListener('online', function () { checkForPlatformUpdate(true); });
     window.setInterval(function () {
       if (document.visibilityState === 'visible') checkForPlatformUpdate(false);
-    }, 30 * 60 * 1000);
+    }, 5 * 60 * 1000);
   }
 
   if (document.readyState === 'loading') {
