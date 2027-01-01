@@ -421,6 +421,7 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 }
 .rider-drawer button:hover, .rider-drawer button:focus-visible { background: rgba(168,23,58,.32); outline: none; }
 .pickup-card {
+  display: none; /* نقطة الانطلاق بقت صفًا داخل الكارت الأبيض مثل الإعلان */
   position: absolute; z-index: 550; left: 50%; top: 31%; transform: translate(-50%,-100%);
   width: min(330px, calc(100vw - 48px)); min-height: 76px; border: 0; border-radius: 16px;
   background: #171114; color: #fff; font: inherit; text-align: right; cursor: pointer;
@@ -431,28 +432,51 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 .pickup-card-arrow { position: absolute; left: 17px; top: 50%; transform: translateY(-54%); font-size: 34px; color: #fff; }
 .pickup-card.picking { outline: 3px solid var(--red); }
 /* أيقونة الوجهة التي تتبع الإصبع أثناء السحب على الخريطة */
-.destination-pin-icon { background: transparent; border: 0; }
-.destination-pin {
+.destination-pin-icon, .pickup-pin-icon { background: transparent; border: 0; }
+.destination-pin, .pickup-pin {
   position: relative; display: grid; place-items: center;
   width: 42px; height: 42px; border-radius: 50% 50% 50% 8px;
   transform: rotate(-45deg); transform-origin: 50% 50%;
-  background: linear-gradient(145deg, #d21f4b, #7d0f2c);
-  border: 3px solid #fff; box-shadow: 0 8px 22px rgba(0,0,0,.42);
   transition: scale .15s ease;
 }
+/* دبوس الوصول أبيض بنقطة حمراء، ودبوس الانطلاق أحمر بنقطة بيضاء — مثل الإعلان */
+.destination-pin {
+  background: #fff; border: 3px solid #fff;
+  box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 18px rgba(232,17,45,.45);
+}
 .destination-pin::after {
-  content: 'S'; transform: rotate(45deg);
-  color: #fff; font-family: inherit; font-size: 20px; font-weight: 900; line-height: 1;
+  content: ''; width: 15px; height: 15px; border-radius: 50%;
+  background: #e8112d;
+}
+.pickup-pin {
+  background: linear-gradient(145deg, #ff2d4d, #c40e2e);
+  border: 3px solid #fff;
+  box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 20px rgba(232,17,45,.65);
+}
+.pickup-pin::after {
+  content: ''; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff;
 }
 .destination-pin.dragging { scale: 1.18; }
+/* توهج المسار الأحمر على الخريطة الداكنة */
+#ride .route-glow-line { filter: drop-shadow(0 0 7px rgba(232,17,45,.85)); }
+#ride .route-main-line { filter: drop-shadow(0 0 4px rgba(232,17,45,.8)); }
+#ride .leaflet-container { background: #101114; }
+/* تحويل بلاطات OSM لخريطة داكنة بشوارع رمادية وأسماء عربية فاتحة مثل الإعلان */
+#ride .leaflet-tile-pane {
+  filter: invert(92%) hue-rotate(180deg) grayscale(58%) brightness(86%) contrast(94%);
+}
+#ride .leaflet-control-attribution { background: rgba(16,17,20,.72); color: #9aa0a6; }
+#ride .leaflet-control-attribution a { color: #c7ccd1; }
 #ride #map { touch-action: none; cursor: crosshair; }
 
 .rider-sheet {
-  position: absolute; z-index: 650; left: 0; right: 0; bottom: 0;
-  max-height: min(52dvh, 520px); overflow-y: auto; overscroll-behavior: contain;
-  background: #171114; color: #fff; border-radius: 30px 30px 0 0;
-  padding: 10px 18px calc(20px + env(safe-area-inset-bottom));
-  box-shadow: 0 -18px 45px rgba(0,0,0,.42);
+  position: absolute; z-index: 650; left: 12px; right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-height: min(56dvh, 560px); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; color: #1c1518; border-radius: 28px;
+  padding: 10px 18px 20px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.5);
   transform: translateY(0);
   transition: transform .28s ease;
   will-change: transform;
@@ -462,14 +486,14 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
   transform: translateY(calc(100% + 24px));
   pointer-events: none;
 }
-.sheet-handle { width: 54px; height: 5px; border-radius: 99px; background: #5b4b51; margin: 0 auto 16px; }
+.sheet-handle { width: 54px; height: 5px; border-radius: 99px; background: #e3dade; margin: 0 auto 14px; }
 .ride-type-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
 .ride-type {
-  min-height: 92px; border: 2px solid transparent; border-radius: 18px; background: #241a1e; color: #fff;
+  min-height: 92px; border: 2px solid #f0e6e9; border-radius: 18px; background: #faf6f7; color: #241a1e;
   font: inherit; font-weight: 800; font-size: 17px; cursor: pointer; padding: 10px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
 }
-.ride-type.active { background: var(--red-dark); border-color: var(--red); }
+.ride-type.active { background: #ffe9ee; border-color: var(--red); color: var(--red-dark); }
 .ride-car-slot {
   position: relative; width: min(118px, 100%); height: 54px; flex: 0 0 54px;
   display: grid; place-items: center; overflow: hidden; pointer-events: none;
@@ -479,42 +503,73 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
   object-fit: contain; object-position: center;
 }
 .ride-car-slot.has-image .car-fallback { display: none; }
-.car-icon { width: 76px; height: 40px; fill: #f7eef0; stroke: #f7eef0; stroke-width: 2; stroke-linejoin: round; }
-.car-icon circle { fill: #171114; stroke: #f7eef0; }
+.car-icon { width: 76px; height: 40px; fill: #4a343c; stroke: #4a343c; stroke-width: 2; stroke-linejoin: round; }
+.car-icon circle { fill: #fff; stroke: #4a343c; }
 .car-icon .car-flag { fill: none; stroke: #f0b7c6; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.destination-search {
-  display: flex; align-items: center; gap: 12px; min-height: 68px; border-radius: 18px;
-  background: #2b2025; border: 1px solid #45343b; padding: 0 18px;
+/* صفوف الانطلاق والوجهة داخل الكارت الأبيض مثل موبايل الإعلان */
+.route-rows {
+  position: relative; display: flex; flex-direction: column;
+  border: 1px solid #f0e6e9; border-radius: 20px; padding: 6px 14px;
+  background: #fff;
 }
-.destination-search svg { width: 28px; height: 28px; flex: 0 0 auto; fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; }
+.route-rows::before {
+  content: ''; position: absolute; top: 52px; bottom: 52px; right: 29px;
+  border-right: 2px dotted #f0b7c6;
+}
+.route-row {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 58px; padding: 6px 0; text-align: right;
+  background: transparent; border: 0; font: inherit; color: #1c1518;
+}
+.route-row-pickup { cursor: pointer; border-bottom: 1px solid #f6eef0; }
+.route-row-pickup.picking { outline: 2px solid var(--red); outline-offset: -2px; border-radius: 14px; }
+.route-pin { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; }
+.route-pin svg { width: 27px; height: 27px; }
+.route-pin-pickup svg path { fill: #e8112d; }
+.route-pin-pickup svg circle { fill: #fff; }
+.route-pin-destination svg path { fill: #fff; stroke: #e8112d; stroke-width: 1.6; }
+.route-pin-destination svg circle { fill: #e8112d; }
+.route-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.route-row-text small { color: #97868d; font-size: 12.5px; font-weight: 700; }
+.route-row-text strong {
+  font-size: 16.5px; line-height: 1.35; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.route-row-arrow { flex: none; font-size: 26px; color: #c9b6bc; line-height: 1; }
+.route-row .destination-search { display: flex; align-items: center; min-height: 0; border-radius: 0; }
 .destination-search input {
-  width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #fff;
-  font: inherit; font-size: 20px; font-weight: 700; text-align: right;
+  width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #1c1518;
+  font: inherit; font-size: 16.5px; font-weight: 800; text-align: right; padding: 0;
 }
-.destination-search input::placeholder { color: #e8dde0; opacity: 1; }
-.destination-search:focus-within { border-color: var(--red); box-shadow: 0 0 0 3px rgba(168,23,58,.35); }
+.destination-search input::placeholder { color: #97868d; opacity: 1; font-weight: 700; }
+.route-row-destination:focus-within { outline: 2px solid var(--red); outline-offset: -2px; border-radius: 14px; }
 #ride .place-results { margin-top: 10px; }
 #ride .place-result {
-  min-height: 52px; background: #241a1e; border-color: #45343b; color: #fff; border-radius: 14px;
+  min-height: 52px; background: #faf6f7; border-color: #f0e6e9; color: #241a1e; border-radius: 14px;
 }
 #ride .place-result:hover, #ride .place-result:focus-visible { border-color: var(--red); outline: none; }
-.sheet-msg, .sheet-hint, .sheet-wallet { color: #d8c9ce; font-size: 14px; }
+.sheet-msg, .sheet-hint, .sheet-wallet { color: #6f6268; font-size: 14px; }
 .sheet-msg { min-height: 20px; margin-top: 8px; }
 .ride-details { margin-top: 4px; }
-#ride #rideInfo { color: #fff; font-size: 17px; line-height: 1.7; margin-top: 8px; }
+#ride #rideInfo { color: #241a1e; font-size: 17px; line-height: 1.7; margin-top: 8px; }
 .ride-options { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 12px; }
-#ride .payment-label { color: #fff; }
-#ride #paymentMethod { min-height: 54px; background: #2b2025; border-color: #45343b; color: #fff; }
-.rider-request { min-height: 60px; border-radius: 17px; font-size: 18px; margin-top: 14px; }
-.rider-request:disabled { background: #4a343c; color: #d8c9ce; cursor: not-allowed; }
+#ride .payment-label { color: #241a1e; }
+#ride #paymentMethod { min-height: 54px; background: #faf6f7; border-color: #f0e6e9; color: #241a1e; }
+.rider-request {
+  min-height: 60px; border-radius: 17px; font-size: 19px; font-weight: 900; margin-top: 14px;
+  background: linear-gradient(135deg, #ff2d4d, #d60f31); color: #fff;
+  box-shadow: 0 10px 26px rgba(232,17,45,.38);
+}
+.rider-request:disabled { background: #f3d9de; color: #b98a94; box-shadow: none; cursor: not-allowed; opacity: 1; }
 
 /* الكمبيوتر: الخريطة full-bleed في الأعلى فقط، واللوحة بنفس أسلوب الهاتف أسفلها */
 @media (min-width: 768px) {
   #ride.rider-screen.active { display: grid; grid-template-rows: minmax(420px, 62dvh) minmax(0, 1fr); }
   #ride #map { position: relative; inset: auto; grid-row: 1; width: 100vw; height: 100%; }
   .rider-sheet {
-    position: relative; grid-row: 2; width: 100%; max-height: none; height: 100%;
-    border-radius: 30px 30px 0 0; padding-inline: max(24px, calc((100vw - 760px) / 2));
+    position: relative; grid-row: 2; justify-self: center;
+    width: min(760px, calc(100vw - 24px)); max-height: none; height: calc(100% - 24px);
+    margin: 12px; border-radius: 28px; padding-inline: 24px;
   }
   .pickup-card { top: 24dvh; }
   .ride-options { grid-template-columns: 1fr 1fr; align-items: end; }
@@ -847,13 +902,13 @@ html.sikka-restoring .session-splash {
 
 /* ===== كوبون الخصم في لوحة طلب الرحلة ===== */
 .coupon-box { margin-top: 14px; }
-.coupon-label { display: block; color: #fff; font-weight: 700; font-size: 14px; margin-bottom: 7px; }
+.coupon-label { display: block; color: #241a1e; font-weight: 700; font-size: 14px; margin-bottom: 7px; }
 .coupon-row { display: flex; gap: 8px; }
 .coupon-row input {
   flex: 1; min-width: 0; min-height: 52px; padding: 12px 14px; border-radius: 14px;
-  background: #2b2025; border: 1px dashed #6b4a55; color: #fff; font: inherit; font-weight: 700;
+  background: #faf6f7; border: 1px dashed #e3b7c1; color: #241a1e; font: inherit; font-weight: 700;
 }
-.coupon-row input::placeholder { color: #c9b6bc; font-weight: 600; }
+.coupon-row input::placeholder { color: #97868d; font-weight: 600; }
 .coupon-row input:focus { outline: none; border-color: var(--red); border-style: solid; box-shadow: 0 0 0 3px rgba(168,23,58,.35); }
 .coupon-row input.applied { border-color: #2fbf71; border-style: solid; }
 .coupon-apply, .coupon-clear {
@@ -862,11 +917,11 @@ html.sikka-restoring .session-splash {
 }
 .coupon-apply { border: 0; background: var(--red); color: #fff; }
 .coupon-apply:hover { background: #d61c4e; }
-.coupon-apply:disabled { background: #4a343c; color: #d8c9ce; cursor: not-allowed; }
-.coupon-clear { border: 1px solid #6b4a55; background: transparent; color: #f0b7c6; }
-.coupon-msg { min-height: 20px; margin-top: 7px; font-size: 14px; font-weight: 700; color: #d8c9ce; line-height: 1.7; }
-.coupon-msg.ok { color: #5eeaa0; }
-.coupon-msg.err { color: #ff8fab; }
+.coupon-apply:disabled { background: #f3d9de; color: #b98a94; cursor: not-allowed; }
+.coupon-clear { border: 1px solid #e3b7c1; background: transparent; color: var(--red-dark); }
+.coupon-msg { min-height: 20px; margin-top: 7px; font-size: 14px; font-weight: 700; color: #6f6268; line-height: 1.7; }
+.coupon-msg.ok { color: #18794e; }
+.coupon-msg.err { color: #c40e2e; }
 
 /* ===== لوحة الأدمن الموسعة: مؤشرات وكوبونات وعرض سواقين ===== */
 .admin-dashboard { margin-bottom: 14px; }

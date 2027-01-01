@@ -727,9 +727,11 @@ function setPickup(pos, label, center = false) {
   myPos = pos;
   pickupLabel = label || 'نقطة الالتقاط';
   document.getElementById('pickupLabelText').textContent = pickupLabel;
+  const pickupRowText = document.getElementById('pickupRowText');
+  if (pickupRowText) pickupRowText.textContent = pickupLabel;
   if (map) {
-    if (pickupMarker) pickupMarker.setLatLng(myPos);
-    else pickupMarker = L.marker(myPos).addTo(map);
+    if (pickupMarker) { pickupMarker.setLatLng(myPos); pickupMarker.setIcon(pickupPinIcon()); }
+    else pickupMarker = L.marker(myPos, { icon: pickupPinIcon(), zIndexOffset: 900 }).addTo(map);
     pickupMarker.bindPopup(pickupLabel);
     if (center) map.setView(myPos, Math.max(map.getZoom(), 15));
   }
@@ -767,8 +769,18 @@ function locateMe(center = true) {
 }
 
 
-const DESTINATION_DRAG_COLOR = '#8a8f98'; // رمادي أثناء السحب
-const DESTINATION_SET_COLOR = '#2563eb'; // أزرق بعد تحديد الوجهة
+const DESTINATION_DRAG_COLOR = '#8a8f98'; // رمادي منقط أثناء السحب
+const DESTINATION_SET_COLOR = '#e8112d'; // أحمر متوهج بعد تحديد الوجهة مثل الإعلان
+
+// دبوس الانطلاق الأحمر مثل الإعلان
+function pickupPinIcon() {
+  return L.divIcon({
+    className: 'pickup-pin-icon',
+    html: '<span class="pickup-pin" aria-hidden="true"></span>',
+    iconSize: [42, 42],
+    iconAnchor: [21, 40],
+  });
+}
 
 function destinationPinIcon(dragging = false) {
   return L.divIcon({
@@ -792,19 +804,34 @@ function ensureDestinationMarker(pos, dragging = false) {
   return destMarker;
 }
 
+// مسار أحمر عريض متوهج مثل الإعلان: طبقة توهج شفافة تحت الخط الأساسي.
+// أثناء السحب يبقى رماديًا منقطًا حتى الإفلات.
+function drawRouteLine(points, color, dashed = false) {
+  const layers = [];
+  if (!dashed) {
+    layers.push(L.polyline(points, {
+      color, weight: 13, opacity: 0.32, lineCap: 'round', lineJoin: 'round',
+      interactive: false, className: 'route-glow-line',
+    }));
+  }
+  layers.push(L.polyline(points, {
+    color, weight: dashed ? 6 : 6.5, opacity: 0.98,
+    dashArray: dashed ? '2 10' : null, lineCap: 'round', lineJoin: 'round',
+    interactive: false, className: dashed ? '' : 'route-main-line',
+  }));
+  return L.featureGroup(layers).addTo(map);
+}
+
 function drawDestinationGuide(pos, color) {
   if (!map || !pos) return;
   const start = myPos || currentPos || [map.getCenter().lat, map.getCenter().lng];
   if (routeLine) routeLine.remove();
-  routeLine = L.polyline([start, pos], {
-    color, weight: 6, opacity: 0.98,
-    dashArray: '2 10', lineCap: 'round', interactive: false,
-  }).addTo(map);
+  routeLine = drawRouteLine([start, pos], color, color === DESTINATION_DRAG_COLOR);
 }
 
 // الضغط والسحب على الخريطة يحرّك أيقونة الوجهة مع الإصبع/المؤشر ويخرج منها
 // خط رمادي منقط من نقطة الالتقاط؛ عند الإفلات تتحدد الوجهة ويتحول الخط
-// لأزرق منقط. النقر القصير المباشر يحدد الوجهة فورًا أيضًا. سحب الخريطة
+// لأحمر متوهج. النقر القصير المباشر يحدد الوجهة فورًا أيضًا. سحب الخريطة
 // نفسها معطّل لهذا الغرض، مع تحريك تلقائي عند الاقتراب من الحواف وبقاء
 // التكبير بالقرص/العجلة/النقر المزدوج.
 function setupDestinationDrag() {
@@ -827,14 +854,11 @@ function setupDestinationDrag() {
   function renderSession() {
     if (!session) return;
     if (session.target === 'pickup') {
-      if (pickupMarker) pickupMarker.setLatLng(session.pos);
-      else pickupMarker = L.marker(session.pos, { interactive: false, keyboard: false }).addTo(map);
+      if (pickupMarker) { pickupMarker.setLatLng(session.pos); pickupMarker.setIcon(pickupPinIcon()); }
+      else pickupMarker = L.marker(session.pos, { icon: pickupPinIcon(), interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(map);
       const start = currentPos || destPos || [map.getCenter().lat, map.getCenter().lng];
       if (routeLine) routeLine.remove();
-      routeLine = L.polyline([start, session.pos], {
-        color: DESTINATION_DRAG_COLOR, weight: 6, opacity: 0.98,
-        dashArray: '2 10', lineCap: 'round', interactive: false,
-      }).addTo(map);
+      routeLine = drawRouteLine([start, session.pos], DESTINATION_DRAG_COLOR, true);
     } else {
       ensureDestinationMarker(session.pos, true);
       drawDestinationGuide(session.pos, DESTINATION_DRAG_COLOR);
@@ -894,6 +918,7 @@ function setupDestinationDrag() {
     if (done.target === 'pickup') {
       pickingPickup = false;
       document.getElementById('pickupCard')?.classList.remove('picking');
+      document.getElementById('pickupRowBtn')?.classList.remove('picking');
       if (routeLine) { routeLine.remove(); routeLine = null; }
       setPickup(done.pos, 'نقطة التقاط محددة من الخريطة');
       document.getElementById('rideHint').textContent = destPos
@@ -970,6 +995,8 @@ function initRideMap() {
   }
 
   map = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView([27.18, 31.18], 13);
+  // خريطة داكنة مثل إعلان سكة: بلاطات OpenStreetMap (أسماء عربية) مع فلتر
+  // داكن في CSS على طبقة البلاطات — CARTO dark_all بقت بمفتاح API وعلامة مائية.
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap',
@@ -985,6 +1012,7 @@ function initRideMap() {
     if (pickingPickup) {
       pickingPickup = false;
       document.getElementById('pickupCard').classList.remove('picking');
+      document.getElementById('pickupRowBtn')?.classList.remove('picking');
       setPickup(pos, 'نقطة التقاط محددة من الخريطة');
       document.getElementById('rideHint').textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
       return;
@@ -1003,9 +1031,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+document.getElementById('pickupRowBtn')?.addEventListener('click', () => {
+  document.getElementById('pickupCard')?.click();
+});
 document.getElementById('pickupCard')?.addEventListener('click', () => {
   pickingPickup = !pickingPickup;
   document.getElementById('pickupCard').classList.toggle('picking', pickingPickup);
+  document.getElementById('pickupRowBtn')?.classList.toggle('picking', pickingPickup);
   document.getElementById('rideHint').textContent = pickingPickup
     ? 'اضغط على الخريطة لاختيار نقطة الالتقاط'
     : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
@@ -1136,12 +1168,13 @@ async function updateRideInfo(options = {}) {
   if (seq !== routeRequestSeq) return;
   routeEstimate = estimate;
   if (routeLine) routeLine.remove();
-  routeLine = L.polyline(estimate.geometry || [start, destPos], {
-    color: DESTINATION_SET_COLOR, weight: 6, opacity: 0.98,
-    dashArray: '2 10', lineCap: 'round', interactive: false,
-  }).addTo(map);
+  routeLine = drawRouteLine(estimate.geometry || [start, destPos], DESTINATION_SET_COLOR, false);
   if (options.fit !== false) {
-    map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [35, 110], paddingBottomRight: [35, 45] });
+    // الكارت الأبيض عائم فوق الخريطة على الموبايل: سيب مساحته تحت عشان
+    // دبوسا الانطلاق والوصول يفضلوا ظاهرين فوقه
+    const sheet = document.getElementById('riderSheet');
+    const bottomPad = window.innerWidth < 768 && sheet ? sheet.offsetHeight + 36 : 45;
+    map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [35, 110], paddingBottomRight: [35, bottomPad] });
   }
   const mins = Math.max(1, Math.round(estimate.duration_min));
   info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — السعر: ${estimate.price} جنيه${estimate.source === 'fallback' ? ' (تقدير مباشر)' : ''}`;

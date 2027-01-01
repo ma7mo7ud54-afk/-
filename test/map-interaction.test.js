@@ -15,9 +15,9 @@ test('rider map has no current-location button', () => {
   assert.match(app, /locateMe\(true\)/); // automatic location on open remains
 });
 
-test('destination drag uses gray dotted line then blue dotted line on release', () => {
+test('destination drag uses gray dotted line then glowing red line on release', () => {
   assert.match(app, /DESTINATION_DRAG_COLOR = '#8a8f98'/);
-  assert.match(app, /DESTINATION_SET_COLOR = '#2563eb'/);
+  assert.match(app, /DESTINATION_SET_COLOR = '#e8112d'/);
   assert.match(app, /drawDestinationGuide\(session\.pos, DESTINATION_DRAG_COLOR\)/);
   assert.match(app, /drawDestinationGuide\(destPos, DESTINATION_SET_COLOR\)/);
   assert.match(app, /dashArray: '2 10'/);
@@ -25,4 +25,9 @@ test('destination drag uses gray dotted line then blue dotted line on release', 
   assert.match(app, /pointermove/);
   assert.match(app, /pointerup/);
   assert.match(css, /\.destination-pin/);
+  assert.match(css, /\.pickup-pin/);
+  assert.match(css, /#ride \.leaflet-tile-pane \{[\s\S]*filter: invert/); // dark map like the ad
+  assert.match(app, /route-glow-line/);
+  assert.match(html, /route-rows/);
+  assert.match(html, /ابدأ المشوار/);
 });

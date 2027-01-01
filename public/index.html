@@ -635,10 +635,22 @@
           </button>
         </div>
 
-        <label class="destination-search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
-          <input id="placeSearch" type="text" placeholder="رايح فين وبكام؟" autocomplete="off" aria-label="ابحث عن الوجهة بالاسم" />
-        </label>
+        <div class="route-rows">
+          <button class="route-row route-row-pickup" id="pickupRowBtn" type="button" aria-label="تغيير نقطة الانطلاق من الخريطة">
+            <span class="route-pin route-pin-pickup" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
+            <span class="route-row-text"><small>نقطة الانطلاق</small><strong id="pickupRowText">موقعي الحالي</strong></span>
+            <span class="route-row-arrow" aria-hidden="true">‹</span>
+          </button>
+          <div class="route-row route-row-destination">
+            <span class="route-pin route-pin-destination" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
+            <span class="route-row-text">
+              <small>الوجهة</small>
+              <label class="destination-search">
+                <input id="placeSearch" type="text" placeholder="رايح فين وبكام؟" autocomplete="off" aria-label="ابحث عن الوجهة بالاسم" />
+              </label>
+            </span>
+          </div>
+        </div>
         <div id="placeResults" class="place-results"></div>
         <p class="sheet-msg" id="placeSearchMsg" aria-live="polite"></p>
 
@@ -663,7 +675,7 @@
             </div>
             <p class="coupon-msg" id="couponMsg" aria-live="polite"></p>
           </div>
-          <button class="btn-primary rider-request" id="requestBtn" disabled>اطلب سكة</button>
+          <button class="btn-primary rider-request" id="requestBtn" disabled>ابدأ المشوار ←</button>
         </div>
         <button class="growth-hub-entry" type="button" data-growth-open="overview">
           <span>خدمات Sikka<small>وصّل حاجة، اشترك، أو اشحن محفظتك</small></span>
