@@ -44,7 +44,7 @@ img:not(.leaflet-tile):not(.leaflet-marker-icon):not(.leaflet-marker-shadow) { h
 body {
   background: var(--beige);
   color: var(--brown);
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'El Messiri', system-ui, sans-serif;
   min-height: 100vh;
 }
 

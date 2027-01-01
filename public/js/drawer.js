@@ -588,7 +588,7 @@
       if (action === 'city' || action === 'intercity') { goRide(action); return; }
       window.closeDrawer();
       if (!window.currentUser) { showScreen('login'); return; }
-      if (action === 'wallet') { showHome(window.currentUser); return; }
+      if (action === 'wallet') { showHome(window.currentUser); document.getElementById('walletCard')?.classList.remove('wallet-collapsed'); document.getElementById('walletCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       showScreen(screens[action]);
       loaders[action]?.();
     });

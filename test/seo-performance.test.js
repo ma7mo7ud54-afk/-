@@ -115,7 +115,9 @@ test('performance loading hints defer scripts and lazy-load noncritical assets',
   assert.match(index, /<link rel="stylesheet" href="css\/leaflet\.css" \/>/);
   assert.match(index, /<link rel="stylesheet" href="css\/features\.css" \/>/);
   assert.doesNotMatch(index, /rel="preload" as="style"[^>]*onload=/);
-  assert.match(index, /rel="preconnect" href="https:\/\/fonts\.googleapis\.com"/);
+  // Font is embedded as data URI: no Google Fonts dependency at all.
+  assert.doesNotMatch(index, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  assert.match(index, /<link rel="stylesheet" href="css\/font\.css" \/>/);
   assert.match(index, /loading="lazy" decoding="async"/);
   assert.match(read('public/css/style.css'), /content-visibility:\s*auto/);
 });

@@ -91,6 +91,7 @@ document.getElementById('sikkaBottomNav')?.addEventListener('click', (e) => {
   bottomNavWalletActive = target === 'wallet';
   if (typeof window.closeDrawer === 'function') window.closeDrawer();
   if (target === 'home') {
+    document.getElementById('walletCard')?.classList.add('wallet-collapsed');
     showScreen('home');
   } else if (target === 'rides') {
     if (window.currentUser.role === 'driver') {
@@ -109,6 +110,7 @@ document.getElementById('sikkaBottomNav')?.addEventListener('click', (e) => {
     }
   } else if (target === 'wallet') {
     showScreen('home');
+    document.getElementById('walletCard')?.classList.remove('wallet-collapsed');
     if (typeof loadWallet === 'function') loadWallet();
     // المحفظة كارت داخل الرئيسية: ننزل له ونبرزه لحظة بدل ما نخفيه تحت الشريط
     setTimeout(() => {
@@ -573,7 +575,7 @@ function disconnectEvents() {
 
 function showHome(user) {
   window.currentUser = user;
-  document.getElementById('welcomeName').textContent = `أهلاً يا ${user.full_name} 👋`;
+  document.getElementById('welcomeName').textContent = `أهلاً يا ${user.full_name}`;
   document.getElementById('roleText').textContent =
     user.role === 'driver' ? 'حسابك: سواق' : user.role === 'admin' ? 'حسابك: إدارة' : 'حسابك: راكب';
   document.getElementById('adminActions').style.display = user.role === 'admin' ? '' : 'none';

@@ -91,6 +91,8 @@ async function loadAvailableRides() {
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة في تحميل الرحلات');
 
     list.innerHTML = '';
+    const av=document.getElementById('driverAvailStat'); if(av) av.textContent=data.rides.length;
+    loadDriverEarnings(token);
     if (data.rides.length === 0) {
       list.innerHTML = '<p class="muted center">مفيش رحلات متاحة دلوقتي</p>';
       return;
@@ -107,7 +109,7 @@ async function loadAvailableRides() {
 
 function buildAvailableCard(ride) {
   const card = document.createElement('div');
-  card.className = 'card';
+  card.className = 'card driver-ride-card';
   card.dataset.rideId = ride.id;
   card.dataset.rideStatus = ride.status || 'requested';
   card.dataset.rideRole = 'driver-available';
@@ -139,7 +141,7 @@ function buildAvailableCard(ride) {
   ].filter(Boolean).join(' • ');
 
   const btn = document.createElement('button');
-  btn.className = 'btn-primary';
+  btn.className = 'btn-primary driver-accept-btn';
   btn.textContent = ride.price && ride.suggested_price && ride.price !== ride.suggested_price
     ? `اقبل بسعر العميل ${ride.price} جنيه` : 'اقبل الرحلة';
   btn.addEventListener('click', () => acceptRide(ride.id, btn));
@@ -207,6 +209,8 @@ async function loadDriverRides() {
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة في تحميل الرحلات');
 
     list.innerHTML = '';
+    const av=document.getElementById('driverAvailStat'); if(av) av.textContent=data.rides.length;
+    loadDriverEarnings(token);
     if (data.rides.length === 0) {
       list.innerHTML = '<p class="muted center">مفيش رحلات قبلتها لحد دلوقتي</p>';
       return;
@@ -237,7 +241,7 @@ function buildDriverRideCard(ride) {
   const meta = document.createElement('div');
   meta.className = 'muted';
   meta.style.margin = '6px 0 10px';
-  const STATUS = { accepted: 'في الطريق للراكب 🚕', arrived: 'وصلت لنقطة الانطلاق 📍', started: 'الرحلة شغالة 🛣️', completed: 'خلصت ✅', cancelled: 'اتلغت ❌' };
+  const STATUS = { accepted: 'في الطريق للراكب', arrived: 'وصلت لنقطة الانطلاق', started: 'الرحلة شغالة', completed: 'خلصت', cancelled: 'اتلغت' };
   meta.textContent = `${STATUS[ride.status] || ride.status} — ${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`;
 
   card.appendChild(title);
@@ -333,4 +337,20 @@ async function cancelDriverRide(id, btn) {
     btn.disabled = false;
     btn.textContent = 'إلغاء الرحلة';
   }
+}
+// كارت أرباح الكابتن من مشاويره المكتملة
+async function loadDriverEarnings(token){
+  try{
+    const res=await fetch('/api/rides/driver/mine',{headers:{Authorization:'Bearer '+token}});
+    const data=await res.json(); if(!res.ok||!Array.isArray(data.rides)) return;
+    const done=data.rides.filter(r=>r.status==='completed');
+    const earn=r=>Number(r.driver_earning ?? r.final_price ?? r.price ?? 0);
+    const total=done.reduce((s,r)=>s+earn(r),0);
+    const today=new Date().toDateString();
+    const todayTotal=done.filter(r=>new Date(r.created_at).toDateString()===today).reduce((s,r)=>s+earn(r),0);
+    const set=(id,v)=>{const e=document.getElementById(id); if(e)e.textContent=v;};
+    set('driverEarningsTotal', total.toLocaleString('ar-EG')+' جنيه');
+    set('driverDoneStat', done.length);
+    set('driverTodayStat', todayTotal.toLocaleString('ar-EG')+' جنيه');
+  }catch{}
 }

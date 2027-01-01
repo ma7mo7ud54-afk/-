@@ -107,18 +107,18 @@
       '<input type="search" placeholder="دوّر على خدمة…" aria-label="دوّر على خدمة في الرئيسية" autocomplete="off"></label>';
     dashboard.insertBefore(intro, dashboard.firstChild);
 
-    var secondary = cards.slice(3);
+    var secondary = cards.slice(1);
     secondary.forEach(function (card) { card.classList.add('simple-secondary'); card.hidden = true; });
     var more = document.createElement('button');
     more.type = 'button';
     more.className = 'btn-outline simple-more-btn';
-    more.textContent = 'شوف خدمات تانية';
+    more.textContent = 'المزيد من الخدمات';
     more.setAttribute('aria-expanded', 'false');
     dashboard.appendChild(more);
     more.addEventListener('click', function () {
       var open = more.getAttribute('aria-expanded') !== 'true';
       more.setAttribute('aria-expanded', String(open));
-      more.textContent = open ? 'اخفي الخدمات الزيادة' : 'شوف خدمات تانية';
+      more.textContent = open ? 'اخفي الخدمات الزيادة' : 'المزيد من الخدمات';
       secondary.forEach(function (card) { card.hidden = !open; });
     });
 

@@ -22,7 +22,7 @@
   --feat-success: #35c759;
   --feat-warning: #ffb020;
   color-scheme: dark;
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'El Messiri', system-ui, sans-serif;
 }
 
 #featuresHub.feat-screen {
@@ -1396,7 +1396,7 @@
   --feat-success: #35c759;
   --feat-warning: #ffb020;
   color-scheme: dark;
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'El Messiri', system-ui, sans-serif;
   box-sizing: border-box;
 }
 .feat-ride-actions *, .feat-chat-panel *, .feat-live-panel *,
