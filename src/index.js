@@ -479,7 +479,7 @@ app.post('/api/geo/route', requireAuth, async (req, res) => {
     const geometry = (route.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng]).filter(([lat, lng]) => validCoords({ lat, lng }));
     return res.json({
       source: walking ? 'osrm-foot' : 'osrm', distance_km: km, duration_min: durationMin,
-      price: rules.suggestedPriceEgp({ routeKm: km, stops }), geometry, stops,
+      geometry, stops,
     });
   } catch {
     const durationMin = walking
@@ -487,7 +487,6 @@ app.post('/api/geo/route', requireAuth, async (req, res) => {
       : Math.max(3, (straightKm / 30) * 60);
     return res.json({
       source: 'fallback', distance_km: straightKm, duration_min: durationMin,
-      price: rules.suggestedPriceEgp({ routeKm: straightKm, stops }),
       geometry: points.map((pt) => [pt.lat, pt.lng]), stops,
     });
   }
@@ -718,8 +717,8 @@ app.post('/api/rides', requireAuth, async (req, res) => {
   if (!Number.isFinite(routeDuration) || routeDuration <= 0 || routeDuration > 24 * 60) {
     routeDuration = Math.max(3, (routeKm / 30) * 60);
   }
-  const suggested = rules.suggestedPriceEgp({ routeKm, stops, preferences });
-  const fareCheck = rules.validRiderFare(req.body.rider_fare, suggested);
+  const fareCheck = rules.validRiderFare(req.body.rider_fare);
+  const suggested = fareCheck.fare;
   if (fareCheck.error) return res.status(400).json({ error: fareCheck.error });
   const price = fareCheck.fare;
 

@@ -1624,8 +1624,8 @@
       </summary>
       <div class="feat-rider-body">
         <div class="feat-form feat-rider-form">
-          <label>سعرك المقترح للرحلة (جنيه)
-            <input id="featRiderFare" type="number" min="1" step="1" inputmode="numeric" placeholder="سيبه فاضي للسعر المقترح من Sikka">
+          <label>سعرك للرحلة (جنيه)
+            <input id="featRiderFare" type="number" min="1" step="1" inputmode="numeric" placeholder="اكتب سعرك، الكابتن يقبل أو يعرض سعر تاني">
           </label>
           <label>جدولة الرحلة
             <input id="featSchedule" type="datetime-local">

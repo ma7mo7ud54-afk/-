@@ -197,7 +197,7 @@
       const data = await authFetch('/api/account/history');
       list.innerHTML = '';
       if (!data.rides.length) {
-        list.innerHTML = '<p class="muted center">مفيش طلبات لحد دلوقتي</p>';
+        list.innerHTML = '<div class="card history-empty"><strong>لسه مفيش طلبات في سجلك</strong><p class="muted">أول مشوار تطلبه أو تقبله ككابتن هيظهر هنا بحالته وتاريخه وسعره.</p></div>';
         return;
       }
       data.rides.forEach((ride) => {
@@ -589,6 +589,10 @@
       window.closeDrawer();
       if (!window.currentUser) { showScreen('login'); return; }
       if (action === 'wallet') { showHome(window.currentUser); document.getElementById('walletCard')?.classList.remove('wallet-collapsed'); document.getElementById('walletCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (action === 'history') {
+        const back = document.getElementById('historyBackBtn');
+        if (back) back.dataset.go = window.currentUser.role === 'driver' ? 'driverRides' : 'rides';
+      }
       showScreen(screens[action]);
       loaders[action]?.();
     });

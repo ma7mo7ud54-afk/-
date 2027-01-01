@@ -604,9 +604,12 @@ document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
   const token = localStorage.getItem(TOKEN_KEY);
   if (!token) return;
 
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 8000) : null;
   try {
     const res = await fetch(API + '/me', {
       headers: { Authorization: 'Bearer ' + token },
+      signal: controller?.signal,
     });
     if (!res.ok) throw new Error();
     const data = await res.json();
@@ -617,6 +620,8 @@ document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
     const active = document.querySelector('.screen.active')?.id;
     if (active === 'landing' || active === 'welcome') showScreen('landing');
     else document.documentElement.classList.remove('sikka-restoring');
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 })();
 
@@ -1255,7 +1260,6 @@ async function updateRideInfo(options = {}) {
   let estimate = {
     source: 'fallback', distance_km: straightKm,
     duration_min: Math.max(3, (straightKm / 30) * 60),
-    price: Math.max(15, Math.round(straightKm * 8 + 10)),
     geometry: [start, destPos],
   };
   try {
@@ -1277,8 +1281,8 @@ async function updateRideInfo(options = {}) {
     map.fitBounds(routeLine.getBounds(), { paddingTopLeft: [35, 110], paddingBottomRight: [35, bottomPad] });
   }
   const mins = Math.max(1, Math.round(estimate.duration_min));
-  info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — السعر: ${estimate.price} جنيه${estimate.source === 'fallback' ? ' (تقدير مباشر)' : ''}`;
-  btn.disabled = false;
+  info.textContent = `المسافة: ${Number(estimate.distance_km).toFixed(1)} كم — الوقت التقديري: ${mins} دقيقة — اكتب سعرك تحت والكابتن يقبل أو يعرض سعر تاني`;
+  btn.disabled = !validRiderFareInput();
   onCouponFareChanged();
   document.getElementById('riderSheet')?.scrollTo({ top: document.getElementById('riderSheet').scrollHeight, behavior: 'smooth' });
   loadWallet();
@@ -1287,7 +1291,17 @@ async function updateRideInfo(options = {}) {
 window.getSikkaDestination = () => (destPos
   ? { lat: destPos[0], lng: destPos[1], label: destLabel || 'محطة في الطريق' }
   : null);
-window.getSikkaSuggestedFare = () => routeEstimate?.price ?? null;
+function validRiderFareInput() {
+  const v = Number(document.getElementById('riderFare')?.value || document.getElementById('featRiderFare')?.value);
+  return Number.isInteger(v) && v > 0 ? v : null;
+}
+document.addEventListener('input', (e) => {
+  if (e.target?.id !== 'riderFare' && e.target?.id !== 'featRiderFare') return;
+  const other = document.getElementById(e.target.id === 'riderFare' ? 'featRiderFare' : 'riderFare');
+  if (other && other.value !== e.target.value) other.value = e.target.value;
+  const btn = document.getElementById('requestBtn');
+  if (btn) btn.disabled = !destPos || !validRiderFareInput();
+});
 
 document.getElementById('requestBtn').addEventListener('click', async () => {
   const btn = document.getElementById('requestBtn');
@@ -1299,6 +1313,8 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
     return;
   }
   if (!destPos) return;
+  const riderFare = validRiderFareInput();
+  if (!riderFare) { hint.textContent = 'اكتب سعرك للمشوار الأول، والكابتن يقبل أو يعرض سعر تاني'; document.getElementById('riderFare')?.focus(); return; }
 
   const start = myPos || [map.getCenter().lat, map.getCenter().lng];
 
@@ -1323,6 +1339,7 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
         route_duration_min: routeEstimate?.duration_min,
         payment_method: document.getElementById('paymentMethod').value,
         ride_type: rideType,
+        rider_fare: riderFare,
          ...(window.collectSikkaFeatures ? window.collectSikkaFeatures() : {}),
         ...(window.collectSikkaGrowthRideOptions ? window.collectSikkaGrowthRideOptions() : {}),
         ...(collectCouponCode() ? { coupon_code: collectCouponCode() } : {}),
@@ -1333,14 +1350,14 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
     clearCoupon(false);
-    hint.textContent = `تم تسجيل طلبك ✅ السعر: ${data.ride.price} جنيه${data.ride.subscription_discount_cents ? ` — خصم اشتراك ${data.ride.subscription_discount_cents / 100} جنيه` : ''}${data.ride.company_id ? ' — الدفع من محفظة الشركة' : ''}${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
+    hint.textContent = `تم تسجيل طلبك بسعرك ✅ ${data.ride.price} جنيه${data.ride.subscription_discount_cents ? ` — خصم اشتراك ${data.ride.subscription_discount_cents / 100} جنيه` : ''}${data.ride.company_id ? ' — الدفع من محفظة الشركة' : ''}${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
     showToast('تم إرسال طلب المشوار للسواقين');
   } catch (err) {
     hint.textContent = err.message;
   } finally {
     delete btn.dataset.busy;
     btn.textContent = 'اطلب سكة';
-    btn.disabled = !destPos;
+    btn.disabled = !destPos || !validRiderFareInput();
   }
 });
 // ---------- كوبون الخصم عند طلب الرحلة (معزول عن السعر/النقاط) ----------
@@ -1351,11 +1368,8 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
 let appliedCoupon = null; // { code, fare, discount, finalFare }
 
 function couponFare() {
-  // سعر العميل المكتوب (features.js) له الأولوية، وإلا السعر التقديري
-  const riderFare = Number(document.getElementById('featRiderFare')?.value);
-  if (Number.isFinite(riderFare) && riderFare > 0) return riderFare;
-  const estimate = Number(routeEstimate?.price);
-  return Number.isFinite(estimate) && estimate > 0 ? estimate : null;
+  const riderFare = Number(document.getElementById('riderFare')?.value || document.getElementById('featRiderFare')?.value);
+  return Number.isInteger(riderFare) && riderFare > 0 ? riderFare : null;
 }
 
 function couponMsg(text, kind) {
@@ -1400,7 +1414,7 @@ async function applyCoupon() {
   const code = (input?.value || '').trim().toUpperCase();
   if (!code) { couponMsg('اكتب كود الكوبون الأول.', 'err'); input?.focus(); return; }
   const fare = couponFare();
-  if (fare === null) { couponMsg('حدّد وجهتك الأول عشان نحسب السعر والخصم.', 'err'); return; }
+  if (fare === null) { couponMsg('اكتب سعرك الأول عشان نحسب خصم الكوبون عليه.', 'err'); return; }
   if (btn) { btn.disabled = true; btn.textContent = 'جاري...'; }
   try {
     const data = await authFetch('/api/coupons/preview', {

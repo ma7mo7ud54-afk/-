@@ -5,7 +5,7 @@
    ارفع رقم الإصدار مع أي تغيير في الأصول الثابتة عشان الكاش القديم يتمسح. */
 'use strict';
 
-var CACHE_VERSION = 'v22';
+var CACHE_VERSION = 'v28';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 var PRECACHE_URLS = [
@@ -26,6 +26,7 @@ var PRECACHE_URLS = [
   '/js/expansion.js',
   '/js/simple-ui.js',
   '/js/home-dashboard.js',
+  '/js/session-bootstrap.js',
   '/cities/',
 ];
 

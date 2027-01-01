@@ -130,7 +130,7 @@ function buildAvailableCard(ride) {
   const earn = document.createElement('div');
   earn.className = 'muted'; earn.style.margin = '6px 0 10px';
   earn.textContent = [
-    ride.suggested_price && ride.suggested_price !== ride.price ? `المقترح ${ride.suggested_price} وسعر العميل ${ride.price}` : null,
+    `سعر العميل ${ride.price} جنيه`,
     ride.driver_earning != null ? `صافيك ${ride.driver_earning} جنيه بعد عمولة ${ride.commission_percent}%` : null,
     ride.pickup_distance_km != null ? `الالتقاط على بعد ${ride.pickup_distance_km} كم` : null,
     ride.is_scheduled ? `مجدولة ${new Date(ride.scheduled_for).toLocaleString('ar-EG')}` : null,
@@ -142,8 +142,7 @@ function buildAvailableCard(ride) {
 
   const btn = document.createElement('button');
   btn.className = 'btn-primary driver-accept-btn';
-  btn.textContent = ride.price && ride.suggested_price && ride.price !== ride.suggested_price
-    ? `اقبل بسعر العميل ${ride.price} جنيه` : 'اقبل الرحلة';
+  btn.textContent = `اقبل بسعر العميل ${ride.price} جنيه`;
   btn.addEventListener('click', () => acceptRide(ride.id, btn));
 
   card.appendChild(title);
@@ -152,9 +151,9 @@ function buildAvailableCard(ride) {
   card.appendChild(btn);
   const offerRow = document.createElement('div'); offerRow.className = 'offer-row';
   const input = document.createElement('input'); input.type = 'number'; input.min = '5'; input.step = '1';
-  input.value = ride.my_offer_price || ride.price; input.setAttribute('aria-label', 'عرض السعر بالجنيه');
+  input.value = ride.my_offer_price || ''; input.placeholder = 'اكتب سعرك'; input.setAttribute('aria-label', 'عرض السعر بالجنيه');
   const offerBtn = document.createElement('button'); offerBtn.className = 'btn-outline small';
-  offerBtn.textContent = ride.my_offer_price ? 'تحديث عرض السعر' : 'ابعت عرض سعر';
+  offerBtn.textContent = ride.my_offer_price ? 'تحديث سعرك' : 'اعرض سعر تاني';
   offerBtn.addEventListener('click', () => sendOffer(ride.id, input, offerBtn));
   offerRow.append(input, offerBtn); card.appendChild(offerRow);
   return card;

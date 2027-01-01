@@ -79,3 +79,290 @@ button,.btn-primary,.btn-outline,.home-service,.sikka-bottom-nav{font-weight:600
 .section-chips button:hover{border-color:var(--red);color:var(--red);transform:translateY(-1px)}
 .ride-chips{justify-content:center;margin:2px 0 10px}
 @media(prefers-reduced-motion:reduce){.section-chips button{transition:none}}
+
+/* شاشة طلب المشوار: كارت الطلب كامل، والعروض بره زحمة الخريطة */
+#riderSheet .growth-slot,#riderSheet .growth-hub-entry{display:none!important}
+@media(min-width:768px){
+  #ride.rider-screen.active{display:block;padding-bottom:0!important}
+  #ride #map{position:absolute;inset:0;width:100%;height:100%}
+  body.sikka-has-bottom-nav .rider-sheet,.rider-sheet{
+    position:absolute;top:88px;bottom:calc(156px + env(safe-area-inset-bottom));
+    inset-inline-start:24px;inset-inline-end:auto;
+    width:min(440px,calc(100vw - 48px));height:auto;max-height:none;margin:0;
+    border-radius:28px;padding:14px 20px 18px;overflow-y:auto;
+  }
+  #ride.map-pressed .rider-sheet{transform:translateY(calc(100% + 180px))}
+  .rider-sheet .sheet-handle{display:none}
+  .rider-sheet .ride-chips{margin:0 0 8px}
+  .rider-sheet .ride-type-tabs{margin-bottom:10px}
+  .rider-sheet .ride-type{min-height:64px;padding:6px;font-size:15px}
+  .rider-sheet .ride-car-slot{height:34px;flex-basis:34px}
+  .rider-sheet .route-row{min-height:50px}
+  .rider-sheet .sheet-msg{min-height:0;margin-top:4px}
+  .rider-sheet .ride-options{grid-template-columns:1fr;margin-top:8px}
+  .rider-sheet #paymentMethod{min-height:46px}
+  .rider-sheet .coupon-box{margin-top:8px}
+  .rider-sheet .rider-request{margin-top:10px;min-height:54px}
+}
+@media(min-width:1280px){
+  body.sikka-has-bottom-nav .rider-sheet,.rider-sheet{bottom:calc(176px + env(safe-area-inset-bottom))}
+}
+@media(max-width:767px){
+  body.sikka-has-bottom-nav .rider-sheet{max-height:min(52dvh,520px)}
+}
+/* الشريط السفلي ظاهر دايمًا بعد تسجيل الدخول ومش متغطي بأي كارت */
+.sikka-bottom-nav{z-index:950}
+.sikka-bottom-nav:not([hidden]){display:grid}
+@media(max-width:767px){
+  body.sikka-has-bottom-nav .rider-sheet{bottom:calc(88px + env(safe-area-inset-bottom))}
+}
+.rider-fare-label{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-weight:700;color:var(--navy)}
+.rider-fare-label input{min-height:54px;font-size:20px;font-weight:800;text-align:center;border:2px solid var(--red);border-radius:16px;background:#fff8f9}
+.rider-fare-label small{color:var(--muted);font-weight:600;text-align:center}
+/* الرئيسية نضيفة: ترحيب وطلب سريع وسجل طلبات، والباقي على أقسام الشريط السفلي */
+.home-services-basic{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+.home-dashboard .simple-intro{display:none!important}
+.home-dashboard>.home-card:not(.home-quick-card):not(.home-history-card),.home-dashboard>.home-offer-slot,.home-dashboard .simple-more-btn{display:none!important}
+.home-dashboard{margin-top:14px}
+/* زر ابدأ المشوار ثابت تحت كارت الطلب وباين دايمًا من غير سكرول */
+.rider-sheet .rider-request{position:sticky;bottom:0;z-index:5;width:100%}
+@media(min-width:768px){
+  .rider-sheet .ride-chips{display:none}
+  .rider-sheet .feat-rider-panel{margin-top:8px}
+  .rider-sheet .coupon-box{margin-top:6px}
+}
+/* شريط سفلي زجاج سائل Liquid Glass: غامق باعتدال، بلمعة وانعكاس وحواف مضيئة */
+.sikka-bottom-nav{
+  background:linear-gradient(180deg,rgba(23,45,86,.52),rgba(5,15,34,.68));
+  -webkit-backdrop-filter:blur(26px) saturate(165%) brightness(.94);
+  backdrop-filter:blur(26px) saturate(165%) brightness(.94);
+  border:1px solid rgba(255,255,255,.42);
+  box-shadow:0 22px 52px rgba(3,10,24,.42),inset 0 1px 0 rgba(255,255,255,.72),inset 0 -1px 0 rgba(255,255,255,.20),inset 1px 0 0 rgba(255,255,255,.28),inset -1px 0 0 rgba(255,255,255,.28);
+}
+.sikka-bottom-nav::before{
+  content:'';position:absolute;inset:1px 8% auto 8%;height:38%;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0));
+}
+.sikka-bottom-nav-item{color:rgba(255,255,255,.96);text-shadow:0 1px 8px rgba(3,10,24,.55)}
+.sikka-bottom-nav-item:hover{color:#fff}
+.sikka-bottom-nav-item.active{color:#fff}
+.sikka-bottom-nav-indicator{
+  background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.09));
+  border:1px solid rgba(255,255,255,.50);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.78),0 8px 22px rgba(3,10,24,.30);
+  transition:transform .45s cubic-bezier(.22,.9,.28,1.08),width .45s cubic-bezier(.22,.9,.28,1.08),opacity .25s ease;
+}
+.sikka-bottom-nav-item.active .sikka-bottom-nav-icon{filter:drop-shadow(0 2px 8px rgba(255,255,255,.65))}
+.sikka-bottom-nav-center{color:#fff}
+.sikka-bottom-nav-center-btn{
+  background:linear-gradient(145deg,rgba(255,70,95,.96),rgba(196,14,46,.96));
+  border:2px solid rgba(255,255,255,.9);
+  box-shadow:0 14px 32px rgba(217,4,41,.5),inset 0 2px 0 rgba(255,255,255,.65),inset 0 -8px 16px rgba(120,0,25,.35);
+}
+.rider-sheet .rider-request:disabled{opacity:1;background:#f3d9de;color:#b98a94}
+
+/* سجل الطلبات في الرئيسية تحت الطلب السريع */
+.home-history-card{margin-top:14px}
+.home-history-list{display:grid;gap:10px}
+.home-history-item{padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#fff,#f7faff)}
+.home-history-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.home-history-route{color:var(--navy);font-size:17px;line-height:1.55;overflow-wrap:anywhere}
+.home-history-item .muted{margin:4px 0 0;font-size:14px}
+.home-history-status{flex:0 0 auto;border-radius:999px;padding:3px 11px;background:#eef3fa;color:var(--navy);font-size:13px;font-weight:700;line-height:1.7}
+.home-history-status.status-requested{background:#fff3d6;color:#8a5a00}
+.home-history-status.status-accepted,.home-history-status.status-arrived,.home-history-status.status-started{background:#e2f0ff;color:#1456a0}
+.home-history-status.status-completed{background:#dff5e5;color:#176b35}
+.home-history-status.status-cancelled{background:#ffe1e7;color:#a50320}
+.home-history-empty,.history-empty{padding:18px;border:1.5px dashed #c9d6ea;border-radius:18px;background:#f8fbff;text-align:center}
+.home-history-empty strong,.history-empty strong{color:var(--navy);font-size:18px}
+.home-history-empty p,.history-empty p{margin:4px 0 0}
+.section-chips .section-chip-primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.section-chips .section-chip-primary:hover{color:#fff;border-color:var(--red);background:var(--red-dark)}
+.history-intro{margin:-4px 0 16px}
+@media(max-width:560px){.home-history-top{flex-direction:column;gap:5px}.home-history-status{align-self:flex-start}}
+
+/* على الموبايل الشريط لاصق في حافة الشاشة من تحت، والديسكتوب يفضل عائم */
+@media(max-width:767px){
+  .sikka-bottom-nav{
+    left:-2px;right:-2px;bottom:-2px;width:auto;max-width:none;transform:none;box-sizing:border-box;overflow:visible;
+    padding:10px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+    border-radius:0;
+    border-right:0;border-bottom:0;border-left:0;
+    box-shadow:0 -14px 38px rgba(3,10,24,.34),inset 0 1px 0 rgba(255,255,255,.72);
+    animation-name:sikka-bottom-nav-in-mobile;
+  }
+  .sikka-bottom-nav-center-btn{margin-top:-34px}
+  .sikka-bottom-nav-indicator{bottom:calc(8px + env(safe-area-inset-bottom))}
+  body.sikka-has-bottom-nav .app{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+}
+@keyframes sikka-bottom-nav-in-mobile{
+  from{opacity:0;transform:translateY(16px)}
+  to{opacity:1;transform:translateY(0)}
+}
+
+/* ===== الرئيسية الاحترافية 2026: زجاج، تدرجات، مساحات متنفسة ===== */
+body{
+  background:
+    radial-gradient(640px 340px at 88% -80px,rgba(217,4,41,.10),transparent 65%),
+    radial-gradient(760px 420px at 4% 120px,rgba(37,99,235,.10),transparent 65%),
+    linear-gradient(180deg,#e9eff8,#f7f9fd 380px);
+}
+.home-screen{padding:14px 16px 8px}
+.home-layout{gap:18px}
+.home-main{gap:16px}
+/* الشريط العلوي: كبسولة زجاجية */
+.home-top-bar{
+  position:sticky;top:10px;z-index:60;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:9px 12px;margin-bottom:18px;border-radius:26px;
+  background:rgba(255,255,255,.72);
+  -webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:0 14px 36px rgba(10,31,61,.10),inset 0 1px 0 rgba(255,255,255,.9);
+}
+.home-menu-btn{
+  width:46px;height:46px;background:linear-gradient(145deg,#16335f,#0a1f3d);
+  box-shadow:0 10px 22px rgba(10,31,61,.30),inset 0 1px 0 rgba(255,255,255,.28);
+  transition:transform .18s;
+}
+.home-menu-btn:active{transform:scale(.93)}
+.home-brand{gap:11px}
+.home-brand-logo{border:2px solid rgba(255,255,255,.9);box-shadow:0 8px 20px rgba(217,4,41,.22)}
+.home-brand strong{font-size:27px;line-height:1.15;color:var(--navy)}
+.home-brand small{color:var(--red);letter-spacing:2.4px}
+.home-top-bar #logoutBtn{
+  min-height:42px;padding:7px 20px;border:1px solid #f3ccd4;background:#fff5f7;
+  color:var(--red-dark);font-weight:700;box-shadow:none;
+}
+/* كارت الترحيب */
+.home-welcome-card{
+  border-radius:34px;padding:28px 24px 22px;border:1px solid rgba(255,255,255,.14);
+  background:
+    radial-gradient(460px 240px at 88% -70px,rgba(244,63,94,.50),transparent 66%),
+    radial-gradient(520px 300px at 6% 115%,rgba(37,99,235,.38),transparent 66%),
+    linear-gradient(150deg,#12315e 0%,#0a1f3d 55%,#061426 100%);
+  box-shadow:0 26px 54px rgba(6,20,38,.36),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.home-welcome-card::before{
+  content:'';position:absolute;width:340px;height:340px;border-radius:50%;
+  inset-inline-end:-130px;top:-190px;pointer-events:none;
+  border:1.5px solid rgba(255,255,255,.14);
+  box-shadow:0 0 0 34px rgba(255,255,255,.035),0 0 0 74px rgba(255,255,255,.022);
+}
+.home-welcome-card::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.10),transparent 42%);
+}
+.home-welcome-card>*{position:relative;z-index:1}
+.home-eyebrow{
+  display:inline-block;margin:0 0 8px;padding:3px 14px;border-radius:999px;
+  background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.20);
+  color:#ffc9d4;font-size:12.5px;font-weight:700;letter-spacing:1.6px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+.home-welcome-card h2{font-size:clamp(30px,6.4vw,42px);font-weight:700;line-height:1.3;margin:0}
+.home-welcome-card #roleText{margin:2px 0 0;color:#bcd0ec;font-size:15.5px}
+.home-hero-car{
+  width:min(460px,94%);margin:8px auto -4px;
+  filter:drop-shadow(0 24px 26px rgba(0,0,0,.48));
+}
+/* إحصائيات زجاجية */
+.home-stats{gap:10px;margin-top:16px}
+.home-stats span{
+  padding:13px 6px 11px;border-radius:20px;
+  background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.06));
+  border:1px solid rgba(255,255,255,.22);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
+}
+.home-stats strong{font-size:23px;font-weight:700;color:#fff;line-height:1.25}
+.home-stats small{color:#c3d5f2;font-size:12px;font-weight:600}
+/* أزرار الخدمات الأساسية */
+.home-services-basic{gap:12px;margin:0}
+.home-service{
+  gap:5px;padding:20px 6px 16px;border-radius:28px;
+  background:linear-gradient(165deg,rgba(255,255,255,.96),rgba(244,248,255,.92));
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 16px 34px rgba(10,31,61,.10),inset 0 1px 0 #fff;
+  transition:transform .2s cubic-bezier(.22,.9,.28,1.1),box-shadow .2s;
+}
+.home-service:hover{transform:translateY(-4px);box-shadow:0 22px 42px rgba(10,31,61,.15),inset 0 1px 0 #fff}
+.home-service:active{transform:scale(.96)}
+.home-service-icon{
+  width:58px;height:58px;border-radius:20px;margin-bottom:4px;
+  background:linear-gradient(145deg,#ffe9ee,#ffd9e1);color:var(--red);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 10px 20px rgba(217,4,41,.16);
+}
+.home-service-icon svg{width:30px;height:30px;stroke-width:1.8}
+.home-service-label{font-size:17.5px;font-weight:700;color:var(--navy);line-height:1.4}
+.home-service small{font-size:12.5px;font-weight:600;color:var(--muted);line-height:1.4}
+.home-service-primary{
+  background:linear-gradient(150deg,#f43f5e,#d90429 55%,#a50320);border-color:rgba(255,255,255,.35);
+  box-shadow:0 20px 40px rgba(217,4,41,.38),inset 0 1px 0 rgba(255,255,255,.45);
+}
+.home-service-primary .home-service-icon{
+  background:rgba(255,255,255,.20);color:#fff;
+  border:1px solid rgba(255,255,255,.35);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+}
+.home-service-primary .home-service-label{color:#fff}
+.home-service-primary small{color:#ffd9e1}
+/* كروت الطلب السريع وسجل الطلبات */
+.home-dashboard{gap:16px;margin-top:0}
+.home-card{
+  border-radius:30px;padding:22px;
+  background:linear-gradient(165deg,rgba(255,255,255,.97),rgba(247,250,255,.94));
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 18px 40px rgba(10,31,61,.09),inset 0 1px 0 #fff;
+}
+.home-card-head{align-items:center;margin-bottom:14px}
+.home-kicker{
+  display:inline-block;margin:0 0 3px;padding:2px 12px;border-radius:999px;
+  background:#fff1f3;color:var(--red);font-size:12.5px;font-weight:700;
+}
+.home-card h3{font-size:21px;font-weight:700;color:var(--navy);margin:0;line-height:1.45}
+.home-card-link{
+  padding:7px 16px;border-radius:999px;background:#eef3fa;color:var(--navy);
+  font-size:13.5px;font-weight:700;transition:background .18s,color .18s,transform .18s;
+}
+.home-card-link:hover{background:var(--navy);color:#fff;transform:translateY(-1px)}
+.home-quick-btn{
+  border:1.5px solid var(--line);border-radius:20px;padding:15px 16px;
+  background:linear-gradient(160deg,#fff,#f5f9ff);
+  box-shadow:0 8px 20px rgba(10,31,61,.05);
+  transition:transform .18s,border-color .18s,box-shadow .18s;
+}
+.home-quick-btn:hover{transform:translateY(-2px);border-color:#f3a8b8;box-shadow:0 14px 28px rgba(10,31,61,.10)}
+.home-quick-btn strong{color:var(--navy);font-size:16px}
+.home-chip{border-color:#f3ccd4;background:#fff5f7;color:var(--red-dark);padding:9px 16px}
+.home-history-card{margin-top:0}
+.home-history-item{
+  border:1px solid var(--line);border-radius:22px;padding:16px 18px;
+  background:linear-gradient(160deg,#fff,#f7faff);
+  box-shadow:0 8px 20px rgba(10,31,61,.04);
+}
+.home-history-route{font-weight:700}
+.home-history-empty{border-radius:22px;padding:24px 18px}
+/* دخول ناعم للكروت */
+@keyframes sikka-home-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.home-screen.active .home-welcome-card{animation:sikka-home-in .5s cubic-bezier(.22,.9,.28,1) both}
+.home-screen.active .home-services-basic{animation:sikka-home-in .5s .08s cubic-bezier(.22,.9,.28,1) both}
+.home-screen.active .home-dashboard{animation:sikka-home-in .5s .16s cubic-bezier(.22,.9,.28,1) both}
+@media(max-width:560px){
+  .home-services-basic{grid-template-columns:repeat(3,1fr);gap:10px}
+  .home-service{padding:17px 4px 14px;border-radius:25px}
+  .home-service-icon{width:52px;height:52px;border-radius:18px}
+  .home-service-label{font-size:16px}
+  .home-welcome-card{padding:24px 19px 19px;border-radius:30px}
+  .home-card{padding:19px;border-radius:27px}
+}
+@media(min-width:1024px){
+  .home-screen{padding:20px 28px 10px}
+  .home-welcome-card{padding:34px 34px 26px}
+  .home-service{padding:24px 10px 20px}
+}
+@media(prefers-reduced-motion:reduce){
+  .home-screen.active .home-welcome-card,.home-screen.active .home-services-basic,.home-screen.active .home-dashboard{animation:none}
+  .home-service,.home-quick-btn,.home-card-link{transition:none}
+}
+.home-history-item .home-history-route{color:var(--navy)}

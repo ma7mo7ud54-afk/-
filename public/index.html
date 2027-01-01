@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Sikka Safe Speed | سكة — منصة توصيل ركاب مصرية من Storexia</title>
   <meta name="theme-color" content="#0b0b0f" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -46,13 +46,8 @@
   <link rel="stylesheet" href="css/features.css" />
   <link rel="stylesheet" href="css/simple-ui.css" />
   <link rel="stylesheet" href="css/redesign.css" />
-  <script>
-    // لو فيه جلسة محفوظة، اخفي الـlanding من أول رسم لحد ما app.js يتحقق
-    // منها ويدخل المستخدم لشاشته مباشرة من غير وميض صفحة تعريفية.
-    try {
-      if (localStorage.getItem('sikka_token')) document.documentElement.classList.add('sikka-restoring');
-    } catch (e) { /* localStorage مقفول: الـlanding تظهر عادي */ }
-  </script>
+  <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
+  <script src="js/session-bootstrap.js"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -174,7 +169,7 @@
             <button class="landing-install-btn" type="button" id="landingInstallBtn">
               <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
             </button>
-            <button class="growth-hub-entry" type="button" data-growth-open="overview">
+        <button class="growth-hub-entry" type="button" data-growth-open="overview">
               <span>خدمات Sikka<small>اختار اللي محتاجه: توصيل، اشتراك، محفظة، أو شغل</small></span>
               <span class="growth-hub-arrow" aria-hidden="true">‹</span>
             </button>
@@ -473,12 +468,30 @@
               <span><strong id="homeNotifStat">—</strong><small>إشعار غير مقروء</small></span>
             </div>
           </div>
-          <nav class="home-services" aria-label="خدمات سكة الأساسية"><button class="home-service" type="button" data-drawer-action="intercity"><span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 16l1.6-5.2A2 2 0 0 1 7.5 9.4h9a2 2 0 0 1 1.9 1.4L20 16"/><path d="M3 16h18v3h-2.2M3 19h2.2M8.5 19h7"/><circle cx="7" cy="19" r="1.8"/><circle cx="17" cy="19" r="1.8"/></svg></span>بين المدن</button><button class="home-service" type="button" data-growth-open="deliveries"><span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg></span>وصّل طرد</button><button class="home-service" type="button" data-expansion-open="offers"><span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5h14.5A1.5 1.5 0 0 1 20 9v8.5a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="16.4" cy="13.5" r="1.25"/></svg></span>عروض وكوبونات</button><button class="home-service" type="button" data-drawer-action="safety"><span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 2.6v5.2c0 4.8-3 8.2-7 10.2-4-2-7-5.4-7-10.2V5.6Z"/><path d="m9 11.8 2.1 2.1L15.4 9.6"/></svg></span>الأمان</button></nav>
+          <nav class="home-services home-services-basic" aria-label="خدمات سكة الأساسية">
+            <button class="home-service home-service-primary" type="button" data-go="ride">
+              <span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 15.5 6 9.8A2 2 0 0 1 7.9 8.3h8.2A2 2 0 0 1 18 9.8l1.5 5.7"/><path d="M3.5 15.5h17v3h-2.2"/><path d="M3.5 18.5h2.2"/><circle cx="7.4" cy="18.4" r="1.7"/><circle cx="16.6" cy="18.4" r="1.7"/><path d="M9.1 18.4h5.8"/><path d="M6.8 12.6h.01M17.2 12.6h.01"/></svg></span>
+              <span class="home-service-label">اطلب مشوار</span>
+              <small>مشوارك دلوقتي</small>
+            </button>
+            <button class="home-service" type="button" data-drawer-action="intercity">
+              <span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.4"/><circle cx="18" cy="5" r="2.4"/><path d="M8.2 17.6C11 15 9.4 11.8 12.4 9.8c1.2-.8 2.4-1.4 3.4-2.2" stroke-dasharray="3.2 3"/></svg></span>
+              <span class="home-service-label">بين المدن</span>
+              <small>سفر للمحافظات</small>
+            </button>
+            <button class="home-service" type="button" data-growth-open="deliveries">
+              <span class="home-service-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2 20 7v10l-8 3.8L4 17V7Z"/><path d="m4.3 7.2 7.7 3.6 7.7-3.6"/><path d="M12 10.8v9.6"/></svg></span>
+              <span class="home-service-label">وصّل طرد</span>
+              <small>توصيل سريع</small>
+            </button>
+          </nav>
           <div class="card wallet-card home-wallet-card wallet-collapsed" id="walletCard">
             <div class="ride-top"><h2>المحفظة الداخلية</h2><strong id="walletBalance">0 جنيه</strong></div>
             <p class="muted">الدفع الحالي كاش أو من رصيد المحفظة الداخلية فقط.</p>
             <div class="home-inline-actions">
               <button class="btn-outline small" type="button" data-growth-open="topup">شحن المحفظة</button>
+              <button class="btn-outline small" type="button" data-expansion-open="offers">عروض وكوبونات</button>
+              <button class="btn-outline small" type="button" data-growth-open="subscriptions">الاشتراكات</button>
               <button class="btn-outline small" type="button" data-drawer-action="history">سجل الطلبات</button>
             </div>
             <button class="btn-outline full" id="testTopupBtn" style="display:none; margin-top:10px;">شحن تجريبي للاختبار</button>
@@ -520,11 +533,12 @@
             <div id="homeQuickBody" class="home-dynamic"><p class="muted">جاري تحميل آخر مشوار ووجهاتك المتكررة…</p></div>
           </article>
 
-          <article class="home-card">
-            <p class="home-kicker">آخر رحلة</p>
-            <h3>آخر نشاط في حسابك</h3>
-            <div id="homeLastRideBody" class="home-dynamic"><p class="muted">جاري تحميل آخر رحلة…</p></div>
-            <button class="home-card-btn" type="button" data-drawer-action="history">افتح سجل الطلبات</button>
+          <article class="home-card home-card-wide home-history-card" aria-label="سجل الطلبات">
+            <div class="home-card-head">
+              <div><p class="home-kicker">طلباتك</p><h3>سجل الطلبات</h3></div>
+              <button class="home-card-link" id="homeHistoryAllBtn" type="button">عرض الكل</button>
+            </div>
+            <div id="homeHistoryBody" class="home-dynamic"><p class="muted">جاري تحميل آخر طلباتك…</p></div>
           </article>
 
           <article class="home-card">
@@ -663,6 +677,10 @@
         <div class="ride-details" id="rideDetails">
           <p class="sheet-hint" id="rideHint">ابحث عن وجهتك أو اسحب على الخريطة لتحديدها</p>
           <p id="rideInfo" aria-live="polite"></p>
+          <label class="rider-fare-label">اكتب سعرك للمشوار (جنيه)
+            <input id="riderFare" type="number" min="1" step="1" inputmode="numeric" placeholder="مثال: 50" aria-label="اكتب سعرك للمشوار بالجنيه">
+            <small>الكابتن يقبل سعرك أو يعرض سعر تاني وانت توافق</small>
+          </label>
           <div class="ride-options">
             <label class="payment-label">طريقة الدفع
               <select id="paymentMethod">
@@ -681,8 +699,8 @@
             </div>
             <p class="coupon-msg" id="couponMsg" aria-live="polite"></p>
           </div>
-          <button class="btn-primary rider-request" id="requestBtn" disabled>ابدأ المشوار ←</button>
         </div>
+        <button class="btn-primary rider-request" id="requestBtn" disabled>ابدأ المشوار ←</button>
         <button class="growth-hub-entry" type="button" data-growth-open="overview">
           <span>خدمات Sikka<small>وصّل حاجة، اشترك، أو اشحن محفظتك</small></span>
           <span class="growth-hub-arrow" aria-hidden="true">‹</span>
@@ -698,9 +716,12 @@
         <h2>رحلاتي</h2>
       </header>
       <nav class="section-chips" aria-label="وظائف رحلاتي">
-        <button type="button" data-drawer-action="history">سجل الطلبات</button>
+        <button type="button" class="section-chip-primary" data-drawer-action="history">سجل الطلبات</button>
         <button type="button" data-drawer-action="saved">أماكن محفوظة</button>
         <button type="button" data-drawer-action="notifications">الإشعارات</button>
+        <button type="button" data-drawer-action="intercity">بين المدن</button>
+        <button type="button" data-growth-open="deliveries">وصّل طرد</button>
+        <button type="button" data-expansion-open="quick">مشوارك المعتاد</button>
       </nav>
       <div id="ridesList"></div>
       <div class="growth-slot" id="growthWaitingSlot" data-growth-placement="waiting_offers" data-growth-dynamic="waiting" hidden></div>
@@ -830,7 +851,8 @@
 
     <!-- سجل الطلبات -->
     <section id="history" class="screen">
-      <header class="top-bar"><button class="back" data-go="ride">→</button><h2>سجل الطلبات</h2></header>
+      <header class="top-bar"><button class="back" id="historyBackBtn" data-go="rides">→</button><h2>سجل الطلبات</h2></header>
+      <p class="muted history-intro">كل طلباتك الحالية والسابقة، كراكب أو ككابتن، بحالتها وتاريخها وسعرها.</p>
       <div id="historyList"><p class="muted center">جاري التحميل...</p></div>
       <div class="growth-slot" id="growthHistorySlot" data-growth-placement="history_empty" data-growth-dynamic="history_empty" hidden></div>
     </section>
@@ -896,6 +918,12 @@
     <!-- الإعدادات -->
     <section id="settings" class="screen">
       <header class="top-bar"><button class="back" data-go="ride">→</button><h2>الإعدادات</h2></header>
+      <nav class="section-chips" aria-label="وظائف حسابي">
+        <button type="button" data-drawer-action="safety">الأمان</button>
+        <button type="button" data-drawer-action="support">الدعم</button>
+        <button type="button" data-drawer-action="notifications">الإشعارات</button>
+        <button type="button" data-drawer-action="saved">أماكن محفوظة</button>
+      </nav>
       <form id="settingsForm" class="card form">
         <label>الاسم بالكامل<input name="full_name" type="text" required maxlength="80" /></label>
         <p class="muted">الموبايل: <b id="settingsPhone" dir="ltr">—</b></p>
@@ -978,6 +1006,11 @@
         <button class="back" data-go="home">→</button>
         <h2>رحلاتي كسواق</h2>
       </header>
+      <nav class="section-chips" aria-label="وظائف رحلات الكابتن">
+        <button type="button" class="section-chip-primary" data-drawer-action="history">سجل الطلبات</button>
+        <button type="button" data-go="drivers">الرحلات المتاحة</button>
+        <button type="button" data-drawer-action="notifications">الإشعارات</button>
+      </nav>
       <div id="driverRidesList"></div>
       <div class="growth-slot" id="growthDriverIdleSlot" data-growth-placement="driver_idle" data-growth-dynamic="driver_idle" hidden></div>
     </section>

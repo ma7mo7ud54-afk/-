@@ -135,34 +135,41 @@
     box.appendChild(grid);
   }
 
-  function renderLastRide(history, growth) {
-    var box = $('homeLastRideBody');
+  function renderHistory(history) {
+    var box = $('homeHistoryBody');
     if (!box) return;
     clear(box);
-    var next = growth && growth.next_scheduled_ride;
-    if (next) {
-      box.appendChild(text('p', 'رحلة مجدولة جاية', 'home-status-line'));
-      box.appendChild(text('strong', (next.pickup_label || 'نقطة الانطلاق') + ' ← ' + (next.dest_label || 'الوجهة')));
-      box.appendChild(muted([dateText(next.scheduled_for), money(next.price), STATUS[next.status] || next.status]
-        .filter(Boolean).join(' · ')));
-      return;
-    }
     var rides = history && Array.isArray(history.rides) ? history.rides : [];
-    var ride = rides[0];
-    if (!ride) {
-      box.appendChild(muted('لسه مفيش رحلات في حسابك. أول مشوار تطلبه هيظهر هنا بحالته وسعره.'));
+    if (!rides.length) {
+      var empty = text('div', '', 'home-history-empty');
+      empty.appendChild(text('strong', 'لسه مفيش طلبات في سجلك'));
+      empty.appendChild(muted('أول مشوار تطلبه أو تقبله ككابتن هيظهر هنا بحالته وسعره، وتقدر تتابع كل طلباتك من «رحلاتي».'));
+      box.appendChild(empty);
       return;
     }
-    box.appendChild(text('p', STATUS[ride.status] || ride.status || 'رحلة', 'home-status-line'));
-    box.appendChild(text('strong', (ride.pickup_label || 'نقطة الانطلاق') + ' ← ' + (ride.dest_label || 'الوجهة')));
-    box.appendChild(muted([
-      dateText(ride.created_at),
-      money(ride.final_price != null ? ride.final_price : ride.price),
-      ride.payment_method === 'wallet' ? 'محفظة' : 'كاش',
-      ride.perspective === 'driver' ? 'كـسائق' : 'كـراكب'
-    ].filter(Boolean).join(' · ')));
+    var list = text('div', '', 'home-history-list');
+    rides.slice(0, 4).forEach(function (ride) {
+      var item = text('article', '', 'home-history-item');
+      var top = text('div', '', 'home-history-top');
+      top.appendChild(text('strong',
+        (ride.pickup_label || 'نقطة الانطلاق') + ' ← ' + (ride.dest_label || 'الوجهة'),
+        'home-history-route'));
+      top.appendChild(text('span', STATUS[ride.status] || ride.status || 'طلب',
+        'home-history-status status-' + String(ride.status || 'requested')));
+      item.appendChild(top);
+      item.appendChild(muted([
+        dateText(ride.created_at),
+        money(ride.final_price != null ? ride.final_price : ride.price),
+        ride.payment_method === 'wallet' ? 'محفظة' : 'كاش',
+        ride.perspective === 'driver' ? 'كـكابتن' : 'كـراكب'
+      ].filter(Boolean).join(' · ')));
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+    if (rides.length > 4) {
+      box.appendChild(muted('وآخر ' + Math.min(4, rides.length) + ' طلبات باينة هنا، والباقي في قسم رحلاتي.'));
+    }
   }
-
   function renderSaved(places) {
     var box = $('homeSavedBody');
     if (!box) return;
@@ -250,7 +257,7 @@
   }
 
   function renderUnavailable() {
-    ['homeQuickBody', 'homeLastRideBody', 'homeSavedBody', 'homeReferralBody', 'homeSubscriptionBody']
+    ['homeQuickBody', 'homeHistoryBody', 'homeSavedBody', 'homeReferralBody', 'homeSubscriptionBody']
       .forEach(function (id) {
         var box = $(id);
         if (!box) return;
@@ -291,7 +298,7 @@
       }
       renderStats(profile);
       renderQuick(quick, places);
-      renderLastRide(history, growth);
+      renderHistory(history);
       renderSaved(places);
       renderPointsAndReferral(profile, growth);
       renderSubscription(growth);
@@ -302,6 +309,17 @@
   }
 
   function bindActions() {
+    var historyAll = $('homeHistoryAllBtn');
+    if (historyAll) historyAll.addEventListener('click', function () {
+      var isDriver = window.currentUser && window.currentUser.role === 'driver';
+      if (typeof window.showScreen === 'function') {
+        window.showScreen(isDriver ? 'driverRides' : 'rides');
+      }
+      setTimeout(function () {
+        if (isDriver && typeof window.loadDriverRides === 'function') window.loadDriverRides();
+        if (!isDriver && typeof window.loadRides === 'function') window.loadRides();
+      }, 50);
+    });
     var install = $('homeInstallBtn');
     if (install) install.addEventListener('click', function () {
       if (typeof window.installSikkaApp === 'function') window.installSikkaApp();

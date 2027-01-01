@@ -107,7 +107,11 @@
       '<input type="search" placeholder="دوّر على خدمة…" aria-label="دوّر على خدمة في الرئيسية" autocomplete="off"></label>';
     dashboard.insertBefore(intro, dashboard.firstChild);
 
-    var secondary = cards.slice(1);
+    /* الطلب السريع وسجل الطلبات ظاهرين دايمًا في الرئيسية؛ الباقي بس ورا «المزيد». */
+    var secondary = cards.filter(function (card) {
+      return !card.classList.contains('home-quick-card') &&
+        !card.classList.contains('home-history-card');
+    });
     secondary.forEach(function (card) { card.classList.add('simple-secondary'); card.hidden = true; });
     var more = document.createElement('button');
     more.type = 'button';
