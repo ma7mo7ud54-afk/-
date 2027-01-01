@@ -197,8 +197,11 @@ app.use((req, res, next) => {
 app.use(express.static(path.join(__dirname, '..', 'public'), {
   setHeaders(res, filePath) {
     const name = path.basename(filePath);
-    if (name === 'index.html' || name === 'sw.js' || name === 'manifest.webmanifest'
-        || name === 'robots.txt' || name === 'sitemap.xml') {
+    if (name === 'index.html' || name === 'sw.js' || name === 'manifest.webmanifest') {
+      // no-store مش no-cache: الموبايل/الوسيط ما يخزنش صفحة البداية ولا
+      // الـservice worker أبدًا، فالتحديث الجديد يوصل أول ما يفتح.
+      res.setHeader('Cache-Control', 'no-store');
+    } else if (name === 'robots.txt' || name === 'sitemap.xml') {
       res.setHeader('Cache-Control', 'no-cache');
     } else if (/\.(?:png|jpe?g|webp|gif|ico)$/i.test(name)) {
       res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');

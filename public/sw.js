@@ -7,16 +7,16 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v54';
+var CACHE_VERSION = 'v55';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'إصلاح وصول التحديثات لنسخة الموبايل: النسخة الجديدة تنزل وتتفعّل على طول أول ما تفتح المنصة.',
   'المسجل قبل كده يدخل على طول من غير أصوات البداية، والأصوات للجديد أول مرة بس.',
-  'قيّم الكابتن بالنجوم والتعليق بعد الرحلة، ومتوسط تقييمه يظهر قبل قبول عرضه وفي حسابه.',
-  'قسم الشكاوى في حسابي: ابعت شكواك وتابع حالتها ورد الأدمن.',
+  'قيّم الكابتن بالنجوم والتعليق بعد الرحلة، وقسم الشكاوى في حسابي لمتابعة رد الأدمن.',
 ];
 
 /* كل ملف مرقّم برقم الإصدار: الموبايل ما يقدرش يخدم نسخة قديمة من
@@ -27,12 +27,12 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=54',
-  '/js/app.js?v=54',
-  '/js/session-bootstrap.js?v=54',
-  '/js/pwa.js?v=54',
-  '/js/notification-sound.js?v=54',
-  '/js/landing-sounds.js?v=54',
+  '/css/bundle.css?v=55',
+  '/js/app.js?v=55',
+  '/js/session-bootstrap.js?v=55',
+  '/js/pwa.js?v=55',
+  '/js/notification-sound.js?v=55',
+  '/js/landing-sounds.js?v=55',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
@@ -121,7 +121,7 @@ self.addEventListener('fetch', function (event) {
   // والنسخة المخزنة fallback بس لو الشبكة وقعت (offline).
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request, { cache: 'no-cache' }).then(function (response) {
+      fetch(request, { cache: 'reload' }).then(function (response) {
         if (response && response.ok) {
           var copy = response.clone();
           caches.open(STATIC_CACHE).then(function (cache) {

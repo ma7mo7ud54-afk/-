@@ -849,9 +849,9 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'js/rides.js?v=54', 'js/driver.js?v=54', 'js/admin.js?v=54', 'js/drawer.js?v=54',
-  'js/features.js?v=54', 'js/pwa.js?v=54', 'js/growth.js?v=54', 'js/expansion.js?v=54',
-  'js/home-dashboard.js?v=54', 'js/simple-ui.js?v=54', 'js/notification-sound.js?v=54',
+  'js/rides.js?v=55', 'js/driver.js?v=55', 'js/admin.js?v=55', 'js/drawer.js?v=55',
+  'js/features.js?v=55', 'js/pwa.js?v=55', 'js/growth.js?v=55', 'js/expansion.js?v=55',
+  'js/home-dashboard.js?v=55', 'js/simple-ui.js?v=55', 'js/notification-sound.js?v=55',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

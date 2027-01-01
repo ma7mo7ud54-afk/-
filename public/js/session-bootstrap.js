@@ -29,6 +29,39 @@
   }
   if (hasToken || registeredBefore) root.classList.add('sikka-restoring');
 
+  /* فحص تحديثات المنصة من أول لحظة: تسجيل الـservice worker وفحص النسخة
+     الجديدة هنا في ملف البداية اللي بيتحمّل في الـhead، مش مستني ملفات
+     ثانوية (pwa.js كان بيتحمّل بعد الخمول وبعد ملفات كتير منها Leaflet
+     من CDN، فعلى الموبايل بشبكة بطيئة الفحص كان ممكن ما يحصلش أصلًا
+     والمستخدم يفضل على نسخة قديمة). النسخة الجديدة بتتفعّل لوحدها
+     (skipWaiting في sw.js) وأول ما تتحكم في الصفحة نعيد التحميل مرة
+     واحدة. أول تثبيت (مفيش متحكم قبل كده) ما يعملش reload. */
+  if ('serviceWorker' in window.navigator) {
+    var hadSwController = Boolean(window.navigator.serviceWorker.controller);
+    var swReloading = false;
+    window.navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadSwController || swReloading) return;
+      try {
+        var lastReload = Number(window.sessionStorage.getItem('sikka_sw_reload_at') || 0);
+        if (Date.now() - lastReload < 15000) return; // حماية من حلقة إعادة تحميل
+        window.sessionStorage.setItem('sikka_sw_reload_at', String(Date.now()));
+      } catch (_) {}
+      swReloading = true;
+      window.location.reload();
+    });
+    var checkSwUpdate = function () {
+      window.navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .then(function (registration) { return registration.update(); })
+        .catch(function () { /* التحديث اختياري؛ المنصة تكمل عادي */ });
+    };
+    checkSwUpdate();
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') checkSwUpdate();
+    });
+    window.addEventListener('pageshow', checkSwUpdate);
+    window.addEventListener('online', checkSwUpdate);
+  }
+
   var startedAt = Date.now();
   var cssReady = false;
   var hideRequested = false;
@@ -69,7 +102,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=54';
+  bundle.href = 'css/bundle.css?v=55';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -102,7 +135,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=54';
+      script.src = 'js/landing-sounds.js?v=55';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
