@@ -497,8 +497,17 @@ app.get('/api/wallet', requireAuth, async (req, res) => {
   const [user, transactions] = await Promise.all([
     one('SELECT wallet_balance_cents FROM users WHERE id = $1', [req.user.id]),
     many(
-      `SELECT id, ride_id, type, amount_cents, balance_after_cents, description, created_at
-       FROM wallet_transactions WHERE user_id = $1 ORDER BY id DESC LIMIT 50`,
+      `SELECT wt.id, wt.ride_id, wt.type, wt.amount_cents, wt.balance_after_cents,
+              wt.description, wt.created_at,
+              r.pickup_label, r.dest_label, r.status AS ride_status,
+              r.payment_status, r.commission_cents, r.driver_earning_cents,
+              CASE WHEN wt.type IN ('ride_debit', 'family_debit') THEN driver.full_name
+                   WHEN wt.type = 'ride_credit' THEN rider.full_name END AS counterparty_name
+       FROM wallet_transactions wt
+       LEFT JOIN rides r ON r.id = wt.ride_id
+       LEFT JOIN users driver ON driver.id = r.driver_id
+       LEFT JOIN users rider ON rider.id = r.rider_id
+       WHERE wt.user_id = $1 ORDER BY wt.id DESC LIMIT 50`,
       [req.user.id],
     ),
   ]);

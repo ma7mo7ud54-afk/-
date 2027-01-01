@@ -609,6 +609,61 @@
       </div>
     </section>
 
+    <!-- صفحة المحفظة المستقلة -->
+    <section id="walletPage" class="screen wallet-screen" aria-label="المحفظة">
+      <header class="top-bar wallet-top-bar">
+        <button class="home-menu-btn" type="button" data-open-drawer aria-label="فتح القائمة"><span></span><span></span><span></span></button>
+        <div class="home-brand" aria-label="Sikka Safe Speed">
+          <img class="sikka-logo home-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="46" height="46" loading="lazy" decoding="async" />
+          <span><strong>المحفظة</strong><small>Sikka Safe Speed</small></span>
+        </div>
+        <button class="btn-outline small" type="button" data-go="home">الرئيسية</button>
+      </header>
+
+      <div class="wallet-layout">
+        <article class="wallet-hero">
+          <p class="wallet-kicker">رصيدك الحالي</p>
+          <strong class="wallet-hero-balance" id="walletPageBalance">0.00 جنيه</strong>
+          <p>ادفع مشوارك من رصيدك من غير كاش، والفلوس توصل للكابتن على طول بعد انتهاء المشوار.</p>
+          <div class="wallet-hero-actions">
+            <button class="wallet-btn wallet-btn-red" type="button" data-growth-open="topup">اشحن المحفظة</button>
+            <button class="wallet-btn wallet-btn-glass" type="button" data-go="ride">اطلب مشوار</button>
+          </div>
+        </article>
+
+        <article class="wallet-panel" aria-label="طريقة الدفع بالمحفظة">
+          <p class="home-kicker">الدفع بالمحفظة</p>
+          <h3>إزاي فلوسك بتوصل للكابتن؟</h3>
+          <ol class="wallet-steps">
+            <li><span>1</span><div><strong>اشحن رصيدك</strong><p>اشحن محفظتك بتحويل من محفظتك المصرية أو إنستاباي، والرصيد يظهر هنا بعد تأكيد الشحن.</p></div></li>
+            <li><span>2</span><div><strong>اختار «المحفظة الداخلية»</strong><p>وانت بتطلب المشوار اكتب سعرك واختار الدفع بالمحفظة بدل الكاش.</p></div></li>
+            <li><span>3</span><div><strong>الخصم بعد المشوار</strong><p>مفيش خصم قبل ما المشوار يخلص. عند انتهاء المشوار بيتخصم سعر المشوار المتفق عليه من محفظتك تلقائيًا.</p></div></li>
+            <li><span>4</span><div><strong>الكابتن بيستلم نصيبه</strong><p id="walletCommissionText">الكابتن بيستلم سعر المشوار بعد خصم عمولة المنصة في محفظته، وتقدر تشوف العملية في سجل الدفع تحت.</p></div></li>
+          </ol>
+          <div class="wallet-example" id="walletExample">مثال: مشوار بـ100 جنيه — بيتخصم 100 من محفظتك، الكابتن بيستلم 85، وعمولة المنصة 15.</div>
+          <p class="wallet-note">لو رصيدك مش كفاية وقت انتهاء المشوار، اشحن المحفظة أو ادفع كاش للكابتن. الدفع بالمحفظة اختياري دايمًا.</p>
+        </article>
+
+        <div class="wallet-actions-grid">
+          <button type="button" data-growth-open="topup"><strong>شحن المحفظة</strong><small>تحويل من محفظة مصرية أو إنستاباي</small></button>
+          <button type="button" data-expansion-open="offers"><strong>عروض وكوبونات</strong><small>خصومات على مشاويرك</small></button>
+          <button type="button" data-growth-open="subscriptions"><strong>الاشتراكات</strong><small>خطط بخصومات وخصم من المحفظة</small></button>
+        </div>
+
+        <article class="wallet-panel" aria-label="سجل الدفع">
+          <div class="home-card-head">
+            <div><p class="home-kicker">حركاتك</p><h3>سجل الدفع</h3></div>
+          </div>
+          <div class="wallet-log-filters" role="tablist" aria-label="تصفية سجل الدفع">
+            <button type="button" class="active" data-wallet-filter="all">الكل</button>
+            <button type="button" data-wallet-filter="payment">دفع للكابتن</button>
+            <button type="button" data-wallet-filter="topup">شحن</button>
+          </div>
+          <div id="walletPaymentLog" class="wallet-log"><p class="muted">جاري تحميل سجل الدفع…</p></div>
+        </article>
+      </div>
+    </section>
+
     <!-- شاشة طلب المشوار: خريطة كاملة ولوحة سفلية -->
     <section id="ride" class="screen rider-screen" aria-label="طلب مشوار">
       <div id="map" aria-label="خريطة اختيار نقطة الالتقاط والوجهة"></div>

@@ -36,6 +36,7 @@ const BOTTOM_NAV_ACTIVE_BY_SCREEN = {
   home: 'home',
   rides: 'rides', history: 'rides', driverRides: 'rides', track: 'rides',
   ride: 'ride', drivers: 'ride',
+  walletPage: 'wallet',
   accountPage: 'account', settings: 'account',
 };
 function updateBottomNav(screenId) {
@@ -109,19 +110,7 @@ document.getElementById('sikkaBottomNav')?.addEventListener('click', (e) => {
       showScreen('ride');
     }
   } else if (target === 'wallet') {
-    showScreen('home');
-    document.getElementById('walletCard')?.classList.remove('wallet-collapsed');
-    if (typeof loadWallet === 'function') loadWallet();
-    // المحفظة كارت داخل الرئيسية: ننزل له ونبرزه لحظة بدل ما نخفيه تحت الشريط
-    setTimeout(() => {
-      const card = document.getElementById('walletCard');
-      if (!card) return;
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      card.classList.remove('wallet-card-highlight');
-      void card.offsetWidth;
-      card.classList.add('wallet-card-highlight');
-      setTimeout(() => card.classList.remove('wallet-card-highlight'), 1600);
-    }, 60);
+    openSikkaWallet();
   } else if (target === 'account') {
     if (typeof window.openSikkaAccount === 'function') window.openSikkaAccount();
     else showScreen('settings');
@@ -508,12 +497,110 @@ async function authFetch(path, options = {}) {
 }
 window.authFetch = authFetch;
 
+
+// صفحة محفظة مستقلة تفتح من زر المحفظة في الشريط السفلي أو القائمة
+function openSikkaWallet() {
+  bottomNavWalletActive = true;
+  showScreen('walletPage');
+  loadWallet();
+}
+window.openSikkaWallet = openSikkaWallet;
+
+let walletLogCache = [];
+let walletLogFilter = 'all';
+function walletTxKind(tx) {
+  const type = String(tx.type || '');
+  if (/topup|top_up|recharge/.test(type)) return 'topup';
+  if (['ride_debit', 'family_debit'].includes(type)) return 'payment';
+  if (type === 'ride_credit') return 'earning';
+  if (Number(tx.amount_cents) < 0) return 'payment';
+  return 'other';
+}
+const WALLET_TX_LABELS = {
+  payment: 'دفع للكابتن', topup: 'شحن محفظة', earning: 'أرباح مشوار', other: 'حركة محفظة',
+};
+const RIDE_STATUS_LABELS = {
+  requested: 'مطلوب', accepted: 'مقبول', arrived: 'الكابتن وصل',
+  started: 'بدأ', completed: 'مكتمل', cancelled: 'ملغي',
+};
+function renderWalletLog() {
+  const box = document.getElementById('walletPaymentLog');
+  if (!box) return;
+  const rows = walletLogCache.filter((tx) => walletLogFilter === 'all'
+    || walletTxKind(tx) === walletLogFilter
+    || (walletLogFilter === 'payment' && walletTxKind(tx) === 'earning'));
+  box.innerHTML = '';
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'wallet-log-empty';
+    empty.textContent = walletLogFilter === 'topup'
+      ? 'لسه ما شحنتش محفظتك. اشحن من زر «اشحن المحفظة» فوق.'
+      : 'لسه مفيش عمليات دفع. أول مشوار تدفعه بالمحفظة هيظهر هنا بتاريخه ومبلغه.';
+    box.appendChild(empty);
+    return;
+  }
+  rows.forEach((tx) => {
+    const kind = walletTxKind(tx);
+    const amount = Number(tx.amount_cents || 0) / 100;
+    const row = document.createElement('div');
+    row.className = `wallet-log-item wallet-log-${kind}`;
+    const icon = document.createElement('span');
+    icon.className = 'wallet-log-icon';
+    icon.textContent = kind === 'topup' ? '＋' : kind === 'payment' ? '−' : '✓';
+    const main = document.createElement('div');
+    main.className = 'wallet-log-main';
+    const title = document.createElement('strong');
+    title.textContent = WALLET_TX_LABELS[kind]
+      + (tx.counterparty_name && kind === 'payment' ? ` — ${tx.counterparty_name}` : '')
+      + (tx.counterparty_name && kind === 'earning' ? ` — من ${tx.counterparty_name}` : '');
+    const sub = document.createElement('small');
+    const route = tx.pickup_label || tx.dest_label
+      ? `${tx.pickup_label || 'الانطلاق'} ← ${tx.dest_label || 'الوجهة'}`
+      : (tx.description || '');
+    const when = tx.created_at
+      ? new Date(tx.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })
+      : '';
+    sub.textContent = [route, when].filter(Boolean).join(' • ');
+    main.append(title, sub);
+    const side = document.createElement('div');
+    side.className = 'wallet-log-side';
+    const value = document.createElement('strong');
+    value.textContent = `${amount >= 0 ? '+' : '−'}${Math.abs(amount).toFixed(2)} جنيه`;
+    const status = document.createElement('small');
+    status.textContent = tx.ride_id
+      ? `#${tx.ride_id}${tx.ride_status ? ' • ' + (RIDE_STATUS_LABELS[tx.ride_status] || tx.ride_status) : ''}`
+      : 'تمت بنجاح';
+    side.append(value, status);
+    row.append(icon, main, side);
+    box.appendChild(row);
+  });
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-wallet-filter]');
+  if (!btn) return;
+  walletLogFilter = btn.dataset.walletFilter;
+  document.querySelectorAll('[data-wallet-filter]').forEach((b) =>
+    b.classList.toggle('active', b === btn));
+  renderWalletLog();
+});
+
 async function loadWallet() {
   if (!localStorage.getItem(TOKEN_KEY)) return;
   try {
     const data = await authFetch('/api/wallet');
     const balance = Number(data.balance || 0).toFixed(2);
     document.getElementById('walletBalance').textContent = `${balance} جنيه`;
+    const pageBalance = document.getElementById('walletPageBalance');
+    if (pageBalance) pageBalance.textContent = `${balance} جنيه`;
+    const pct = Number(data.commission_percent ?? 15);
+    const commissionText = document.getElementById('walletCommissionText');
+    if (commissionText) commissionText.textContent =
+      `الكابتن بيستلم سعر المشوار بعد خصم عمولة المنصة (${pct}%) في محفظته على طول، وتقدر تشوف العملية في سجل الدفع تحت.`;
+    const example = document.getElementById('walletExample');
+    if (example) example.textContent =
+      `مثال: مشوار بـ100 جنيه — بيتخصم 100 من محفظتك، الكابتن بيستلم ${(100 - pct).toFixed(0)}، وعمولة المنصة ${pct.toFixed(0)}.`;
+    walletLogCache = data.transactions || [];
+    renderWalletLog();
     const rideBalance = document.getElementById('rideWalletBalance');
     if (rideBalance) rideBalance.textContent = `رصيد المحفظة الداخلية: ${balance} جنيه`;
     document.getElementById('testTopupBtn').style.display = data.test_topup_enabled ? '' : 'none';

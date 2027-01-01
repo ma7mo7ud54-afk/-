@@ -588,7 +588,7 @@
       if (action === 'city' || action === 'intercity') { goRide(action); return; }
       window.closeDrawer();
       if (!window.currentUser) { showScreen('login'); return; }
-      if (action === 'wallet') { showHome(window.currentUser); document.getElementById('walletCard')?.classList.remove('wallet-collapsed'); document.getElementById('walletCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      if (action === 'wallet') { if (typeof window.openSikkaWallet === 'function') window.openSikkaWallet(); else showHome(window.currentUser); return; }
       if (action === 'history') {
         const back = document.getElementById('historyBackBtn');
         if (back) back.dataset.go = window.currentUser.role === 'driver' ? 'driverRides' : 'rides';

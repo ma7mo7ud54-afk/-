@@ -19,7 +19,7 @@ test('redesign: white ride sheet and captain earnings + big accept', () => {
   assert.match(html, /id="driverEarningsCard"/);
   assert.match(driver, /driver-accept-btn/);
   assert.match(driver, /loadDriverEarnings/);
-  assert.match(sw, /CACHE_VERSION = 'v28'/);
+  assert.match(sw, /CACHE_VERSION = 'v29'/);
   assert.match(sw, /redesign\.css/);
 });
 
@@ -42,7 +42,7 @@ test('functions distributed on bottom nav: clean home, wallet on demand, section
   assert.match(css, /\.wallet-collapsed\{display:none/);
   assert.match(css, /#driverActions \.home-primary-actions\{display:none/);
   const app = fs.readFileSync('public/js/app.js', 'utf8');
-  assert.match(app, /walletCard'\)\?\.classList\.remove\('wallet-collapsed'\)/);
+  assert.match(app, /target === 'wallet'[\s\S]*openSikkaWallet\(\)/);
 });
 
 test('ride panel: full card above bottom nav, promos out of map screen, nav visible on mobile', () => {
@@ -114,4 +114,20 @@ test('home pro 2026: glass top bar, glowing welcome, icon services, elegant card
   assert.match(css, /\.home-service-primary\{[\s\S]*linear-gradient\(150deg,#f43f5e,#d90429/);
   assert.match(css, /\.home-card\{[\s\S]*border-radius:30px/);
   assert.match(css, /@keyframes sikka-home-in/);
+});
+
+test('wallet: independent page with payment log from bottom nav', () => {
+  const app = fs.readFileSync('public/js/app.js', 'utf8');
+  const server = fs.readFileSync('src/index.js', 'utf8');
+  assert.match(html, /id="walletPage" class="screen wallet-screen"/);
+  assert.match(html, /إزاي فلوسك بتوصل للكابتن؟/);
+  assert.match(html, /id="walletPaymentLog"/);
+  assert.match(html, /data-wallet-filter="payment"[^>]*>دفع للكابتن/);
+  assert.match(html, /data-wallet-filter="topup"[^>]*>شحن/);
+  assert.match(app, /walletPage: 'wallet'/);
+  assert.match(app, /function openSikkaWallet\(\) \{[\s\S]*showScreen\('walletPage'\)/);
+  assert.match(app, /function renderWalletLog\(\)/);
+  assert.match(server, /counterparty_name/);
+  assert.match(css, /\.wallet-hero\{/);
+  assert.match(sw, /CACHE_VERSION = 'v29'/);
 });
