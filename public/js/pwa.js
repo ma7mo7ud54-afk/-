@@ -155,7 +155,7 @@
       '.sikka-push-hint{display:block;margin-top:6px;text-align:center;font-size:12px;opacity:.75;line-height:1.6}',
       /* رسالة التحديث جوه المنصة: بتتخلق بس لما نسخة جديدة تبقى waiting،
          ولو مفيش تحديث مفيش عنصر ولا زر أصلًا في الصفحة. */
-      '.sikka-update-banner{position:fixed;z-index:1600;inset-inline:12px;',
+      '.sikka-update-banner{position:fixed;z-index:5000;pointer-events:auto;inset-inline:12px;',
       'bottom:calc(100px + env(safe-area-inset-bottom));margin-inline:auto;max-width:560px;',
       'display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:22px;',
       'background:linear-gradient(145deg,rgba(10,28,58,.96),rgba(23,17,20,.96));color:#fff;',
@@ -169,7 +169,7 @@
       '.sikka-update-version{font-size:12px;font-weight:700;color:#ffb3c1}',
       '.sikka-update-notes{margin:5px 0 0;padding-inline-start:18px;font-size:13.5px;line-height:1.65;color:rgba(255,255,255,.88)}',
       '.sikka-update-notes li{margin:0}',
-      '.sikka-update-btn{flex:none;min-height:48px;border:0;border-radius:999px;padding:12px 20px;',
+      '.sikka-update-btn{flex:none;min-height:48px;border:0;border-radius:999px;padding:12px 20px;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;',
       'background:linear-gradient(135deg,#e51b3f,#a8173a);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;',
       'box-shadow:0 10px 26px rgba(229,27,63,.38)}',
       '.sikka-update-btn:active{transform:scale(.97)}',
@@ -555,7 +555,22 @@
     });
   }
 
+  var updateAutoTimer = null;
+  var updateFallbackTimer = null;
+  var updatePollTimer = null;
+
+  function clearUpdateTimers() {
+    if (updateAutoTimer) window.clearTimeout(updateAutoTimer);
+    if (updateFallbackTimer) window.clearTimeout(updateFallbackTimer);
+    if (updatePollTimer) window.clearInterval(updatePollTimer);
+    updateAutoTimer = null;
+    updateFallbackTimer = null;
+    updatePollTimer = null;
+  }
+
   function removeUpdateBanner() {
+    if (updateAutoTimer) window.clearTimeout(updateAutoTimer);
+    updateAutoTimer = null;
     if (updateBanner && updateBanner.parentNode) {
       updateBanner.parentNode.removeChild(updateBanner);
     }
@@ -563,34 +578,88 @@
     waitingWorker = null;
   }
 
-  function applyPlatformUpdate() {
-    if (!waitingWorker || updateRequested) return;
-    updateRequested = true;
+  function reloadForUpdate() {
+    if (updateReloading) return;
+    updateReloading = true;
+    clearUpdateTimers();
+    window.location.reload();
+  }
+
+  function setUpdateButtonBusy(busy) {
     var button = updateBanner
       ? updateBanner.querySelector('.sikka-update-btn') : null;
-    if (button) {
-      button.disabled = true;
-      button.textContent = 'جاري التحديث…';
+    if (!button) return;
+    // الزر ما يتعطّلش أبدًا: التحديث التلقائي لو بدأ وعلّق، ضغطة
+    // المستخدم لازم تفضل شغالة وتفرض إعادة التحميل فورًا.
+    button.disabled = false;
+    button.removeAttribute('disabled');
+    button.setAttribute('aria-busy', busy ? 'true' : 'false');
+    button.textContent = busy ? 'جاري التحديث…' : 'حدّث الآن';
+  }
+
+  function applyPlatformUpdate(manual) {
+    if (updateReloading) return;
+    // ضغطة يدوية أثناء محاولة تلقائية/سابقة = فرض التحديث دلوقتي،
+    // مش تجاهل الضغطة عشان updateRequested لسه true.
+    if (manual && updateRequested) {
+      reloadForUpdate();
+      return;
     }
-    try {
-      waitingWorker.postMessage({ type: 'sikka:skip-waiting' });
-    } catch (err) { /* هنعيد التحميل في الـfallback لو النسخة اتفعّلت */ }
-    // controllerchange هو الطريق الطبيعي لإعادة التحميل. لو ما وصلش،
-    // نتأكد إن مفيش نسخة مستنية قبل ما نعيد التحميل يدويًا.
-    window.setTimeout(function () {
+    if (updateRequested) return;
+    updateRequested = true;
+    setUpdateButtonBusy(true);
+
+    var startedController = window.navigator.serviceWorker.controller;
+    // حتى لو controllerchange ما وصلش أو النسخة فضلت waiting، التنقل
+    // network-first فإعادة التحميل بتجيب أحدث نسخة من السيرفر فعليًا.
+    updateFallbackTimer = window.setTimeout(reloadForUpdate, manual ? 2500 : 4000);
+
+    function activateTarget(registration) {
       if (updateReloading) return;
-      if (updateRegistration && !updateRegistration.waiting) {
-        updateReloading = true;
-        window.location.reload();
+      if (registration) updateRegistration = registration;
+      // ما نثقش في waitingWorker القديم: التفعيل التلقائي ممكن يكون
+      // فعّله أو استبدله بنسخة أحدث قبل ما المستخدم يدوس.
+      var target = registration &&
+        (registration.waiting || registration.installing) || waitingWorker;
+      if (!target || target.state === 'activated' || target.state === 'redundant') {
+        // النسخة الجديدة بقت فعالة أصلًا (أو القديمة اتلغت): الصفحة
+        // الحالية هي القديمة، فإعادة التحميل هي التحديث نفسه.
+        reloadForUpdate();
         return;
       }
-      updateRequested = false;
-      if (button && button.isConnected) {
-        button.disabled = false;
-        button.textContent = 'حدّث الآن';
+      waitingWorker = target;
+      try {
+        target.postMessage({ type: 'sikka:skip-waiting' });
+      } catch (err) {
+        reloadForUpdate();
+        return;
       }
-      toast('التحديث لسه بيجهز، جرّب تدوس «حدّث الآن» تاني بعد لحظات.');
-    }, 5000);
+      // لو controllerchange اتفوّت لأي سبب، نلاحظ تغيّر المتحكم أو
+      // تفعيل الهدف ونعيد التحميل من غير ما نستنى الـfallback.
+      updatePollTimer = window.setInterval(function () {
+        if (window.navigator.serviceWorker.controller !== startedController ||
+            target.state === 'activated') {
+          reloadForUpdate();
+        }
+      }, 250);
+    }
+
+    var registrationPromise;
+    try {
+      registrationPromise = typeof window.navigator.serviceWorker.getRegistration === 'function'
+        ? window.navigator.serviceWorker.getRegistration('/')
+        : serviceWorkerReady();
+    } catch (err) {
+      registrationPromise = Promise.reject(err);
+    }
+    Promise.resolve(registrationPromise).then(activateTarget).catch(function () {
+      if (waitingWorker && waitingWorker.state !== 'activated' &&
+          waitingWorker.state !== 'redundant') {
+        try { waitingWorker.postMessage({ type: 'sikka:skip-waiting' }); } catch (err) { /* fallback */ }
+      } else if (manual) {
+        reloadForUpdate();
+      }
+    });
   }
 
   function showUpdateBanner(worker) {
@@ -604,6 +673,8 @@
           updateRegistration.waiting !== worker) return;
       injectStyle();
       removeUpdateBanner();
+      clearUpdateTimers();
+      updateRequested = false;
       waitingWorker = worker;
 
       var banner = document.createElement('section');
@@ -643,7 +714,7 @@
       button.type = 'button';
       button.className = 'sikka-update-btn';
       button.textContent = 'حدّث الآن';
-      button.addEventListener('click', applyPlatformUpdate);
+      button.addEventListener('click', function () { applyPlatformUpdate(true); });
 
       banner.appendChild(copy);
       banner.appendChild(button);
@@ -652,8 +723,8 @@
       // التحديث ينزل على طول: البانر بيعلن عنه لحظة وبعدين النسخة
       // الجديدة تتفعّل لوحدها، عشان العميل على الموبايل ما يفضلش
       // على نسخة قديمة لو ما شافش الزر أو ما داسش عليه.
-      window.setTimeout(function () {
-        if (waitingWorker === worker && !updateRequested) applyPlatformUpdate();
+      updateAutoTimer = window.setTimeout(function () {
+        if (waitingWorker === worker && !updateRequested) applyPlatformUpdate(false);
       }, 1200);
     });
   }
@@ -672,6 +743,8 @@
         );
       } else if (worker.state === 'redundant' && waitingWorker === worker) {
         removeUpdateBanner();
+        clearUpdateTimers();
+        updateRequested = false;
       }
     });
   }
@@ -738,11 +811,18 @@
     // في الصفحة نعيد التحميل مرة واحدة عشان العميل يشوفها من غير refresh
     // يدوي وما يرجعش صوت/نسخة قديمة. أول تثبيت (مفيش متحكم قبل كده)
     // ما يعملش reload.
-    var hadController = Boolean(window.navigator.serviceWorker.controller);
+    var knownController = window.navigator.serviceWorker.controller;
     window.navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (!hadController || updateReloading) return;
-      updateReloading = true;
-      window.location.reload();
+      var nextController = window.navigator.serviceWorker.controller;
+      if (!knownController) {
+        // أول تثبيت/claim ما يعملش reload، بس يجهّزنا لأي تحديث بعده
+        // في نفس الجلسة بدل ما نتجاهله للأبد.
+        knownController = nextController;
+        return;
+      }
+      if (nextController === knownController || updateReloading) return;
+      knownController = nextController;
+      reloadForUpdate();
     });
   }
 

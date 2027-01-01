@@ -37,15 +37,19 @@
      (skipWaiting في sw.js) وأول ما تتحكم في الصفحة نعيد التحميل مرة
      واحدة. أول تثبيت (مفيش متحكم قبل كده) ما يعملش reload. */
   if ('serviceWorker' in window.navigator) {
-    var hadSwController = Boolean(window.navigator.serviceWorker.controller);
+    var knownSwController = window.navigator.serviceWorker.controller;
     var swReloading = false;
     window.navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (!hadSwController || swReloading) return;
-      try {
-        var lastReload = Number(window.sessionStorage.getItem('sikka_sw_reload_at') || 0);
-        if (Date.now() - lastReload < 15000) return; // حماية من حلقة إعادة تحميل
-        window.sessionStorage.setItem('sikka_sw_reload_at', String(Date.now()));
-      } catch (_) {}
+      var nextController = window.navigator.serviceWorker.controller;
+      if (!knownSwController) {
+        // أول claim بس يجهّز المتحكم؛ أي تحديث بعده في نفس الجلسة
+        // لازم يعيد التحميل. مفيش throttle عبر الجلسات عشان تحديثين
+        // ورا بعض ما يضيعش التاني، وحماية الحلقة بعلم الصفحة دي بس.
+        knownSwController = nextController;
+        return;
+      }
+      if (nextController === knownSwController || swReloading) return;
+      knownSwController = nextController;
       swReloading = true;
       window.location.reload();
     });
@@ -102,7 +106,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=55';
+  bundle.href = 'css/bundle.css?v=56';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -135,7 +139,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=55';
+      script.src = 'js/landing-sounds.js?v=56';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
