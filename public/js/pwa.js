@@ -1,4 +1,6 @@
-/* Sikka PWA: تسجيل الـservice worker + زر «نزّل تطبيق Sikka» في 4 مواضع.
+/* Sikka PWA: تسجيل الـservice worker + كشف تحديثات المنصة جوه الصفحة
+   (رسالة بملخص التحديثات وزر «حدّث الآن» بس لما نسخة جديدة تبقى جاهزة)
+   + زر «نزّل تطبيق Sikka» في 4 مواضع.
    الزر مش داخل صفحة الحساب؛ بيتحقن ديناميكيًا من هنا من غير تعديل index.html:
      1) صفحة البداية #welcome قبل تسجيل الدخول
      2) شاشة الراكب #ride — شريط صغير أسفل شارة العلامة، ما يحجبش الخريطة ولا اللوحة
@@ -79,11 +81,7 @@
 
   // ---------- حقن الأزرار ----------
   var PLACEMENTS = [
-    { key: 'welcome', selector: '#welcome .center-box', fallback: '#welcome' },
-    { key: 'ride', selector: '#ride', variant: 'ride' },
     { key: 'drawer', selector: '#sideDrawer' },
-    { key: 'driver', selector: '#drivers' },
-    { key: 'history', selector: '#history' },
   ];
 
   function dismissedKey(key) {
@@ -155,6 +153,32 @@
       '.sikka-push-btn:active{transform:scale(.98)}',
       '.sikka-push-btn:disabled{opacity:.55;cursor:not-allowed}',
       '.sikka-push-hint{display:block;margin-top:6px;text-align:center;font-size:12px;opacity:.75;line-height:1.6}',
+      /* رسالة التحديث جوه المنصة: بتتخلق بس لما نسخة جديدة تبقى waiting،
+         ولو مفيش تحديث مفيش عنصر ولا زر أصلًا في الصفحة. */
+      '.sikka-update-banner{position:fixed;z-index:1600;inset-inline:12px;',
+      'bottom:calc(100px + env(safe-area-inset-bottom));margin-inline:auto;max-width:560px;',
+      'display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:22px;',
+      'background:linear-gradient(145deg,rgba(10,28,58,.96),rgba(23,17,20,.96));color:#fff;',
+      'border:1px solid rgba(255,255,255,.28);box-shadow:0 22px 55px rgba(3,10,24,.48),inset 0 1px 0 rgba(255,255,255,.35);',
+      '-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);',
+      'animation:sikka-update-in .38s cubic-bezier(.2,.9,.25,1.15)}',
+      '@keyframes sikka-update-in{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}',
+      '.sikka-update-copy{flex:1;min-width:0}',
+      '.sikka-update-title{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:800;line-height:1.35}',
+      '.sikka-update-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#ff3355;box-shadow:0 0 0 5px rgba(255,51,85,.18)}',
+      '.sikka-update-version{font-size:12px;font-weight:700;color:#ffb3c1}',
+      '.sikka-update-notes{margin:5px 0 0;padding-inline-start:18px;font-size:13.5px;line-height:1.65;color:rgba(255,255,255,.88)}',
+      '.sikka-update-notes li{margin:0}',
+      '.sikka-update-btn{flex:none;min-height:48px;border:0;border-radius:999px;padding:12px 20px;',
+      'background:linear-gradient(135deg,#e51b3f,#a8173a);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;',
+      'box-shadow:0 10px 26px rgba(229,27,63,.38)}',
+      '.sikka-update-btn:active{transform:scale(.97)}',
+      '.sikka-update-btn:disabled{opacity:.65;cursor:wait;transform:none}',
+      '.sikka-update-btn:focus-visible{outline:3px solid rgba(255,179,193,.85);outline-offset:3px}',
+      '@media(min-width:768px){.sikka-update-banner{bottom:calc(124px + env(safe-area-inset-bottom))}}',
+      '@media(max-width:480px){.sikka-update-banner{align-items:stretch;flex-direction:column;gap:10px;padding:14px}',
+      '.sikka-update-btn{width:100%}}',
+      '@media(prefers-reduced-motion:reduce){.sikka-update-banner{animation:none}}',
     ].join('');
     document.head.appendChild(style);
   }
@@ -451,6 +475,227 @@
     },
   };
 
+  // ---------- تحديثات المنصة جوه الصفحة ----------
+  /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
+     لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
+     وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
+  var updateRegistration = null;
+  var waitingWorker = null;
+  var updateBanner = null;
+  var updateRequested = false;
+  var updateReloading = false;
+  var lastUpdateCheck = 0;
+  var watchedRegistrations = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var watchedWorkers = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  function cleanUpdateNotes(notes) {
+    if (!Array.isArray(notes)) return [];
+    return notes
+      .filter(function (note) { return typeof note === 'string' && note.trim(); })
+      .slice(0, 4)
+      .map(function (note) { return note.replace(/\s+/g, ' ').trim().slice(0, 180); });
+  }
+
+  function requestUpdateInfo(worker) {
+    return new Promise(function (resolve) {
+      var fallback = {
+        version: '',
+        notes: ['تحسينات وإصلاحات جديدة في منصة سكة.'],
+      };
+      if (!worker || typeof worker.postMessage !== 'function' ||
+          typeof MessageChannel !== 'function') {
+        resolve(fallback);
+        return;
+      }
+      var settled = false;
+      var channel = new MessageChannel();
+      var timer = window.setTimeout(function () {
+        if (!settled) { settled = true; resolve(fallback); }
+      }, 900);
+      channel.port1.onmessage = function (event) {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        var data = event.data || {};
+        var notes = cleanUpdateNotes(data.notes);
+        resolve({
+          version: typeof data.version === 'string' ? data.version.slice(0, 24) : '',
+          notes: notes.length ? notes : fallback.notes,
+        });
+      };
+      try {
+        worker.postMessage({ type: 'sikka:get-update-info' }, [channel.port2]);
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(fallback);
+        }
+      }
+    });
+  }
+
+  function removeUpdateBanner() {
+    if (updateBanner && updateBanner.parentNode) {
+      updateBanner.parentNode.removeChild(updateBanner);
+    }
+    updateBanner = null;
+    waitingWorker = null;
+  }
+
+  function applyPlatformUpdate() {
+    if (!waitingWorker || updateRequested) return;
+    updateRequested = true;
+    var button = updateBanner
+      ? updateBanner.querySelector('.sikka-update-btn') : null;
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'جاري التحديث…';
+    }
+    try {
+      waitingWorker.postMessage({ type: 'sikka:skip-waiting' });
+    } catch (err) { /* هنعيد التحميل في الـfallback لو النسخة اتفعّلت */ }
+    // controllerchange هو الطريق الطبيعي لإعادة التحميل. لو ما وصلش،
+    // نتأكد إن مفيش نسخة مستنية قبل ما نعيد التحميل يدويًا.
+    window.setTimeout(function () {
+      if (updateReloading) return;
+      if (updateRegistration && !updateRegistration.waiting) {
+        updateReloading = true;
+        window.location.reload();
+        return;
+      }
+      updateRequested = false;
+      if (button && button.isConnected) {
+        button.disabled = false;
+        button.textContent = 'حدّث الآن';
+      }
+      toast('التحديث لسه بيجهز، جرّب تدوس «حدّث الآن» تاني بعد لحظات.');
+    }, 5000);
+  }
+
+  function showUpdateBanner(worker) {
+    if (!worker || !window.navigator.serviceWorker.controller) return;
+    if (waitingWorker === worker && updateBanner) return;
+    waitingWorker = worker;
+    requestUpdateInfo(worker).then(function (info) {
+      // لو النسخة اتفعّلت/اتلغت أو جت نسخة أحدث أثناء السؤال، ما نعرضش قديم.
+      if (waitingWorker !== worker) return;
+      if (updateRegistration && updateRegistration.waiting &&
+          updateRegistration.waiting !== worker) return;
+      injectStyle();
+      removeUpdateBanner();
+      waitingWorker = worker;
+
+      var banner = document.createElement('section');
+      banner.className = 'sikka-update-banner';
+      banner.setAttribute('data-sikka-update', 'ready');
+      banner.setAttribute('role', 'status');
+      banner.setAttribute('aria-live', 'polite');
+      banner.setAttribute('aria-label', 'تحديث جديد لمنصة سكة');
+
+      var copy = document.createElement('div');
+      copy.className = 'sikka-update-copy';
+      var title = document.createElement('div');
+      title.className = 'sikka-update-title';
+      var dot = document.createElement('span');
+      dot.className = 'sikka-update-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      title.appendChild(dot);
+      title.appendChild(document.createTextNode('فيه تحديث جديد لسكة'));
+      if (info.version) {
+        var version = document.createElement('span');
+        version.className = 'sikka-update-version';
+        version.textContent = info.version;
+        title.appendChild(version);
+      }
+      copy.appendChild(title);
+
+      var notes = document.createElement('ul');
+      notes.className = 'sikka-update-notes';
+      info.notes.forEach(function (note) {
+        var item = document.createElement('li');
+        item.textContent = note;
+        notes.appendChild(item);
+      });
+      copy.appendChild(notes);
+
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sikka-update-btn';
+      button.textContent = 'حدّث الآن';
+      button.addEventListener('click', applyPlatformUpdate);
+
+      banner.appendChild(copy);
+      banner.appendChild(button);
+      document.body.appendChild(banner);
+      updateBanner = banner;
+    });
+  }
+
+  function watchInstallingWorker(worker) {
+    if (!worker) return;
+    if (watchedWorkers) {
+      if (watchedWorkers.has(worker)) return;
+      watchedWorkers.add(worker);
+    }
+    worker.addEventListener('statechange', function () {
+      if (worker.state === 'installed' &&
+          window.navigator.serviceWorker.controller) {
+        showUpdateBanner(
+          (updateRegistration && updateRegistration.waiting) || worker
+        );
+      } else if (worker.state === 'redundant' && waitingWorker === worker) {
+        removeUpdateBanner();
+      }
+    });
+  }
+
+  function checkForPlatformUpdate(force) {
+    if (!('serviceWorker' in window.navigator)) return Promise.resolve(false);
+    var now = Date.now();
+    if (!force && now - lastUpdateCheck < 60 * 1000) {
+      return Promise.resolve(Boolean(waitingWorker));
+    }
+    lastUpdateCheck = now;
+    return serviceWorkerReady().then(function (registration) {
+      updateRegistration = registration;
+      if (registration.waiting && window.navigator.serviceWorker.controller) {
+        showUpdateBanner(registration.waiting);
+        return true;
+      }
+      return registration.update().then(function () {
+        if (registration.waiting && window.navigator.serviceWorker.controller) {
+          showUpdateBanner(registration.waiting);
+          return true;
+        }
+        if (registration.installing) watchInstallingWorker(registration.installing);
+        return false;
+      });
+    }).catch(function () {
+      return false; /* فحص التحديث اختياري؛ المنصة تكمل عادي من غير زر */
+    });
+  }
+
+  function watchRegistration(registration) {
+    if (!registration) return;
+    updateRegistration = registration;
+    if (watchedRegistrations) {
+      if (watchedRegistrations.has(registration)) return;
+      watchedRegistrations.add(registration);
+    }
+    registration.addEventListener('updatefound', function () {
+      watchInstallingWorker(registration.installing);
+    });
+    if (registration.installing) watchInstallingWorker(registration.installing);
+    if (registration.waiting && window.navigator.serviceWorker.controller) {
+      showUpdateBanner(registration.waiting);
+    }
+  }
+
+  window.sikkaUpdate = {
+    check: function () { return checkForPlatformUpdate(true); },
+  };
+
   // الـservice worker بيبعت دي لو الاشتراك اتجدد من المتصفح، فنعيد حفظه.
   if ('serviceWorker' in window.navigator) {
     window.navigator.serviceWorker.addEventListener('message', function (event) {
@@ -462,6 +707,14 @@
         refreshPushButton();
       }
     });
+
+    // بعد ضغط «حدّث الآن» النسخة الجديدة بتتحكم في الصفحة، فنعيد التحميل
+    // مرة واحدة عشان العميل يشوفها. أول تثبيت من غير بانر ما يعملش reload.
+    window.navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if ((!updateRequested && !updateBanner) || updateReloading) return;
+      updateReloading = true;
+      window.location.reload();
+    });
   }
 
   // ---------- تسجيل الـservice worker ----------
@@ -469,6 +722,12 @@
     if (!('serviceWorker' in window.navigator)) return;
     if (!swRegistrationPromise) {
       swRegistrationPromise = window.navigator.serviceWorker.register('/sw.js', { scope: '/' })
+        .then(function (registration) {
+          watchRegistration(registration);
+          // فحص صريح بعد ما الصفحة تهدى، وبعدين دوريًا ومع رجوع العميل.
+          window.setTimeout(function () { checkForPlatformUpdate(true); }, 1500);
+          return registration;
+        })
         .catch(function () {
           swRegistrationPromise = null; /* التثبيت اختياري؛ الموقع يكمل من غيره */
           throw new Error('service worker registration failed');
@@ -483,6 +742,14 @@
     injectPushButton();
     if (document.readyState === 'complete') registerServiceWorker();
     else window.addEventListener('load', registerServiceWorker);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') checkForPlatformUpdate(false);
+    });
+    window.addEventListener('focus', function () { checkForPlatformUpdate(false); });
+    window.addEventListener('online', function () { checkForPlatformUpdate(false); });
+    window.setInterval(function () {
+      if (document.visibilityState === 'visible') checkForPlatformUpdate(false);
+    }, 30 * 60 * 1000);
   }
 
   if (document.readyState === 'loading') {

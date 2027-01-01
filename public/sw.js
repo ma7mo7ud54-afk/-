@@ -2,11 +2,22 @@
    - cache-first للأصول الثابتة فقط (css/js/assets/manifest/صور/خطوط).
    - network-only لـ /api و/health وأي طلب غير GET: لا أكواد ولا بيانات بتتخزن أبدًا.
    - التنقل بين الصفحات network-first مع fallback للصفحة الرئيسية المخزنة offline.
-   ارفع رقم الإصدار مع أي تغيير في الأصول الثابتة عشان الكاش القديم يتمسح. */
+   - النسخة الجديدة بتستنى جاهزة، والعميل يفعّلها بنفسه من زر «حدّث الآن»
+     جوه المنصة؛ مفيش تحديث يعني مفيش زر ولا رسالة.
+   ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v40';
+var CACHE_VERSION = 'v42';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
+
+/* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
+   الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
+   جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
+var UPDATE_NOTES = [
+  'الدفع بقى كاش الآن، والدفع أونلاين والمحفظة قريبًا.',
+  'زر المحفظة في الشريط السفلي مكتوب عليه «قريبًا».',
+  'اتشالت أزرار وكروت الشحن والدفع بالمحفظة من الواجهة مؤقتًا.',
+];
 
 var PRECACHE_URLS = [
   '/',
@@ -14,7 +25,7 @@ var PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/assets/sikka-logo-256.webp',
   '/assets/ride-car-real.webp',
-  '/css/bundle.css?v=40',
+  '/css/bundle.css?v=42',
   '/js/app.js',
   '/js/session-bootstrap.js',
   '/cities/',
@@ -35,6 +46,22 @@ function isStaticAsset(pathname) {
   return STATIC_EXTENSIONS.test(pathname);
 }
 
+/* انتقال مرة واحدة من إصدارات قبل v41: صفحاتها ما فيهاش واجهة زر التحديث،
+   فلو استنينا ضغطة العميل مش هيشوف الزر أصلًا. بنفعّل v41 تلقائيًا بس لو
+   الكاش اللي شغال أقدم من v41، وبعدها أي إصدار جديد يستنى «حدّث الآن». */
+function shouldAutoActivateOnce(keys) {
+  var hasOlderThanUpdateUi = false;
+  var hasUpdateUi = false;
+  keys.forEach(function (key) {
+    if (key === STATIC_CACHE) return; // كاش النسخة اللي بتتثبت دلوقتي
+    var match = /^sikka-static-v(\d+)$/.exec(key);
+    if (!match) return;
+    if (Number(match[1]) < 41) hasOlderThanUpdateUi = true;
+    else hasUpdateUi = true;
+  });
+  return hasOlderThanUpdateUi && !hasUpdateUi;
+}
+
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {
@@ -42,8 +69,31 @@ self.addEventListener('install', function (event) {
       return Promise.all(PRECACHE_URLS.map(function (url) {
         return cache.add(url).catch(function () { /* هيتخزن عند أول طلب */ });
       }));
-    }).then(function () { return self.skipWaiting(); })
+    }).then(function () { return caches.keys(); })
+      .then(function (keys) {
+        // غير كده النسخة تفضل waiting لحد ما العميل يدوس «حدّث الآن».
+        return shouldAutoActivateOnce(keys) ? self.skipWaiting() : null;
+      })
   );
+});
+
+/* الصفحة بتسأل النسخة المستنية عن ملخص تحديثاتها، وزر «حدّث الآن»
+   بيبعت sikka:skip-waiting فتتفعّل النسخة الجديدة ويحصل reload من الصفحة. */
+self.addEventListener('message', function (event) {
+  var data = event.data || {};
+  if (data.type === 'sikka:skip-waiting') {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
+  if (data.type === 'sikka:get-update-info') {
+    var info = {
+      type: 'sikka:update-info',
+      version: CACHE_VERSION,
+      notes: UPDATE_NOTES.slice(),
+    };
+    if (event.ports && event.ports[0]) event.ports[0].postMessage(info);
+    else if (event.source) event.source.postMessage(info);
+  }
 });
 
 self.addEventListener('activate', function (event) {

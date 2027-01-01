@@ -4,6 +4,37 @@ let pendingPhone = null;
 let pendingEmail = null;
 let pendingVerification = { phone_verified: false, email_verified: false };
 window.currentUser = null;
+
+// الدفع كاش فقط حاليًا: المحفظة والدفع أونلاين «قريبًا» ومش شغالين في الواجهة.
+// كود السيرفر وصفحة المحفظة زي ما هما عشان يرجعوا بعدين بتغيير العلم ده بس.
+const SIKKA_CASH_ONLY = true;
+window.SIKKA_CASH_ONLY = SIKKA_CASH_ONLY;
+function showCashOnlySoon() {
+  if (typeof showToast === 'function') showToast('الدفع كاش الآن — والدفع أونلاين والمحفظة قريبًا.');
+}
+window.showCashOnlySoon = showCashOnlySoon;
+function enforceCashOnlyUi(root) {
+  if (!SIKKA_CASH_ONLY) return;
+  const scope = root && root.querySelectorAll ? root : document;
+  scope.querySelectorAll('select[name="payment_method"], #paymentMethod').forEach((select) => {
+    select.querySelectorAll('option[value="wallet"]').forEach((option) => option.remove());
+    if (!select.querySelector('option[value="cash"]')) {
+      const cash = document.createElement('option');
+      cash.value = 'cash'; cash.textContent = 'كاش';
+      select.prepend(cash);
+    }
+    select.value = 'cash';
+  });
+}
+document.addEventListener('click', (e) => {
+  if (!SIKKA_CASH_ONLY) return;
+  const blocked = e.target.closest('[data-growth-open="topup"], [data-growth-open="subscriptions"], [data-growth-card="topup"], [data-growth-card="subscriptions"], [data-drawer-action="wallet"]');
+  if (blocked) { e.preventDefault(); e.stopPropagation(); showCashOnlySoon(); }
+}, true);
+if (SIKKA_CASH_ONLY && typeof MutationObserver === 'function') {
+  new MutationObserver(() => enforceCashOnlyUi(document)).observe(document.documentElement, { childList: true, subtree: true });
+}
+
 let eventSource = null;
 let eventReconnectTimer = null;
 
@@ -530,6 +561,7 @@ window.authFetch = authFetch;
 
 // صفحة محفظة مستقلة تفتح من زر المحفظة في الشريط السفلي أو القائمة
 function openSikkaWallet() {
+  if (SIKKA_CASH_ONLY) { bottomNavWalletActive = false; showCashOnlySoon(); return; }
   bottomNavWalletActive = true;
   showScreen('walletPage');
   loadWallet();
@@ -631,7 +663,7 @@ async function loadWallet() {
     walletLogCache = data.transactions || [];
     renderWalletLog();
     const rideBalance = document.getElementById('rideWalletBalance');
-    if (rideBalance) rideBalance.textContent = `رصيد المحفظة الداخلية: ${balance} جنيه`;
+    if (rideBalance) rideBalance.textContent = SIKKA_CASH_ONLY ? 'الدفع كاش الآن — والدفع أونلاين قريبًا.' : `رصيد المحفظة الداخلية: ${balance} جنيه`;
     const testTopup = document.getElementById('testTopupBtn');
     if (testTopup) testTopup.style.display = data.test_topup_enabled ? '' : 'none';
   } catch {}

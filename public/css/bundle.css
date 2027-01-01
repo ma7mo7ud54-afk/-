@@ -4895,3 +4895,16 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
   #landing .landing-hero-logo{width:100px;height:100px;max-width:100px;max-height:100px}
   .landing-logo-3d{padding:7px;border-width:5px;box-shadow:0 0 0 4px rgba(214,28,78,.85),0 5px 0 rgba(140,10,45,.9),0 9px 0 rgba(90,5,30,.75),0 20px 26px rgba(0,0,0,.55),inset 0 3px 8px rgba(255,255,255,.9),inset 0 -8px 14px rgba(140,10,45,.35)}
 }
+
+/* الدفع كاش الآن — المحفظة والدفع أونلاين قريبًا (إخفاء واجهة بس، قابل للرجوع) */
+#walletPage,
+[data-growth-open="topup"], [data-growth-open="subscriptions"],
+[data-growth-card="topup"], [data-growth-card="subscriptions"],
+[data-growth-panel="topup"], [data-growth-panel="subscriptions"],
+#featMoneyDetails, #featWithdrawDetails,
+[data-company-topup], #testTopupBtn,
+.growth-banner[data-growth-banner="fb-topup"],
+.growth-banner[data-growth-banner="fb-subscription"] { display: none !important; }
+[data-bottom-nav="wallet"] { position:relative; }
+.sikka-soon-badge { position:absolute; top:3px; inset-inline-end:5px; padding:1px 6px; border-radius:999px; background:#e11d48; color:#fff; font-size:9.5px; line-height:1.5; font-weight:800; }
+.cash-only-note { font-weight:700; }

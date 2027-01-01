@@ -48,7 +48,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=40';
+  bundle.href = 'css/bundle.css?v=42';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');

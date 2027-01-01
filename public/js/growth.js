@@ -281,7 +281,7 @@
       company: { id: 'fb-company', kicker: 'حسابات الشركات', title: 'مشاوير فريقك في حساب شركة واحد', body: 'اعمل حساب شركة، ضيف أعضاء فريقك، وتابع تقارير وفواتير المشاوير من مكان واحد.', cta: 'حساب شركة', action: 'hub:companies' },
       documents: { id: 'fb-documents', kicker: 'توثيق السائق', title: 'وثّق مستنداتك وكسب ثقة الركاب', body: 'ارفع صورة البطاقة ورخصة القيادة ورخصة العربية عشان حسابك يبقى موثّق ويظهر للركاب بعلامة التوثيق.', cta: 'ارفع المستندات', action: 'hub:documents' },
       storexia: { id: 'fb-storexia', kicker: 'من Storexia', title: 'Sikka من تطوير Storexia', body: 'محتاج موقع أو متجر إلكتروني لشغلك؟ شوف خدمات Storexia لتطوير المواقع والمتاجر.', cta: 'زور Storexia', action: 'external:https://storexia.site' },
-      ride: { id: 'fb-ride', kicker: 'مشوارك الجاي', title: 'رايح فين النهاردة؟', body: 'حدّد وجهتك من الخريطة، اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، وادفع كاش أو من المحفظة الداخلية.', cta: 'اطلب مشوار', action: 'screen:ride' }
+      ride: { id: 'fb-ride', kicker: 'مشوارك الجاي', title: 'رايح فين النهاردة؟', body: 'حدّد وجهتك من الخريطة، اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، والدفع كاش الآن والدفع أونلاين قريبًا.', cta: 'اطلب مشوار', action: 'screen:ride' }
     };
     var byPlacement = {
       landing: ['delivery', 'subscription', 'driver', 'install', 'storexia'],
@@ -295,7 +295,7 @@
       history_empty: ['ride', 'delivery', 'coupon', 'saved']
     };
     var names = byPlacement[placement] || ['delivery', 'subscription', 'invite'];
-    return names.map(function (name) { return pool[name]; }).filter(Boolean);
+    return names.filter(function (name) { return !window.SIKKA_CASH_ONLY || (name !== 'topup' && name !== 'subscription'); }).map(function (name) { return pool[name]; }).filter(Boolean);
   }
 
   function normalizeBanner(raw, placement) {
@@ -685,7 +685,7 @@
     return true;
   }
   function visibleHubSections() {
-    return HUB_SECTIONS.filter(function (section) { return canSeeHubSection(section[0]); });
+    return HUB_SECTIONS.filter(function (section) { return canSeeHubSection(section[0]) && (!window.SIKKA_CASH_ONLY || (section[0] !== 'topup' && section[0] !== 'subscriptions')); });
   }
 
   function buildHub() {
@@ -727,7 +727,7 @@
     if (!hub) return;
     query = String(query || '').trim().toLowerCase();
     var primary = ['deliveries', 'subscriptions', 'topup'];
-    var sections = HUB_SECTIONS.filter(function (section) {
+    var sections = HUB_SECTIONS.filter(function (section) { if (window.SIKKA_CASH_ONLY && (section[0] === 'topup' || section[0] === 'subscriptions')) return false;
       var haystack = (section[1] + ' ' + section[3]).toLowerCase();
       return !query || haystack.indexOf(query) >= 0;
     });
