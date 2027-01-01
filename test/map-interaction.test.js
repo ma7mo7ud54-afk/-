@@ -26,18 +26,29 @@ test('destination drag uses gray dotted line then glowing red line on release', 
   assert.match(app, /pointerup/);
   assert.match(css, /\.destination-pin/);
   assert.match(css, /\.pickup-pin/);
-  assert.match(css, /#ride \.leaflet-tile-pane \{[\s\S]*filter: invert/); // dark map like the ad
+  assert.match(css, /#ride \.map-base-layer \{[\s\S]*hue-rotate\(182deg\)/); // navy map, gray streets
+  assert.match(app, /World_Dark_Gray_Base/);
   assert.match(app, /route-glow-line/);
   assert.match(html, /route-rows/);
   assert.match(html, /ابدأ المشوار/);
 });
 
-test('GPS start pin is always visible and route shows time badge', () => {
+test('GPS start pin is always visible and no numbers on the map', () => {
   assert.match(app, /gps-start-pin/);
   assert.match(app, /البداية/);
   assert.match(app, /if \(!myPos\) setPickup\(\[27\.18, 31\.18\]/);
   assert.match(css, /@keyframes gps-pulse/);
-  assert.match(css, /\.route-time-badge/);
-  assert.match(app, /showRouteBadge/);
-  assert.match(css, /contrast\(118%\)/); // streets clearer on the dark map
+  assert.doesNotMatch(css, /route-time-badge/); // no time/distance badge on the map
+  assert.doesNotMatch(app, /showRouteBadge|routeBadge|walkingBadge/);
+  assert.match(app, /info\.textContent = `المسافة:/); // time/distance stay in the request card
+  assert.match(css, /#ride \.leaflet-container \{ background: #071426; \}/); // navy background
+  assert.match(css, /\.map-base-layer \{[\s\S]*contrast\(117%\)/); // gray streets stay clear
+});
+
+test('Arabic place labels stay readable over the dark map', () => {
+  assert.match(app, /createPane\('labelsPane'\)/);
+  assert.match(app, /className: 'map-labels-layer'/);
+  assert.match(app, /opacity: 0\.95/);
+  assert.match(css, /\.leaflet-labels-pane \{ mix-blend-mode: screen; \}/); // labels never dim streets
+  assert.match(css, /\.map-labels-layer \{[\s\S]*brightness\(84%\) contrast\(300%\)/); // names white, building numbers faded
 });

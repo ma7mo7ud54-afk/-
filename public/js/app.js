@@ -524,11 +524,9 @@ let destMarker = null;
 let pickupMarker = null;
 let currentMarker = null;
 let walkingLine = null;
-let walkingBadge = null;
 let walkingSeq = 0;
 let locationWatchId = null;
 let routeLine = null;
-let routeBadge = null;
 let pickupLabel = 'نقطة الانطلاق';
 let destLabel = 'الوجهة';
 let routeEstimate = null;
@@ -652,18 +650,11 @@ function observeRideMapSize() {
   });
 })();
 
-function formatWalkingDistance(meters, approximate = false) {
-  const prefix = approximate ? '≈' : '';
-  if (meters < 1000) return `🚶 ${prefix}${Math.max(1, Math.round(meters))} م`;
-  return `🚶 ${prefix}${(meters / 1000).toFixed(1)} كم`;
-}
-
 function clearWalkingGuide() {
   if (walkingLine) { walkingLine.remove(); walkingLine = null; }
-  if (walkingBadge) { walkingBadge.remove(); walkingBadge = null; }
 }
 
-// خط منقط رمادي من موقع العميل الحالي إلى نقطة الالتقاط + شارة مسافة المشي،
+// خط منقط رمادي من موقع العميل الحالي إلى نقطة الالتقاط من غير أرقام على الخريطة،
 // مثل inDrive. يرسم خطًا مستقيمًا تقريبيًا فورًا ثم يستبدله بمسار مشي OSRM foot.
 async function updateWalkingGuide() {
   const seq = ++walkingSeq;
@@ -676,14 +667,6 @@ async function updateWalkingGuide() {
     walkingLine = L.polyline(geometry, {
       color: '#9aa0a6', weight: 4, opacity: 0.95,
       dashArray: '2 10', lineCap: 'round', interactive: false,
-    }).addTo(map);
-    walkingBadge = L.marker(myPos, {
-      interactive: false, keyboard: false,
-      icon: L.divIcon({
-        className: 'walking-badge-icon',
-        html: `<span class="walking-distance-badge">${formatWalkingDistance(meters, approximate)}</span>`,
-        iconSize: null, iconAnchor: [-14, 42],
-      }),
     }).addTo(map);
   };
 
@@ -823,31 +806,9 @@ function drawRouteLine(points, color, dashed = false) {
   return L.featureGroup(layers).addTo(map);
 }
 
-function clearRouteBadge() {
-  if (routeBadge) { routeBadge.remove(); routeBadge = null; }
-}
-
-// بطاقة صغيرة بالوقت والمسافة في منتصف المسار مثل GPS
-function showRouteBadge(geometry, durationMin, distanceKmValue) {
-  clearRouteBadge();
-  if (!map || !geometry?.length) return;
-  const mid = geometry[Math.floor(geometry.length / 2)];
-  const mins = Math.max(1, Math.round(durationMin));
-  const km = Number(distanceKmValue).toFixed(1);
-  routeBadge = L.marker(mid, {
-    interactive: false, keyboard: false, zIndexOffset: 950,
-    icon: L.divIcon({
-      className: 'route-badge-icon',
-      html: `<span class="route-time-badge">⏱ <b>${mins} دقيقة</b> • ${km} كم</span>`,
-      iconSize: null, iconAnchor: [58, 18],
-    }),
-  }).addTo(map);
-}
-
 function drawDestinationGuide(pos, color) {
   if (!map || !pos) return;
   const start = myPos || currentPos || [map.getCenter().lat, map.getCenter().lng];
-  if (color === DESTINATION_DRAG_COLOR) clearRouteBadge();
   if (routeLine) routeLine.remove();
   routeLine = drawRouteLine([start, pos], color, color === DESTINATION_DRAG_COLOR);
 }
@@ -1018,11 +979,28 @@ function initRideMap() {
   }
 
   map = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView([27.18, 31.18], 13);
-  // خريطة داكنة مثل إعلان سكة: بلاطات OpenStreetMap (أسماء عربية) مع فلتر
-  // داكن في CSS على طبقة البلاطات — CARTO dark_all بقت بمفتاح API وعلامة مائية.
+  // أساس كحلي غامق بشوارع رمادية واضحة (Esri World Dark Gray) ملوّن كحلي
+  // بفلتر CSS — قلب ألوان OSM كان بيحوّل الشوارع البيضاء لأسود فتختفي،
+  // وCARTO dark_all بقت بمفتاح API وعلامة مائية.
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19,
+    className: 'map-base-layer',
+    attribution: 'Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+  }).addTo(map);
+  // طبقة أسماء عربية من بلاطات OSM فوق الأساس الكحلي: فلتر عتبة أبيض
+  // عالي التباين بيبرز أسماء الشوارع والأماكن وبيطفي أرقام المباني
+  // الرمادية الصغيرة، ومزج screen بيخلي خلفيتها السوداء شفافة فما
+  // تطفيش الشوارع الرمادية تحتها. تحت المسار والدبابيس.
+  if (!map.getPane('labelsPane')) {
+    map.createPane('labelsPane');
+    map.getPane('labelsPane').style.zIndex = 260;
+    map.getPane('labelsPane').style.pointerEvents = 'none';
+  }
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; OpenStreetMap',
+    pane: 'labelsPane',
+    className: 'map-labels-layer',
+    opacity: 0.95,
   }).addTo(map);
   observeRideMapSize();
   refreshRideMapSize();
@@ -1173,7 +1151,6 @@ async function updateRideInfo(options = {}) {
     info.textContent = '';
     btn.disabled = true;
     routeEstimate = null;
-    clearRouteBadge();
     return;
   }
   const seq = ++routeRequestSeq;
@@ -1196,7 +1173,7 @@ async function updateRideInfo(options = {}) {
   routeEstimate = estimate;
   if (routeLine) routeLine.remove();
   routeLine = drawRouteLine(estimate.geometry || [start, destPos], DESTINATION_SET_COLOR, false);
-  showRouteBadge(estimate.geometry || [start, destPos], estimate.duration_min, estimate.distance_km);
+  // الوقت والمسافة في كارت الطلب تحت بس، من غير أرقام على الخريطة نفسها.
   if (options.fit !== false) {
     // الكارت الأبيض عائم فوق الخريطة على الموبايل: سيب مساحته تحت عشان
     // دبوسا الانطلاق والوصول يفضلوا ظاهرين فوقه

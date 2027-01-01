@@ -376,15 +376,7 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
   margin: 0; border: 0; border-radius: 0; z-index: 1;
 }
 #ride .leaflet-control-attribution { font-size: 10px; }
-/* الخط المنقط لمسافة المشي وشارتها ونقطة الموقع الحالي */
-.walking-badge-icon { background: transparent; border: 0; }
-.walking-distance-badge {
-  display: inline-block; white-space: nowrap; direction: rtl;
-  background: rgba(23,17,20,.92); color: #fff;
-  font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.4;
-  padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25);
-  box-shadow: 0 4px 14px rgba(0,0,0,.35);
-}
+/* نقطة الموقع الحالي (خط المشي المنقط من غير شارة أرقام على الخريطة) */
 .current-location-icon { background: transparent; border: 0; }
 .current-location-dot {
   position: relative; display: block; width: 20px; height: 20px; border-radius: 50%;
@@ -504,24 +496,24 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
   transform: translateX(-50%); border: 6px solid transparent;
   border-top-color: #fff; border-bottom: 0;
 }
-/* بطاقة الوقت والمسافة على المسار زي GPS */
-.route-badge-icon { background: transparent; border: 0; }
-.route-time-badge {
-  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; direction: rtl;
-  background: #fff; color: #202124; font-size: 14.5px; font-weight: 900; line-height: 1;
-  padding: 9px 13px; border-radius: 999px; border: 2px solid #e8112d;
-  box-shadow: 0 8px 22px rgba(0,0,0,.45);
-}
-.route-time-badge b { color: #c40e2e; }
 .destination-pin.dragging { scale: 1.18; }
 /* توهج المسار الأحمر على الخريطة الداكنة */
 #ride .route-glow-line { filter: drop-shadow(0 0 7px rgba(232,17,45,.85)); }
 #ride .route-main-line { filter: drop-shadow(0 0 4px rgba(232,17,45,.8)); }
-#ride .leaflet-container { background: #101114; }
-/* تحويل بلاطات OSM لخريطة داكنة بشوارع رمادية وأسماء عربية فاتحة مثل الإعلان */
-#ride .leaflet-tile-pane {
-  /* غامقة زي GPS لكن الشوارع الرئيسية والفرعية وأسماء الأماكن واضحة */
-  filter: invert(90%) hue-rotate(180deg) grayscale(32%) brightness(98%) contrast(118%) saturate(72%);
+#ride .leaflet-container { background: #071426; }
+/* الأساس الكحلي: بلاطات رمادية غامقة بشوارع رمادية فاتحة، ملوّنة كحلي
+   بفلتر sepia/hue فالخلفية تبقى كحلي غامق والشوارع تفضل رمادية واضحة
+   زي GPS، من غير ما الخريطة تبقى فاتحة. */
+#ride .map-base-layer {
+  filter: grayscale(30%) sepia(62%) hue-rotate(182deg) saturate(178%) brightness(87%) contrast(117%);
+}
+/* طبقة الأسماء العربية: فلتر عتبة (سطوع منخفض + تباين عالي) بيبرز
+   الأسماء الداكنة أصلًا كأبيض مقروء وبيطفي أرقام المباني الرمادية
+   الصغيرة، ومزج screen على الـpane بيخلي خلفيتها السوداء شفافة فما
+   تطفيش الشوارع الرمادية تحتها. الشفافية من خيار opacity في Leaflet. */
+#ride .leaflet-labels-pane { mix-blend-mode: screen; }
+#ride .map-labels-layer {
+  filter: grayscale(100%) invert(100%) brightness(84%) contrast(300%);
 }
 #ride .leaflet-control-attribution { background: rgba(16,17,20,.72); color: #9aa0a6; }
 #ride .leaflet-control-attribution a { color: #c7ccd1; }
