@@ -138,9 +138,58 @@ function buildAvailableCard(ride) {
   return card;
 }
 
+// ---------- بوابة التتبع قبل قبول أي طلب ----------
+// السائق ما يقدرش يقبل طلب ولا يعرض سعر غير لما يشغّل التتبع على
+// جهازه: إذن الموقع شغال وموقعه بيتحدد فعلًا وبيتابع لحظة بلحظة.
+let driverTrackingWatchId = null;
+let driverTrackingPos = null;
+
+function driverTrackingOn() {
+  return driverTrackingWatchId !== null && Boolean(driverTrackingPos);
+}
+
+function ensureDriverTracking() {
+  if (driverTrackingOn()) return Promise.resolve(true);
+  if (!navigator.geolocation) {
+    alert('جهازك مش بيدعم تحديد الموقع، فمش هتقدر تقبل طلبات من غير تتبع.');
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+    driverTrackingWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        driverTrackingPos = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          at: Date.now(),
+        };
+        window.sikkaDriverTrackingPos = driverTrackingPos;
+        done(true);
+      },
+      () => {
+        if (driverTrackingWatchId !== null) navigator.geolocation.clearWatch(driverTrackingWatchId);
+        driverTrackingWatchId = null;
+        driverTrackingPos = null;
+        alert('لازم تشغّل التتبع وتسمح بموقعك على جهازك الأول عشان تقدر تقبل أي طلب.');
+        done(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+    setTimeout(() => done(driverTrackingOn()), 16000);
+  });
+}
+window.ensureDriverTracking = ensureDriverTracking;
+
 async function acceptRide(id, btn) {
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
+  btn.textContent = 'جاري تشغيل التتبع...';
+  if (!(await ensureDriverTracking())) {
+    btn.disabled = false;
+    btn.textContent = 'اقبل الرحلة';
+    return;
+  }
   btn.textContent = 'جاري القبول...';
 
   try {
@@ -162,6 +211,7 @@ async function acceptRide(id, btn) {
 
 async function sendOffer(id, input, btn) {
   btn.disabled = true;
+  if (!(await ensureDriverTracking())) { btn.disabled = false; return; }
   try {
     const res = await fetch(`/api/rides/${id}/offers`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') }, body: JSON.stringify({ price: Number(input.value) }) });
     const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');

@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=58" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=58" />
+  <link rel="preload" as="style" href="css/bundle.css?v=59" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=59" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=58" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=59" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=58"></script>
+  <script src="js/session-bootstrap.js?v=59"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -152,7 +152,7 @@
               <button class="btn-primary" type="button" data-go="register">إنشاء حساب</button>
             </div>
             <button class="landing-install-btn" type="button" id="landingInstallBtn">
-              <span class="landing-install-dot" aria-hidden="true"></span> نزّل تطبيق Sikka على موبايلك
+              <img class="landing-install-android" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAEnklEQVR42u2aS4gcVRSGv6rqZOIjzhgJxvhCA6IBHyMSo7gSBUdxIQQlEHDjSrLIZla68gGCoEFRcOdCY0DFJ+oiCxfiLjLEDAgSMCEa0RhfkcHMdJUL/zMeLz3TVf2orh7uD5eeqa6657//Pfecc28XRERERERERERERERERIwLksi5u6F0jMRJ6xbpwjHyJOM4MWxDmT5ngR+Ax4LrTYRxewj4DnhymN5vxj4HCuB34HLNUNpQz0mBKeCUOM8N0/NNoLuBtgy+3mAvMk7Pi2sB7Bo2X+v4bRlsAzsbKFIqL7keWBDXQ3UkFzN8LXAWyIEvdC1roPd8KHHOAbfUNZEtfT7jXHdPj8YTFys6taSHeGEcZhy/V+v0chvQRuC4ltkJ/Z+uMiB7rqWWVvRcey4rYWM9cFTcfgY2O9FrdeE9bpae7TBLiRvUSgOfAq5SvLgRuAm4Abga2OQ8thOHViCW2dnneO0NPL+28jtzMegOBcObgWMik2sGDRcA24Fbdd91wBXAJSo8JxwfixtngTPASeBb4AhwGJgH/gy4JLK5Wd9vAr4GbnNZtxhFINzpCLwb3LNFXnZQy7AYUDupTPoocFlg8zV3372jzrBm+A1Haga4U9d+CQaWA4tqSxI2d83flzsvXHLP5UGfZ4ADwF3y5EVd/6AJ5UemNqntRwH8FQxgyYkxKA/KXb/++h/6PC3vzXqNPQygaMo0aCsWz4nc+freBDERB5lBEtdv4WxtlHgLCvjmfbV6kS8KrwTe6jC7xYhauFQPKBHQpTwYqDhm5GHgRzeDoxSmk1DmVafElR4Lz8rLMQVecGQWGyRM2Dy3F4MxDCVbTQKfuOCbN1icMKAXwKcqTAea3TJX0xx2RVwxZs04f+Vqp2xQy+pSVaVNX1Jll9y8EyntNyBPSvVxFycUaQ64uNcT0cTVLp+tIXFCkQ65eqpSdrPqc/8Yx5yyMemVqrt9C1y7KnhO7vZXiyPKbiGHdgVP2l02aNuh0lbtZ9olDOUVr9ct2mrf2/h+1a6gazwyBd9xtU4ZAj8BT8jrngJ+q1Gk3G2SnxOHWeD7khxsjO938yL74r4K4uQ6btge9HW7CNexBWkDfwP3BByu0TYjryDSgyuJ5M+Lj5QUyNbvy+pjQh3bT7xv1pD9jOPHsrleHDbo/6dLcrCJnFcfy2frfm+SA4+4Y4KyVebx4Ig117MnajhZKByHNIgrLV0vWxDnWgm79XcaFoTmPXkJ7ymC/Y0/oDd8WdIT+11ehXj7EsUGd7AChyXnRev8zj+MPe0eCM66fta538zaNQRps7EfOM8J9XjJLLxaLGp5gd5ztUQvWeSoMsE3I0jzZuuYOMz1UWHnwEdhsN7qzpLzPmaxqNFzhsHBxr6gumh5rc7oLHmpxxO3NAjSo3gdZhAcEmmwAbjfC/SAlEv6JJgx2neFBsHBNFgW6CIVdk19EWoUIgPsAKZSYFoxqF8PWitIpMUWYDqVUmjdRvxfix0p/75MENEZ0y1gW/ALRcR/WmxLlBZjcF5BqBbwUhSoayyKWC2ltaIMERERERERERERERERERERawf/AGJ6ofugLosYAAAAAElFTkSuQmCC" alt="أندرويد" width="22" height="22" decoding="async" /> نزّل تطبيق Sikka على موبايلك
             </button>
           </div>
           <div class="landing-hero-visual" aria-label="مميزات Sikka">
@@ -953,6 +953,6 @@
   <!-- app.js فقط في التحميل الأول (الدخول/الاستعادة)؛ باقي الملفات
        الثانوية والخريطة بتتحمل من app.js عند الخمول أو الحاجة. -->
   <button type="button" id="adminContactBubble" class="admin-contact-bubble" aria-label="التواصل مع الأدمن">💬 التواصل مع الأدمن</button>
-  <script defer src="js/app.js?v=58"></script>
+  <script defer src="js/app.js?v=59"></script>
 </body>
 </html>

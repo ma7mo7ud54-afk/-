@@ -243,6 +243,18 @@ function stopTracking() {
   trackTimer = null;
 }
 
+// دبوس خريطة التتبع: divIcon مرسوم بالCSS بدل علامة Leaflet الافتراضية
+// اللي صورة الماركر بتاعتها بتظهر مكسورة («Mark»).
+function trackPinIcon(kind) {
+  return L.divIcon({
+    className: 'track-pin-icon',
+    html: '<span class="track-pin track-pin-' + kind + '" aria-hidden="true"></span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 32],
+    popupAnchor: [0, -30],
+  });
+}
+
 async function fetchTrack(rideId) {
   const info = document.getElementById('trackInfo');
   const token = localStorage.getItem('sikka_token');
@@ -260,13 +272,13 @@ async function fetchTrack(rideId) {
     const dest = [data.dest.lat, data.dest.lng];
     const points = [pickup, dest];
 
-    L.marker(pickup).addTo(trackLayer).bindPopup('نقطة الانطلاق');
-    L.marker(dest).addTo(trackLayer).bindPopup('الوجهة');
+    L.marker(pickup, { icon: trackPinIcon('pickup') }).addTo(trackLayer).bindPopup('نقطة الانطلاق');
+    L.marker(dest, { icon: trackPinIcon('dest') }).addTo(trackLayer).bindPopup('الوجهة');
 
     if (data.driver) {
       const driverPos = [data.driver.lat, data.driver.lng];
       points.push(driverPos);
-      L.marker(driverPos).addTo(trackLayer).bindPopup('السواق 🚕');
+      L.marker(driverPos, { icon: trackPinIcon('driver') }).addTo(trackLayer).bindPopup('السواق 🚕');
 
       if (data.location_at) {
         const t = new Date(data.location_at);
