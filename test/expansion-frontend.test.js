@@ -55,6 +55,15 @@ test('share urls, cart total, interpolation and ETA helpers', () => {
   assert.equal(exp.estimateEtaMinutes(null, [30, 31]), null);
 });
 
+test('share buttons carry each platform icon plus a copy icon', () => {
+  for (const key of ['whatsapp', 'facebook', 'telegram', 'copy']) {
+    assert.match(js, new RegExp(`shareIcons\\.${key}`), `missing ${key} share icon`);
+  }
+  assert.match(js, /exp-share-icon/);
+  assert.match(css, /\.exp-share-icon\s*\{/);
+  assert.match(css, /\.exp-share-icon-copy\s*\{/);
+});
+
 test('url safety and demo detection', () => {
   assert.equal(exp.isSafeUrl('https://example.com'), true);
   assert.equal(exp.isSafeUrl('/local/path'), true);

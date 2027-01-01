@@ -193,7 +193,15 @@ html[data-expansion-theme="dark"] .exp-calc-net { color: #ff8fab; }
   background: var(--exp-surface-2); color: var(--exp-red);
 }
 .exp-share-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.exp-share-row .exp-btn { flex: 1 1 30%; }
+.exp-share-row .exp-btn { flex: 1 1 30%; gap: 9px; }
+.exp-share-icon {
+  width: 21px; height: 21px; flex: none; display: block;
+  fill: currentColor; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18));
+}
+.exp-share-icon-copy {
+  fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; filter: none;
+}
 
 /* ---------- quick suggestions ---------- */
 .exp-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }

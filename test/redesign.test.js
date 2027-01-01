@@ -19,7 +19,7 @@ test('redesign: white ride sheet and captain earnings + big accept', () => {
   assert.match(html, /id="driverEarningsCard"/);
   assert.match(driver, /driver-accept-btn/);
   assert.match(driver, /loadDriverEarnings/);
-  assert.match(sw, /CACHE_VERSION = 'v30'/);
+  assert.match(sw, /CACHE_VERSION = 'v31'/);
   assert.match(sw, /redesign\.css/);
 });
 
@@ -129,5 +129,5 @@ test('wallet: independent page with payment log from bottom nav', () => {
   assert.match(app, /function renderWalletLog\(\)/);
   assert.match(server, /counterparty_name/);
   assert.match(css, /\.wallet-hero\{/);
-  assert.match(sw, /CACHE_VERSION = 'v30'/);
+  assert.match(sw, /CACHE_VERSION = 'v31'/);
 });
