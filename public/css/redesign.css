@@ -481,9 +481,9 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
 .landing-car-3d{transform-style:preserve-3d;transform-origin:50% 85%;
   filter:drop-shadow(0 26px 22px rgba(0,0,0,.55)) drop-shadow(0 6px 6px rgba(214,28,78,.25))}
 @keyframes landing-car-drive{
-  0%{transform:perspective(900px) translateX(-115%) rotateY(26deg) rotateZ(-1.5deg) scale(.9);opacity:0}
+  0%{transform:perspective(900px) translateX(115%) rotateY(-26deg) rotateZ(1.5deg) scale(.9);opacity:0}
   48%{opacity:1}
-  82%{transform:perspective(900px) translateX(2.5%) rotateY(-4deg) scale(1.015)}
+  82%{transform:perspective(900px) translateX(-2.5%) rotateY(4deg) scale(1.015)}
   100%{transform:perspective(900px) translateX(0) rotateY(0deg) scale(1);opacity:1}}
 @keyframes landing-ready-in{to{opacity:1;transform:translateX(0)}}
 @media (prefers-reduced-motion:reduce){
@@ -531,7 +531,7 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
 .sikka-soon-badge { position:absolute; top:3px; inset-inline-end:5px; padding:1px 6px; border-radius:999px; background:#e11d48; color:#fff; font-size:9.5px; line-height:1.5; font-weight:800; }
 .cash-only-note { font-weight:700; }
 
-/* ===== إصلاح نسخة الموبايل + الشعار يلف وهو نازل ويوصل (v47) ===== */
+/* ===== إصلاح نسخة الموبايل + الشعار يلف وهو نازل ويوصل (v48) ===== */
 /* الشعار ينزل من فوق وهو بيلف 3D حوالين نفسه لحد ما يوصل ويقف وشّه لينا،
    وبعدها لفة كاملة كل شوية ويرجع يقف ثابت عشان اللوجو يفضل مقروء */
 .landing-logo-3d{
@@ -601,4 +601,43 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
   .sikka-bottom-nav-label{font-size:11px;line-height:1.35}
   .sikka-bottom-nav-indicator{top:6px;bottom:calc(6px + env(safe-area-inset-bottom))}
   body.sikka-has-bottom-nav .app{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+
+
+/* ===== عربية البداية بلوجو الشركة + كاوتش بيلف ودخان فرامل (v48) ===== */
+#landing .landing-hero-visual .landing-car-wrap{position:relative;display:block;width:min(540px,100%);margin:18px auto 0;line-height:0}
+#landing .landing-hero-visual .landing-car-wrap .landing-car{width:100%;margin-top:0;display:block}
+/* جنط بيلف فوق الكاوتش الحقيقي وهي داخلة، ويختفي لما تقف فيبان الجنط الأصلي */
+.landing-wheel{position:absolute;top:77.4%;width:11.4%;aspect-ratio:1;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,#e8ecf1 0 11%,rgba(20,21,26,.9) 12% 20%,transparent 21%),
+             repeating-conic-gradient(from 0deg,rgba(226,231,237,.96) 0deg 13deg,rgba(38,40,47,.96) 13deg 36deg);
+  -webkit-mask:radial-gradient(circle,#000 0 63%,transparent 64%);
+          mask:radial-gradient(circle,#000 0 63%,transparent 64%);
+  filter:blur(.4px);
+  animation:landing-wheel-spin 1.15s cubic-bezier(.16,.84,.3,1) both}
+.landing-wheel-front{left:18.4%}
+.landing-wheel-rear{left:77.8%}
+@keyframes landing-wheel-spin{
+  0%{transform:translate(-50%,-50%) rotate(0deg);opacity:0}
+  12%{opacity:.96}
+  78%{opacity:.96}
+  100%{transform:translate(-50%,-50%) rotate(-760deg);opacity:0}}
+/* دخان الفرامل: يطلع من تحت الكاوتش أول ما تفرمل (0.62ث) ويمشي وراها */
+.landing-smoke{position:absolute;top:90%;width:17%;aspect-ratio:1;border-radius:50%;pointer-events:none;opacity:0;
+  background:radial-gradient(closest-side,rgba(238,241,245,.9),rgba(205,211,219,.45) 52%,rgba(190,196,205,0) 74%);
+  filter:blur(2.5px);
+  animation:landing-brake-smoke .95s ease-out .62s both}
+.landing-smoke-front{left:18.4%}
+.landing-smoke-rear{left:77.8%}
+.landing-smoke-late{animation-delay:.8s;width:21%}
+@keyframes landing-brake-smoke{
+  0%{transform:translate(-50%,-50%) scale(.3);opacity:0}
+  22%{opacity:.85}
+  100%{transform:translate(38%,-95%) scale(1.55);opacity:0}}
+html.sikka-splashing .landing-wheel,html.sikka-splashing .landing-smoke{animation:none;opacity:0}
+@media (prefers-reduced-motion:reduce){
+  .landing-wheel,.landing-smoke{display:none}
+}
+@media (max-width:767px){
+  #landing .landing-hero-visual .landing-car-wrap{width:min(310px,92%);margin-top:4px}
 }
