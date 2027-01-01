@@ -459,6 +459,10 @@ body{
    (الحاويات بس بتتحرك، اللوجو نفسه كما هو) */
 .landing-hero-visual{perspective:900px}
 .landing-logo-3d{display:inline-block;transform-style:preserve-3d;will-change:transform;
+  padding:10px;border-radius:50%;line-height:0;
+  background:linear-gradient(145deg,#ffffff 0%,#f3d9de 45%,#d61c4e 100%);
+  border:6px solid rgba(255,255,255,.95);
+  box-shadow:0 0 0 5px rgba(214,28,78,.85),0 6px 0 rgba(140,10,45,.9),0 12px 0 rgba(90,5,30,.75),0 26px 34px rgba(0,0,0,.55),inset 0 3px 8px rgba(255,255,255,.9),inset 0 -8px 14px rgba(140,10,45,.35);
   filter:drop-shadow(0 16px 22px rgba(0,0,0,.45));
   animation:landing-logo-drop .55s cubic-bezier(.2,.9,.3,1.2) 1s both,
             landing-logo-spin 9s linear 1.6s infinite}
@@ -472,11 +476,14 @@ body{
   animation:landing-ready-in .5s cubic-bezier(.2,.9,.3,1.25) 1.2s forwards}
 .landing-car-drive{animation:landing-car-drive .75s cubic-bezier(.16,.84,.3,1) both;will-change:transform}
 html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,html.sikka-splashing .landing-logo-3d{animation:none;opacity:0}
+/* العربية 3D جاية بجنبها: زاوية جانبية 3/4 وعمق وظل أرضي */
+.landing-car-3d{transform-style:preserve-3d;transform-origin:50% 85%;
+  filter:drop-shadow(0 26px 22px rgba(0,0,0,.55)) drop-shadow(0 6px 6px rgba(214,28,78,.25))}
 @keyframes landing-car-drive{
-  0%{transform:translateX(-115%) skewX(-4deg);opacity:0}
+  0%{transform:perspective(900px) translateX(-115%) rotateY(26deg) rotateZ(-1.5deg) scale(.9);opacity:0}
   55%{opacity:1}
-  78%{transform:translateX(2.5%) skewX(1deg)}
-  100%{transform:translateX(0) skewX(0);opacity:1}}
+  78%{transform:perspective(900px) translateX(2.5%) rotateY(-4deg) scale(1.015)}
+  100%{transform:perspective(900px) translateX(0) rotateY(0deg) scale(1);opacity:1}}
 @keyframes landing-ready-in{to{opacity:1;transform:translateX(0)}}
 @media (prefers-reduced-motion:reduce){
   .landing-logo-3d,.landing-car-drive,.landing-car-ready{animation:none;opacity:1}
@@ -496,9 +503,16 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
   #landing .landing-cta .btn-primary{min-height:52px}
   #landing .landing-install-btn{margin-top:10px}
   #landing .landing-hero-visual{padding:14px 14px 12px}
-  #landing .landing-hero-logo{width:84px;height:84px;max-width:84px;max-height:84px}
+  #landing .landing-hero-logo{width:100px;height:100px;max-width:100px;max-height:100px}
   #landing .landing-car-ready{margin-top:10px;font-size:14px;padding:5px 14px}
   #landing .landing-hero-visual .landing-car{width:min(320px,86%);margin-top:6px}
   #landing .landing-trust{margin-top:10px;gap:6px}
   #landing .landing-trust li{font-size:12px;padding:5px 10px}
+}
+
+/* شعار سميك وبارز فوق العربية بحجم متوسط متناسب (الحجم والإطار بس، اللوجو نفسه كما هو) */
+#landing .landing-hero-logo{width:150px;height:150px;max-width:150px;max-height:150px;border-radius:50%;display:block}
+@media (max-width:767px){
+  #landing .landing-hero-logo{width:100px;height:100px;max-width:100px;max-height:100px}
+  .landing-logo-3d{padding:7px;border-width:5px;box-shadow:0 0 0 4px rgba(214,28,78,.85),0 5px 0 rgba(140,10,45,.9),0 9px 0 rgba(90,5,30,.75),0 20px 26px rgba(0,0,0,.55),inset 0 3px 8px rgba(255,255,255,.9),inset 0 -8px 14px rgba(140,10,45,.35)}
 }
