@@ -33,12 +33,18 @@
   }
 
   window.updateNotifBadge = function updateNotifBadge(count) {
-    const value = Number(count || 0);
-    for (const id of ['drawerNotifBadge', 'menuNotifBadge']) {
+    const value = Math.max(0, Number(count || 0));
+    for (const id of ['drawerNotifBadge', 'menuNotifBadge', 'topNotifBadge']) {
       const badge = document.getElementById(id);
       if (!badge) continue;
       badge.hidden = value <= 0;
       badge.textContent = value > 99 ? '99+' : String(value);
+    }
+    const topButton = document.getElementById('homeNotificationsBtn');
+    if (topButton) {
+      topButton.setAttribute('aria-label', value > 0
+        ? `الإشعارات، ${value} غير مقروءة`
+        : 'الإشعارات');
     }
   };
 

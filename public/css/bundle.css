@@ -4640,6 +4640,26 @@ body{
   transition:transform .18s;
 }
 .home-menu-btn:active{transform:scale(.93)}
+.home-top-actions{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+.home-notifications-btn{
+  position:relative;width:46px;height:46px;border:1px solid rgba(10,31,61,.10);border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;color:#0a1f3d;
+  background:linear-gradient(145deg,#ffffff,#eef3fb);
+  box-shadow:0 10px 22px rgba(10,31,61,.14),inset 0 1px 0 #fff;
+  transition:transform .18s,box-shadow .18s;
+}
+.home-notifications-btn:hover{box-shadow:0 12px 26px rgba(10,31,61,.20),inset 0 1px 0 #fff}
+.home-notifications-btn:active{transform:scale(.93)}
+.home-notifications-btn:focus-visible{outline:3px solid rgba(217,4,41,.28);outline-offset:2px}
+.home-notifications-btn svg{
+  width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.home-notifications-badge{
+  position:absolute;top:-5px;inset-inline-end:-5px;margin:0;min-width:22px;height:22px;
+  padding:0 6px;border:2px solid #fff;font-size:12px;font-style:normal;line-height:1;
+  box-shadow:0 5px 12px rgba(217,4,41,.35);
+}
 .home-brand{gap:11px}
 .home-brand-logo{border:2px solid rgba(255,255,255,.9);box-shadow:0 8px 20px rgba(217,4,41,.22)}
 .home-brand strong{font-size:27px;line-height:1.15;color:var(--navy)}
@@ -5000,6 +5020,9 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
   .home-brand-logo{width:42px;height:42px}
   .home-brand strong{font-size:23px}
   .home-menu-btn{width:42px;height:42px}
+  .home-top-actions{gap:7px}
+  .home-notifications-btn{width:42px;height:42px}
+  .home-notifications-btn svg{width:22px;height:22px}
   .home-welcome-card{padding:18px 18px 16px;border-radius:28px}
   .home-welcome-card h2{font-size:26px}
   .home-hero-car{width:min(340px,86%);margin:4px auto -2px}
