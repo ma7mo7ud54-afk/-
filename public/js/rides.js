@@ -95,7 +95,10 @@ function buildRideCard(ride) {
     const d = document.createElement('div');
     d.className = 'muted'; d.style.marginTop = '8px';
     const car = [ride.driver.vehicle_model, ride.driver.vehicle_color, ride.driver.plate_number].filter(Boolean).join(' • ');
-    d.textContent = `السواق: ${ride.driver.full_name}${ride.driver.driver_verified ? ' ✓ موثّق' : ''}${ride.driver.rating ? ` — ★ ${ride.driver.rating} (${ride.driver.ratings_count})` : ''}${car ? ' — ' + car : ''}`;
+    const driverRating = ride.driver.rating == null
+      ? ' — لا تقييمات بعد'
+      : ` — ★ ${Number(ride.driver.rating).toFixed(2)} (${ride.driver.ratings_count} تقييم)`;
+    d.textContent = `السواق: ${ride.driver.full_name}${ride.driver.driver_verified ? ' ✓ موثّق' : ''}${driverRating}${car ? ' — ' + car : ''}`;
     card.appendChild(d);
   }
   if (ride.status === 'requested' && ride.offers?.length) card.appendChild(buildOffersBlock(ride));
@@ -136,6 +139,14 @@ function buildOffersBlock(ride) {
     const text = document.createElement('span');
     const car = [offer.vehicle_model, offer.vehicle_color, offer.plate_number].filter(Boolean).join(' • ');
     text.textContent = `${offer.driver_name} — ${offer.price} جنيه${car ? ' • ' + car : ''}`;
+    // متوسط تقييم الكابتن من الركاب يظهر للعميل قبل ما يقبل العرض.
+    const ratingLine = document.createElement('span');
+    ratingLine.className = 'offer-driver-rating';
+    ratingLine.textContent = offer.driver_rating == null
+      ? '★ لا تقييمات بعد'
+      : `★ ${Number(offer.driver_rating).toFixed(2)} من 5 (${offer.driver_ratings_count} تقييم)`;
+    text.appendChild(document.createElement('br'));
+    text.appendChild(ratingLine);
     const btn = document.createElement('button'); btn.className = 'btn-primary small'; btn.textContent = 'قبول العرض';
     btn.addEventListener('click', () => { if (confirm(`هتقبل عرض ${offer.driver_name} بسعر ${offer.price} جنيه وتثبت المشوار. أكمل؟`)) acceptOffer(ride.id, offer.id, btn); });
     if (offer.driver_verified) text.textContent += ' ✓ موثّق';
@@ -283,7 +294,7 @@ async function fetchTrack(rideId) {
   }
 }
 
-// ---------- التقييم ----------
+// ---------- تقييم الكابتن: نجوم + تعليق بعد الرحلة ----------
 function buildRatingBlock(ride) {
   const wrap = document.createElement('div');
   wrap.style.marginTop = '12px';
@@ -291,36 +302,72 @@ function buildRatingBlock(ride) {
   if (ride.rating) {
     const shown = document.createElement('div');
     shown.className = 'muted';
-    shown.textContent = 'تقييمك: ' + '★'.repeat(ride.rating) + '☆'.repeat(5 - ride.rating);
+    shown.textContent = 'تقييمك للكابتن: ' + '★'.repeat(ride.rating) + '☆'.repeat(5 - ride.rating);
     wrap.appendChild(shown);
+    if (ride.rating_comment) {
+      const comment = document.createElement('div');
+      comment.className = 'muted ride-rating-shown-comment';
+      comment.textContent = 'تعليقك: ' + ride.rating_comment;
+      wrap.appendChild(comment);
+    }
     return wrap;
   }
 
   const label = document.createElement('div');
   label.className = 'muted';
-  label.textContent = 'قيّم السواق:';
+  label.textContent = 'قيّم الكابتن بالنجوم واكتب تعليقك:';
   wrap.appendChild(label);
 
+  let selectedRating = 0;
   const stars = document.createElement('div');
+  stars.className = 'ride-rating-stars';
   stars.style.display = 'flex';
   stars.style.gap = '6px';
   stars.style.marginTop = '6px';
+  stars.setAttribute('role', 'group');
+  stars.setAttribute('aria-label', 'تقييم الكابتن من 5');
+
+  const commentInput = document.createElement('textarea');
+  commentInput.className = 'ride-rating-comment';
+  commentInput.rows = 3;
+  commentInput.maxLength = 500;
+  commentInput.placeholder = 'اكتب تعليقك عن الكابتن (اختياري)...';
+  commentInput.setAttribute('aria-label', 'تعليقك عن الكابتن');
+
+  const submit = document.createElement('button');
+  submit.className = 'btn-primary small ride-rating-submit';
+  submit.type = 'button';
+  submit.textContent = 'إرسال التقييم';
+  submit.disabled = true;
 
   for (let n = 1; n <= 5; n++) {
     const b = document.createElement('button');
     b.className = 'back';
-    b.style.fontSize = '18px';
+    b.type = 'button';
+    b.style.fontSize = '22px';
     b.textContent = '★';
-    b.addEventListener('click', () => rateRide(ride.id, n, wrap));
+    b.setAttribute('aria-label', n + ' من 5');
+    b.addEventListener('click', () => {
+      selectedRating = n;
+      [...stars.children].forEach((star, index) => {
+        star.classList.toggle('is-selected', index < n);
+        star.setAttribute('aria-pressed', String(index < n));
+      });
+      submit.disabled = false;
+    });
     stars.appendChild(b);
   }
+  submit.addEventListener('click', () => {
+    if (selectedRating) rateRide(ride.id, selectedRating, commentInput.value.trim(), wrap, submit);
+  });
 
-  wrap.appendChild(stars);
+  wrap.append(stars, commentInput, submit);
   return wrap;
 }
 
-async function rateRide(id, rating, wrap) {
+async function rateRide(id, rating, comment, wrap, submit) {
   const token = localStorage.getItem('sikka_token');
+  if (submit) { submit.disabled = true; submit.textContent = 'جاري إرسال التقييم...'; }
   try {
     const res = await fetch(`/api/rides/${id}/rate`, {
       method: 'POST',
@@ -328,7 +375,7 @@ async function rateRide(id, rating, wrap) {
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + token,
       },
-      body: JSON.stringify({ rating }),
+      body: JSON.stringify({ rating, comment }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
@@ -336,10 +383,17 @@ async function rateRide(id, rating, wrap) {
     wrap.innerHTML = '';
     const shown = document.createElement('div');
     shown.className = 'muted';
-    shown.textContent = 'تقييمك: ' + '★'.repeat(rating) + '☆'.repeat(5 - rating) + ' — شكراً ✅';
+    shown.textContent = 'تقييمك للكابتن: ' + '★'.repeat(rating) + '☆'.repeat(5 - rating) + ' — شكراً ✅';
     wrap.appendChild(shown);
+    if (comment) {
+      const shownComment = document.createElement('div');
+      shownComment.className = 'muted ride-rating-shown-comment';
+      shownComment.textContent = 'تعليقك: ' + comment;
+      wrap.appendChild(shownComment);
+    }
   } catch (err) {
     alert(err.message);
+    if (submit) { submit.disabled = false; submit.textContent = 'إرسال التقييم'; }
   }
 }
 

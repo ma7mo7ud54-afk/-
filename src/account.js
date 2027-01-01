@@ -49,7 +49,7 @@ function validPlatePhoto(value) {
   return magicOk ? value : null;
 }
 
-function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth }) {
+function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, notifier }) {
   const router = express.Router();
   const issue = (res, user, sid) =>
     (typeof issueAuth === 'function' ? issueAuth(res, user, sid) : signToken(user));
@@ -71,6 +71,17 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       'SELECT COUNT(*)::int AS count FROM notifications WHERE user_id = $1 AND read_at IS NULL',
       [req.user.id],
     );
+    // آخر تقييمات الركاب للسائق: النجوم والتعليق والتاريخ، من غير بيانات تواصل.
+    const driverReviews = await many(
+      `SELECT r.id AS ride_id, r.rating, r.rating_comment,
+              COALESCE(r.rating_created_at, r.completed_at, r.created_at) AS created_at,
+              rider.full_name AS rider_name
+       FROM rides r JOIN users rider ON rider.id = r.rider_id
+       WHERE r.driver_id = $1 AND r.status = 'completed' AND r.rating IS NOT NULL
+       ORDER BY COALESCE(r.rating_created_at, r.completed_at, r.created_at) DESC, r.id DESC
+       LIMIT 10`,
+      [req.user.id],
+    );
     return res.json({
       user: publicUser(req.dbUser),
       masked_phone: maskPhone(req.dbUser.phone),
@@ -86,6 +97,13 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       rider_trips: Number(stats?.rider_trips || 0),
       driver_trips: Number(stats?.driver_trips || 0),
       unread_notifications: Number(unread?.count || 0),
+      driver_reviews: driverReviews.map((review) => ({
+        ride_id: review.ride_id,
+        rating: Number(review.rating),
+        comment: review.rating_comment || null,
+        rider_name: review.rider_name || null,
+        created_at: review.created_at || null,
+      })),
     });
   });
 
@@ -447,7 +465,7 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     });
   });
 
-  // ---------- الدعم ----------
+  // ---------- الشكاوى والدعم ----------
   router.get('/account/support', requireAuth, async (req, res) => {
     const messages = await many(
       'SELECT * FROM support_messages WHERE user_id = $1 ORDER BY id DESC LIMIT 50',
@@ -460,9 +478,9 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     const category = ['general', 'ride', 'payment', 'account', 'safety'].includes(req.body?.category)
       ? req.body.category : null;
     const message = cleanText(req.body?.message, 2000);
-    if (!category) return res.status(400).json({ error: 'اختار نوع الرسالة' });
+    if (!category) return res.status(400).json({ error: 'اختار نوع الشكوى' });
     if (!message || message.length < 5) {
-      return res.status(400).json({ error: 'اكتب رسالة واضحة للدعم (5 حروف على الأقل)' });
+      return res.status(400).json({ error: 'اكتب شكوى واضحة (5 حروف على الأقل)' });
     }
     const recent = await one(
       `SELECT COUNT(*)::int AS count FROM support_messages
@@ -470,16 +488,31 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       [req.user.id],
     );
     if (Number(recent?.count || 0) >= 10) {
-      return res.status(429).json({ error: 'بعت رسائل دعم كتير في وقت قصير، استنى شوية' });
+      return res.status(429).json({ error: 'بعت شكاوى كتير في وقت قصير، استنى شوية' });
     }
     const saved = await one(
       `INSERT INTO support_messages (user_id, category, message)
        VALUES ($1, $2, $3) RETURNING *`,
       [req.user.id, category, message],
     );
+    // بلّغ الأدمن إن فيه شكوى جديدة (إشعار محفوظ + فوري)، من غير نص الشكوى.
+    if (notifier && typeof notifier.notifyUser === 'function') {
+      try {
+        const admins = await many(
+          "SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE",
+        );
+        await Promise.all(admins.map((admin) => notifier.notifyUser(admin.id, {
+          type: 'complaint_created',
+          message: 'وصلت شكوى جديدة من عميل/سائق، افتح لوحة الإدارة لمراجعتها.',
+          dedupeKey: `complaint:${saved.id}:created:admin:${admin.id}`,
+          extra: { complaint_id: saved.id, status: saved.status },
+        })));
+      } catch { /* الشكوى اتحفظت، فشل الإشعار ما يلغيهاش */ }
+    }
     return res.status(201).json({
       message: saved,
-      info: 'وصلت رسالتك للدعم وهنراجعها، الرد مش فوري وهيظهر هنا في رسائلك.',
+      complaint: saved,
+      info: 'وصلت شكواك للأدمن وهنراجعها، الرد مش فوري وهيظهر هنا بحالتها في حسابك.',
     });
   });
 
@@ -487,7 +520,7 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     const status = ['open', 'in_progress', 'resolved'].includes(req.query.status)
       ? req.query.status : null;
     const messages = await many(
-      `SELECT s.*, u.full_name, u.phone, u.email
+      `SELECT s.*, u.full_name, u.phone, u.email, u.role AS user_role, u.is_driver
        FROM support_messages s JOIN users u ON u.id = s.user_id
        WHERE ($1::text IS NULL OR s.status = $1)
        ORDER BY s.id DESC LIMIT 100`,
@@ -498,7 +531,7 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
 
   router.patch('/admin/support/:id', requireAuth, requireAdmin, async (req, res) => {
     const id = validId(req.params.id);
-    if (!id) return res.status(404).json({ error: 'رسالة الدعم مش موجودة' });
+    if (!id) return res.status(404).json({ error: 'الشكوى مش موجودة' });
     const status = ['open', 'in_progress', 'resolved'].includes(req.body?.status)
       ? req.body.status : null;
     const reply = req.body?.admin_reply === undefined || req.body.admin_reply === ''
@@ -513,8 +546,19 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
        WHERE id = $3 RETURNING *`,
       [status, reply, id],
     );
-    if (!updated) return res.status(404).json({ error: 'رسالة الدعم مش موجودة' });
-    return res.json({ message: updated });
+    if (!updated) return res.status(404).json({ error: 'الشكوى مش موجودة' });
+    // بلّغ صاحب الشكوى إن الأدمن رد/غيّر الحالة، ويشوف التفاصيل في حسابه.
+    if (notifier && typeof notifier.notifyUser === 'function') {
+      await notifier.notifyUser(updated.user_id, {
+        type: 'complaint_updated',
+        message: reply
+          ? 'الأدمن رد على شكواك، افتح قسم الشكاوى في حسابك عشان تشوف الرد.'
+          : 'حالة شكواك اتحدّثت، افتح قسم الشكاوى في حسابك عشان تشوفها.',
+        dedupeKey: `complaint:${updated.id}:updated:${updated.updated_at || Date.now()}:user:${updated.user_id}`,
+        extra: { complaint_id: updated.id, status: updated.status },
+      });
+    }
+    return res.json({ message: updated, complaint: updated });
   });
 
   return router;

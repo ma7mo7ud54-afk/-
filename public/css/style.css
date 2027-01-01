@@ -1575,3 +1575,10 @@ body.sikka-has-bottom-nav #ride.map-pressed .rider-sheet {
 /* فصل الواجهات حسب الدور: السائق ما يشوفش حاجات العميل والعكس */
 body[data-sikka-role="rider"] [data-role-only="driver"],
 body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
+
+/* تقييم الكابتن: متوسطه قبل قبول العرض + نجوم وتعليق بعد الرحلة */
+.offer-driver-rating{display:inline-block;margin-top:4px;font-weight:800;color:#b45309}
+.ride-rating-comment{width:100%;margin-top:10px;padding:11px 12px;border:1px solid var(--beige-dark,#e5d5d9);border-radius:14px;font:inherit;resize:vertical}
+.ride-rating-submit{margin-top:10px}
+.ride-rating-stars button.is-selected{color:#f59e0b;border-color:#f59e0b}
+.ride-rating-shown-comment{margin-top:6px}

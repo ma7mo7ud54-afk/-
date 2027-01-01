@@ -656,3 +656,13 @@ html.sikka-splashing .landing-wheel,html.sikka-splashing .landing-smoke{animatio
 @media (prefers-reduced-motion: reduce){
   .home-hero-car.home-car-arriving{animation:none}
 }
+
+/* المسجل قبل كده يدخل على طول: مفيش أنيميشن بداية ولا عربية ترحيب */
+html.sikka-no-intro .session-splash{display:none!important}
+html.sikka-no-intro .landing-car-drive,
+html.sikka-no-intro .landing-logo-3d,
+html.sikka-no-intro .landing-car-ready{animation:none!important;opacity:1!important;transform:none!important}
+html.sikka-no-intro .landing-wheel,
+html.sikka-no-intro .landing-smoke{display:none!important}
+html.sikka-no-intro .home-hero-car{cursor:default}
+html.sikka-no-intro .home-hero-car.home-car-arriving{animation:none!important}

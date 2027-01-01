@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=53" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=53" />
+  <link rel="preload" as="style" href="css/bundle.css?v=54" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=54" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=53" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=54" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=53"></script>
+  <script src="js/session-bootstrap.js?v=54"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -688,7 +688,7 @@
         <div id="adminUsers"></div>
       </div>
       <div class="card form" id="adminSupportCard" style="margin-top:14px;">
-        <h2>رسائل الدعم</h2>
+        <h2>الشكاوى ورسائل الدعم</h2>
         <select id="adminSupportStatus">
           <option value="">كل الحالات</option><option value="open">مفتوحة</option>
           <option value="in_progress">قيد المراجعة</option><option value="resolved">اتحلت</option>
@@ -865,24 +865,24 @@
       <button class="btn-outline full" id="settingsLogoutBtn" type="button" style="margin-top:14px;">تسجيل الخروج</button>
     </section>
 
-    <!-- الدعم -->
+    <!-- الشكاوى والدعم -->
     <section id="support" class="screen">
       <header class="top-bar"><button class="back" data-go="ride">→</button><h2>التواصل مع الأدمن</h2></header>
       <form id="supportForm" class="card form">
-        <label>نوع الرسالة
+        <label>نوع الشكوى
           <select name="category">
             <option value="general">عام</option><option value="ride">مشكلة في رحلة</option>
             <option value="payment">الدفع والمحفظة</option><option value="account">الحساب</option>
             <option value="safety">أمان</option>
           </select>
         </label>
-        <label>رسالتك<textarea name="message" required maxlength="2000" rows="4" placeholder="اكتب المشكلة بالتفصيل..."></textarea></label>
-        <p class="muted">الرد مش فوري؛ رسالتك هتتسجل وتظهر هنا بحالتها ورد الدعم لما ييجي.</p>
+        <label>شكواك<textarea name="message" required maxlength="2000" rows="4" placeholder="اكتب الشكوى بالتفصيل..."></textarea></label>
+        <p class="muted">الرد مش فوري؛ شكواك هتتسجل وتظهر هنا بحالتها ورد الأدمن لما ييجي، وكمان في قسم الشكاوى في حسابي.</p>
         <p class="error" id="supportError"></p>
         <p class="success" id="supportInfo"></p>
         <button type="submit" class="btn-primary full">إرسال للأدمن</button>
       </form>
-      <h2 style="margin:18px 0 10px;">رسائلي السابقة</h2>
+      <h2 style="margin:18px 0 10px;">شكاواي السابقة</h2>
       <div id="supportList"></div>
     </section>
 
@@ -947,6 +947,6 @@
   <!-- app.js فقط في التحميل الأول (الدخول/الاستعادة)؛ باقي الملفات
        الثانوية والخريطة بتتحمل من app.js عند الخمول أو الحاجة. -->
   <button type="button" id="adminContactBubble" class="admin-contact-bubble" aria-label="التواصل مع الأدمن">💬 التواصل مع الأدمن</button>
-  <script defer src="js/app.js?v=53"></script>
+  <script defer src="js/app.js?v=54"></script>
 </body>
 </html>

@@ -2,25 +2,38 @@
    «أهلًا بك في سكة» تظهر تدريجيًا مع اللوجو ثم تختفي وتدخل على طول.
    التنسيقات الكاملة في bundle واحد بيتحمّل بالتوازي هنا بدل 8 ملفات
    منفصلة كانت بتمنع أول ظهور، وشاشة البداية مرسومة بـCSS حرج مضمّن
-   فبتظهر فورًا. زر «ابدأ الآن» يضغطه المستخدم فيظهر شريط تحميل سريع ويدخل،
-   وضغطته تسمح بصوت العربية الحقيقي؛ محدش يدخل تلقائيًا، لا زائر
-   ولا مسجل دخوله، عشان الزر يفضل موجود دايمًا لحد ما يضغطه والصوت
-   ما يتمنعش من المتصفح. */
+   فبتظهر فورًا للجديد بس أول مرة: زر «ابدأ الآن» يضغطه فيظهر شريط
+   تحميل سريع ويدخل، وضغطته تسمح بصوت العربية الحقيقي. اللي مسجل
+   قبل كده (جلسة محفوظة أو شاف البداية قبل كده) يدخل على طول من غير
+   شاشة بداية ولا أنيميشن ولا أصوات. */
 (function () {
   'use strict';
   var root = document.documentElement;
   var reduced = false;
   try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) {}
-  root.classList.add('sikka-splashing');
+  var INTRO_SEEN_KEY = 'sikka_intro_sounds_seen';
   var hasToken = false;
-  try { hasToken = Boolean(localStorage.getItem('sikka_token')); } catch (_) {}
-  if (hasToken) root.classList.add('sikka-restoring');
+  var introSeen = false;
+  try {
+    hasToken = Boolean(localStorage.getItem('sikka_token'));
+    introSeen = localStorage.getItem(INTRO_SEEN_KEY) === '1';
+  } catch (_) {}
+  // كوكي تلميح غير حساسة من السيرفر: الجهاز ده سجل قبل كده حتى لو
+  // التخزين المحلي اتمسح والجلسة هترجع من كوكي التحديث.
+  var registeredBefore = hasToken || /(?:^|;\s*)sikka_registered=1(?:;|$)/.test(document.cookie || '');
+  var returning = registeredBefore || introSeen;
+  if (returning) {
+    root.classList.add('sikka-no-intro', 'sikka-entered');
+  } else {
+    root.classList.add('sikka-splashing');
+  }
+  if (hasToken || registeredBefore) root.classList.add('sikka-restoring');
 
   var startedAt = Date.now();
   var cssReady = false;
   var hideRequested = false;
   var hidden = false;
-  var entered = false; // ما يبقاش true غير بضغطة «ابدأ الآن»
+  var entered = returning; // الجديد بس يستنى ضغطة «ابدأ الآن»
 
   function doHide() {
     if (hidden) return;
@@ -28,10 +41,9 @@
     root.classList.add('sikka-splash-leaving');
     // تسلسل الوصول: موتور مع دخول العربية، وفرامل وزمارة مرتين أول ما
     // تقف على طول مع بعض من غير فاصل، وبعدها اللوجو و«سيارتك جاهزة».
-    // اللي ما سجلش قبل كده الصوت مع عربية الخانة الحمرا في صفحة البداية،
-    // والمسجل دخوله صوته مع عربية الخانة الزرقة في الرئيسية (notification-sound.js)
-    // فما نشغّلش صوت البداية له عشان ما يتكررش مرتين.
-    if (!hasToken && document.getElementById('landing')) {
+    // الجديد أول مرة بس: الصوت مع عربية الخانة الحمرا في صفحة البداية.
+    // المسجل قبل كده ما يسمعش لا صوت البداية ولا صوت كارت الترحيب.
+    if (!returning && document.getElementById('landing')) {
       playArrivalSounds().then(function (played) {
         if (played) return;
         var onFirstTouch = function () { playHornTwice(); };
@@ -44,8 +56,8 @@
     }, reduced ? 0 : 220);
   }
   function hideSplash() {
-    // شاشة التحميل ما تختفيش قبل ضغطة «ابدأ الآن» أبدًا: استعادة الجلسة
-    // وshowScreen بيندهوا هنا بدري، ولو خفيناها الزر بيختفي قبل ما يتشاف.
+    // للجديد: شاشة التحميل ما تختفيش قبل ضغطة «ابدأ الآن» أبدًا،
+    // عشان الزر يفضل باين والصوت يشتغل بتفاعله.
     if (!entered) return;
     hideRequested = true;
     // ما نكشفش صفحة من غير تنسيقات: نستنى الـbundle، بس بسقف 1.4 ثانية.
@@ -57,7 +69,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=53';
+  bundle.href = 'css/bundle.css?v=54';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -68,7 +80,7 @@
     if (hideRequested) doHide();
   };
   document.head.appendChild(bundle);
-  window.setTimeout(preloadLandingSounds, 500);
+  if (!returning) window.setTimeout(preloadLandingSounds, 500);
 
   var hornPlayed = false;
   var arrivalPlayed = false;
@@ -90,7 +102,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=53';
+      script.src = 'js/landing-sounds.js?v=54';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
@@ -170,15 +182,17 @@
   function enter() {
     if (entered) return;
     entered = true;
-    // نبلّغ باقي المنصة إن المستخدم دخل بضغطته (الصوت بقى مسموح)،
-    // فعربية كارت الترحيب الأزرق تشغّل صوتها أول ما الرئيسية تظهر.
-    root.classList.add('sikka-entered');
+    // أول مرة بس: نعلّم الجهاز إن البداية اتشافت، ونسيب علامة للجلسة
+    // الحالية عشان صوت كارت الترحيب يشتغل لو عمل حسابه ودخل دلوقتي.
+    // من الدخول الجاي يدخل على طول من غير أنيميشن ولا أصوات.
+    try { localStorage.setItem(INTRO_SEEN_KEY, '1'); } catch (_) {}
+    root.classList.add('sikka-entered', 'sikka-first-entry');
     try { window.dispatchEvent(new Event('sikka:entered')); } catch (_) {}
     var splash = document.getElementById('sessionSplash');
     var btn = document.getElementById('splashStart');
     if (splash) splash.classList.add('loading');
     if (btn) { btn.disabled = true; btn.textContent = 'جاري التحميل…'; }
-    if (hasToken) {
+    if (registeredBefore) {
       var active = document.querySelector('.screen.active');
       if (!active || active.id === 'landing' || active.id === 'welcome') {
         root.classList.remove('sikka-restoring');
@@ -187,6 +201,7 @@
     window.setTimeout(hideSplash, reduced ? 150 : 900);
   }
   function wireStart() {
+    if (returning) return; // المسجل قبل كده يدخل على طول، مفيش زر ولا صوت
     var btn = document.getElementById('splashStart');
     if (!btn) {
       // الزر لازم يبقى موجود دايمًا في صفحة التحميل حتى لو HTML قديم
@@ -215,7 +230,7 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', wireStart);
   } else { wireStart(); }
-  // مفيش دخول تلقائي لأي حد: الزائر والمسجل دخوله يستنوا ضغطة
-  // «ابدأ الآن» عشان الزر يفضل ظاهر والصوت يشتغل بتفاعلهم.
+  // الجديد أول مرة يستنى ضغطة «ابدأ الآن» عشان الصوت يشتغل بتفاعله،
+  // والمسجل قبل كده دخل على طول من غير شاشة بداية أصلًا.
 
 })();

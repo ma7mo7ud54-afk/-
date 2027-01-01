@@ -1838,6 +1838,13 @@ body.sikka-has-bottom-nav #ride.map-pressed .rider-sheet {
 body[data-sikka-role="rider"] [data-role-only="driver"],
 body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
 
+/* تقييم الكابتن: متوسطه قبل قبول العرض + نجوم وتعليق بعد الرحلة */
+.offer-driver-rating{display:inline-block;margin-top:4px;font-weight:800;color:#b45309}
+.ride-rating-comment{width:100%;margin-top:10px;padding:11px 12px;border:1px solid var(--beige-dark,#e5d5d9);border-radius:14px;font:inherit;resize:vertical}
+.ride-rating-submit{margin-top:10px}
+.ride-rating-stars button.is-selected{color:#f59e0b;border-color:#f59e0b}
+.ride-rating-shown-comment{margin-top:6px}
+
 /* ===== growth.css ===== */
 /* Sikka growth: banners, services hub, empty states, admin growth.
    Identity: black / red, RTL, mobile-first. All classes prefixed growth-. */
@@ -4097,6 +4104,22 @@ html[data-expansion-theme="dark"] .exp-calc-net { color: #ff8fab; }
 .acct-plate-btn{display:inline-flex;justify-content:center;align-items:center;cursor:pointer}
 .acct-plate-photo small{font-weight:400;opacity:.75}
 
+/* تقييمات الركاب في حساب السائق + قسم الشكاوى في حسابي */
+.acct-driver-rating-summary{display:flex;align-items:center;gap:14px;margin:10px 0 14px}
+.acct-driver-rating-score{font-size:42px;line-height:1;font-weight:900;color:#ffb020}
+.acct-driver-rating-stars{font-size:24px;letter-spacing:2px;color:#ffb020}
+.acct-driver-reviews{display:grid;gap:10px}
+.acct-driver-review{border:1px solid var(--feat-border);border-radius:16px;padding:12px;background:rgba(255,255,255,.035)}
+.acct-driver-review p{margin:6px 0 0;line-height:1.7}
+.acct-complaints-list{display:grid;gap:10px;margin-top:14px}
+.acct-complaint{border:1px solid var(--feat-border);border-radius:16px;padding:12px;background:rgba(255,255,255,.035)}
+.acct-complaint-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.acct-complaint p{margin:8px 0 0;line-height:1.7}
+.acct-complaint-reply{border-top:1px solid var(--feat-border);padding-top:8px;color:#ffd7df}
+.acct-complaint-status{border-radius:999px;padding:3px 10px;background:rgba(255,176,32,.16);color:#ffcf6b;font-weight:800;white-space:nowrap}
+.acct-complaint-status-resolved{background:rgba(34,197,94,.16);color:#86efac}
+.acct-complaint-status-in_progress{background:rgba(59,130,246,.18);color:#93c5fd}
+
 /* ===== simple-ui.css ===== */
 /* Sikka simple UI — loaded immediately so controls never fall back to the
    browser's old grey square buttons while deferred feature CSS arrives. */
@@ -5055,3 +5078,13 @@ html.sikka-splashing .landing-wheel,html.sikka-splashing .landing-smoke{animatio
 @media (prefers-reduced-motion: reduce){
   .home-hero-car.home-car-arriving{animation:none}
 }
+
+/* المسجل قبل كده يدخل على طول: مفيش أنيميشن بداية ولا عربية ترحيب */
+html.sikka-no-intro .session-splash{display:none!important}
+html.sikka-no-intro .landing-car-drive,
+html.sikka-no-intro .landing-logo-3d,
+html.sikka-no-intro .landing-car-ready{animation:none!important;opacity:1!important;transform:none!important}
+html.sikka-no-intro .landing-wheel,
+html.sikka-no-intro .landing-smoke{display:none!important}
+html.sikka-no-intro .home-hero-car{cursor:default}
+html.sikka-no-intro .home-hero-car.home-car-arriving{animation:none!important}

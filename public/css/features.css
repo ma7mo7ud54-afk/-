@@ -1667,3 +1667,19 @@
 .acct-plate-photo img{width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:16px}
 .acct-plate-btn{display:inline-flex;justify-content:center;align-items:center;cursor:pointer}
 .acct-plate-photo small{font-weight:400;opacity:.75}
+
+/* تقييمات الركاب في حساب السائق + قسم الشكاوى في حسابي */
+.acct-driver-rating-summary{display:flex;align-items:center;gap:14px;margin:10px 0 14px}
+.acct-driver-rating-score{font-size:42px;line-height:1;font-weight:900;color:#ffb020}
+.acct-driver-rating-stars{font-size:24px;letter-spacing:2px;color:#ffb020}
+.acct-driver-reviews{display:grid;gap:10px}
+.acct-driver-review{border:1px solid var(--feat-border);border-radius:16px;padding:12px;background:rgba(255,255,255,.035)}
+.acct-driver-review p{margin:6px 0 0;line-height:1.7}
+.acct-complaints-list{display:grid;gap:10px;margin-top:14px}
+.acct-complaint{border:1px solid var(--feat-border);border-radius:16px;padding:12px;background:rgba(255,255,255,.035)}
+.acct-complaint-head{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.acct-complaint p{margin:8px 0 0;line-height:1.7}
+.acct-complaint-reply{border-top:1px solid var(--feat-border);padding-top:8px;color:#ffd7df}
+.acct-complaint-status{border-radius:999px;padding:3px 10px;background:rgba(255,176,32,.16);color:#ffcf6b;font-weight:800;white-space:nowrap}
+.acct-complaint-status-resolved{background:rgba(34,197,94,.16);color:#86efac}
+.acct-complaint-status-in_progress{background:rgba(59,130,246,.18);color:#93c5fd}

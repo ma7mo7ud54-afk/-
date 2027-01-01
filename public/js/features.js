@@ -2121,29 +2121,63 @@
 
   function buildRatingTool(card, rideId, role) {
     const existingText = card.textContent || '';
-    if (role === 'rider' && /قيّم السواق|تقييمك:/.test(existingText)) return null;
+    if (role === 'rider' && /قيّم السواق|قيّم الكابتن|تقييمك:/.test(existingText)) return null;
     const existingRating = num(role === 'driver' ? card.dataset.riderRating : card.dataset.rating);
-    const section = toolSection(role === 'driver' ? 'تقييم الراكب' : 'تقييم السواق');
+    const section = toolSection(role === 'driver' ? 'تقييم الراكب' : 'تقييم الكابتن');
     if (existingRating) {
       section.appendChild(el('p', 'feat-note', 'تقييمك: ' + '★'.repeat(existingRating) + '☆'.repeat(Math.max(0, 5 - existingRating))));
+      if (role === 'rider' && card.dataset.ratingComment) {
+        section.appendChild(el('p', 'feat-note', 'تعليقك: ' + card.dataset.ratingComment));
+      }
       return section;
     }
+    let selectedRating = 0;
     const stars = el('div', 'feat-stars');
     stars.setAttribute('role', 'group');
-    stars.setAttribute('aria-label', role === 'driver' ? 'تقييم الراكب من 5' : 'تقييم السواق من 5');
+    stars.setAttribute('aria-label', role === 'driver' ? 'تقييم الراكب من 5' : 'تقييم الكابتن من 5');
+    const commentInput = role === 'rider' ? el('textarea', 'ride-rating-comment') : null;
+    if (commentInput) {
+      commentInput.rows = 3;
+      commentInput.maxLength = 500;
+      commentInput.placeholder = 'اكتب تعليقك عن الكابتن (اختياري)...';
+      commentInput.setAttribute('aria-label', 'تعليقك عن الكابتن');
+    }
+    const submit = role === 'rider'
+      ? button('إرسال التقييم', 'feat-btn feat-btn-primary', async (event) => {
+        if (!selectedRating) { toast('اختار عدد النجوم الأول.'); return; }
+        await withBusy(event.currentTarget, async () => {
+          try {
+            await api('/api/rides/' + encodeURIComponent(rideId) + '/rate', {
+              method: 'POST',
+              body: { rating: selectedRating, comment: commentInput.value.trim() },
+            });
+            toast('تقييمك للكابتن اتسجل، شكرًا.');
+            callGlobal('loadRides');
+          } catch (error) {
+            toast(friendlyError(error, 'معرفناش نسجل التقييم.'));
+          }
+        }, 'جاري إرسال التقييم...');
+      })
+      : null;
+    if (submit) submit.disabled = true;
     for (let rating = 1; rating <= 5; rating += 1) {
       const star = button('★', 'feat-star', async (event) => {
         const allStars = $all('.feat-star', stars);
+        if (role === 'rider') {
+          selectedRating = rating;
+          allStars.forEach((item, index) => item.classList.toggle('is-selected', index < rating));
+          if (submit) submit.disabled = false;
+          event.currentTarget.blur();
+          return;
+        }
         allStars.forEach((item) => { item.disabled = true; });
         try {
-          const path = role === 'driver'
-            ? '/api/rides/' + encodeURIComponent(rideId) + '/rate-rider'
-            : '/api/rides/' + encodeURIComponent(rideId) + '/rate';
-          await api(path, { method: 'POST', body: { rating } });
+          await api('/api/rides/' + encodeURIComponent(rideId) + '/rate-rider', {
+            method: 'POST', body: { rating },
+          });
           allStars.forEach((item, index) => item.classList.toggle('is-selected', index < rating));
           toast('تقييمك اتسجل، شكرًا.');
-          if (role === 'driver') callGlobal('loadDriverRides');
-          else callGlobal('loadRides');
+          callGlobal('loadDriverRides');
         } catch (error) {
           allStars.forEach((item) => { item.disabled = false; });
           toast(friendlyError(error, 'معرفناش نسجل التقييم.'));
@@ -2154,6 +2188,7 @@
       stars.appendChild(star);
     }
     section.appendChild(stars);
+    if (commentInput) section.append(commentInput, submit);
     return section;
   }
 
@@ -2605,6 +2640,10 @@
     pendingEmail: '',
     pendingPhone: '',
     loading: false,
+    driverRating: null,
+    driverRatingsCount: 0,
+    driverReviews: [],
+    complaints: [],
   };
 
   function acct(id) { return document.getElementById(id); }
@@ -2646,7 +2685,7 @@
         <button type="button" data-drawer-action="saved" data-role-only="rider">أماكن محفوظة</button>
         <button type="button" data-drawer-action="notifications">الإشعارات</button>
         <button type="button" data-drawer-action="safety">الأمان</button>
-        <button type="button" data-drawer-action="support">الدعم</button>
+        <button type="button" data-acct-scroll="acctComplaintsCard">الشكاوى</button>
       </nav>
 
       <section class="acct-card acct-profile-card" aria-label="الصورة الشخصية">
@@ -2669,6 +2708,20 @@
         </div>
         <input id="acctGalleryInput" type="file" accept="image/*" hidden>
         <input id="acctCameraInput" type="file" accept="image/*" capture="user" hidden>
+      </section>
+
+      <section class="acct-card" id="acctDriverRatingCard" aria-label="تقييمات الركاب" data-role-only="driver">
+        <h3>تقييمات الركاب ليك</h3>
+        <div class="acct-driver-rating-summary">
+          <span class="acct-driver-rating-score" id="acctDriverRatingScore">—</span>
+          <span>
+            <span class="acct-driver-rating-stars" id="acctDriverRatingStars">☆☆☆☆☆</span><br>
+            <small id="acctDriverRatingCount">لسه مفيش تقييمات</small>
+          </span>
+        </div>
+        <div class="acct-driver-reviews" id="acctDriverReviews">
+          <p class="feat-note">تقييمات الركاب وتعليقاتهم هتظهر هنا بعد رحلاتك المكتملة.</p>
+        </div>
       </section>
 
       <section class="acct-card" aria-label="طريقة الكسب" data-role-only="driver">
@@ -2853,6 +2906,33 @@
         <p class="acct-msg" id="acctPasswordMsg" aria-live="polite" hidden></p>
       </section>
 
+      <section class="acct-card" id="acctComplaintsCard" aria-label="الشكاوى">
+        <h3>الشكاوى</h3>
+        <p class="feat-note">ابعت شكواك للأدمن من هنا، وتابع حالتها ورده في نفس القسم. القسم متاح للعميل والسائق.</p>
+        <form class="feat-form" id="acctComplaintForm">
+          <label>نوع الشكوى
+            <select id="acctComplaintCategory">
+              <option value="general">عام</option>
+              <option value="ride">مشكلة في رحلة</option>
+              <option value="payment">الدفع</option>
+              <option value="account">الحساب</option>
+              <option value="safety">أمان</option>
+            </select>
+          </label>
+          <label class="feat-span-2">شكواك
+            <textarea id="acctComplaintMessage" required minlength="5" maxlength="2000" rows="4" placeholder="اكتب الشكوى بالتفصيل..."></textarea>
+          </label>
+          <div class="acct-code-actions feat-span-2">
+            <button class="feat-btn feat-btn-primary" type="submit" id="acctComplaintSubmit">إرسال الشكوى للأدمن</button>
+            <button class="feat-btn" type="button" id="acctComplaintsRefresh">تحديث الحالات</button>
+          </div>
+        </form>
+        <p class="acct-msg" id="acctComplaintMsg" aria-live="polite" hidden></p>
+        <div class="acct-complaints-list" id="acctComplaintsList">
+          <p class="feat-note">جاري تحميل شكاواك...</p>
+        </div>
+      </section>
+
       <button class="acct-logout" id="acctLogout" type="button">تسجيل الخروج</button>
     `;
 
@@ -2924,6 +3004,14 @@
     });
 
     // عين كلمة المرور بتشتغل بـdelegation واحدة في app.js لكل الخانات.
+    acct('acctComplaintForm').addEventListener('submit', submitComplaint);
+    acct('acctComplaintsRefresh').addEventListener('click', () => loadComplaints(true));
+    $all('[data-acct-scroll]', page).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = acct(btn.dataset.acctScroll);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
     acct('acctLogout').addEventListener('click', accountLogout);
   }
 
@@ -2945,8 +3033,17 @@
     const loadBox = acct('acctLoadState');
     if (loadBox) showLoading(loadBox, 'جاري تحميل بيانات حسابك...');
     try {
-      const data = await api('/api/features/profile');
-      applyAccountProfile(data);
+      const [profileResult, accountResult] = await Promise.allSettled([
+        api('/api/features/profile'),
+        api('/api/account/profile'),
+      ]);
+      if (profileResult.status === 'rejected' && accountResult.status === 'rejected') {
+        throw profileResult.reason;
+      }
+      applyAccountProfile(
+        profileResult.status === 'fulfilled' ? profileResult.value : {},
+        accountResult.status === 'fulfilled' ? accountResult.value : {},
+      );
       if (loadBox) loadBox.replaceChildren();
     } catch (error) {
       // لسه نعرض اللي نعرفه من الجلسة الحالية بدل صفحة فاضية.
@@ -2959,10 +3056,83 @@
       }
     } finally {
       accountState.loading = false;
+      loadComplaints(false);
     }
   }
 
-  function applyAccountProfile(data) {
+  const COMPLAINT_STATUS = { open: 'مفتوحة', in_progress: 'قيد المراجعة', resolved: 'اتحلت' };
+  const COMPLAINT_CATEGORY = {
+    general: 'عام', ride: 'مشكلة في رحلة', payment: 'الدفع',
+    account: 'الحساب', safety: 'أمان',
+  };
+
+  function renderComplaints() {
+    const list = acct('acctComplaintsList');
+    if (!list) return;
+    list.replaceChildren();
+    if (!accountState.complaints.length) {
+      list.appendChild(el('p', 'feat-note', 'مفيش شكاوى لحد دلوقتي.'));
+      return;
+    }
+    accountState.complaints.forEach((item) => {
+      const card = el('article', 'acct-complaint');
+      const head = el('div', 'acct-complaint-head');
+      head.append(
+        el('strong', '', '#' + item.id + ' — ' + (COMPLAINT_CATEGORY[item.category] || 'شكوى')),
+        el('span', 'acct-complaint-status acct-complaint-status-' + item.status,
+          COMPLAINT_STATUS[item.status] || item.status),
+      );
+      card.appendChild(head);
+      card.appendChild(el('p', '', item.message || ''));
+      if (item.created_at) {
+        card.appendChild(el('small', 'feat-note', formatDate(item.created_at)));
+      }
+      if (item.admin_reply) {
+        card.appendChild(el('p', 'acct-complaint-reply', 'رد الأدمن: ' + item.admin_reply));
+      }
+      list.appendChild(card);
+    });
+  }
+
+  async function loadComplaints(showMessage) {
+    const list = acct('acctComplaintsList');
+    if (!list || !isAuthed()) return;
+    try {
+      const data = await api('/api/account/support');
+      accountState.complaints = asArray(data, ['messages', 'complaints']);
+      renderComplaints();
+      if (showMessage) setAcctMsg('acctComplaintMsg', 'حالات الشكاوى اتحدّثت.', false);
+    } catch (error) {
+      list.replaceChildren(el('p', 'feat-error',
+        friendlyError(error, 'معرفناش نحمّل الشكاوى دلوقتي.')));
+    }
+  }
+
+  async function submitComplaint(event) {
+    event.preventDefault();
+    const message = acct('acctComplaintMessage').value.trim();
+    if (message.length < 5) {
+      setAcctMsg('acctComplaintMsg', 'اكتب شكوى واضحة (5 حروف على الأقل).', true);
+      return;
+    }
+    await withBusy(acct('acctComplaintSubmit'), async () => {
+      try {
+        const data = await api('/api/account/support', {
+          method: 'POST',
+          body: { category: acct('acctComplaintCategory').value, message },
+        });
+        acct('acctComplaintMessage').value = '';
+        setAcctMsg('acctComplaintMsg',
+          data.info || 'وصلت شكواك للأدمن، وحالتها هتظهر هنا.', false);
+        await loadComplaints(false);
+      } catch (error) {
+        setAcctMsg('acctComplaintMsg',
+          friendlyError(error, 'معرفناش نبعت الشكوى، حاول تاني.'), true);
+      }
+    }, 'جاري إرسال الشكوى...');
+  }
+
+  function applyAccountProfile(data, accountData) {
     const root = (data && (data.profile || data.data)) || data || {};
     const user = root.user || (data && data.user) || window.currentUser || {};
     accountState.user = user;
@@ -2975,6 +3145,11 @@
     accountState.driverTypes = Array.isArray(types) ? types : [];
     accountState.verificationStatus =
       firstValue(root, ['driver_verification_status']) || user.driver_verification_status || null;
+    const accountRoot = accountData || {};
+    accountState.driverRating = num(accountRoot.rating);
+    accountState.driverRatingsCount = Number(accountRoot.ratings_count || 0);
+    accountState.driverReviews = Array.isArray(accountRoot.driver_reviews)
+      ? accountRoot.driver_reviews : [];
     renderAccountPage();
     updateDrawerAvatar();
   }
@@ -3017,6 +3192,36 @@
     const isDriver = user.role === 'driver';
     document.body.dataset.sikkaRole = isDriver ? 'driver' : user.role === 'admin' ? 'admin' : 'rider';
     acct('acctActivation').hidden = isDriver;
+
+    const ratingScore = acct('acctDriverRatingScore');
+    if (ratingScore) {
+      const avg = accountState.driverRating;
+      ratingScore.textContent = avg == null ? '—' : avg.toFixed(2);
+      const full = avg == null ? 0 : Math.max(0, Math.min(5, Math.round(avg)));
+      acct('acctDriverRatingStars').textContent = '★'.repeat(full) + '☆'.repeat(5 - full);
+      acct('acctDriverRatingCount').textContent = accountState.driverRatingsCount
+        ? 'متوسط تقييمك من ' + accountState.driverRatingsCount + ' تقييم من الركاب'
+        : 'لسه مفيش تقييمات من الركاب';
+      const reviewsBox = acct('acctDriverReviews');
+      reviewsBox.replaceChildren();
+      if (!accountState.driverReviews.length) {
+        reviewsBox.appendChild(el('p', 'feat-note',
+          'تقييمات الركاب وتعليقاتهم هتظهر هنا بعد رحلاتك المكتملة.'));
+      } else {
+        accountState.driverReviews.forEach((review) => {
+          const card = el('article', 'acct-driver-review');
+          const stars = Math.max(0, Math.min(5, Number(review.rating) || 0));
+          card.appendChild(el('strong', '',
+            '★'.repeat(stars) + '☆'.repeat(5 - stars)
+            + (review.rider_name ? ' — ' + review.rider_name : '')));
+          if (review.comment) card.appendChild(el('p', '', review.comment));
+          if (review.created_at) {
+            card.appendChild(el('small', 'feat-note', formatDate(review.created_at)));
+          }
+          reviewsBox.appendChild(card);
+        });
+      }
+    }
 
     acct('acctCityCurrent').textContent = accountState.city || 'لسه مخترتش مدينة';
     renderCityGrid(acct('acctCitySearch').value || '');

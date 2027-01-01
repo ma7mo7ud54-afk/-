@@ -7,16 +7,16 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v53';
+var CACHE_VERSION = 'v54';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
-  'في حسابي: زر إظهار كلمة المرور الحالية وزر تغييرها عن طريق كود الإيميل.',
-  'فقاعة «التواصل مع الأدمن» بقت ظاهرة على طول عشان تكلّم الأدمن بسرعة.',
-  'واجهة السائق منفصلة عن واجهة العميل: كل واحد يشوف حاجاته بس.',
+  'المسجل قبل كده يدخل على طول من غير أصوات البداية، والأصوات للجديد أول مرة بس.',
+  'قيّم الكابتن بالنجوم والتعليق بعد الرحلة، ومتوسط تقييمه يظهر قبل قبول عرضه وفي حسابه.',
+  'قسم الشكاوى في حسابي: ابعت شكواك وتابع حالتها ورد الأدمن.',
 ];
 
 /* كل ملف مرقّم برقم الإصدار: الموبايل ما يقدرش يخدم نسخة قديمة من
@@ -27,12 +27,12 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=53',
-  '/js/app.js?v=53',
-  '/js/session-bootstrap.js?v=53',
-  '/js/pwa.js?v=53',
-  '/js/notification-sound.js?v=53',
-  '/js/landing-sounds.js?v=53',
+  '/css/bundle.css?v=54',
+  '/js/app.js?v=54',
+  '/js/session-bootstrap.js?v=54',
+  '/js/pwa.js?v=54',
+  '/js/notification-sound.js?v=54',
+  '/js/landing-sounds.js?v=54',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];

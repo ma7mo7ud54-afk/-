@@ -523,7 +523,7 @@
       const data = await authFetch('/api/account/support');
       list.innerHTML = '';
       if (!data.messages.length) {
-        list.innerHTML = '<p class="muted center">مفيش رسائل دعم لحد دلوقتي</p>';
+        list.innerHTML = '<p class="muted center">مفيش شكاوى لحد دلوقتي</p>';
         return;
       }
       data.messages.forEach((item) => {
@@ -542,7 +542,7 @@
         card.append(top, body, meta);
         if (item.admin_reply) {
           const reply = document.createElement('div'); reply.className = 'muted';
-          reply.textContent = `رد الدعم: ${item.admin_reply}`;
+          reply.textContent = `رد الأدمن: ${item.admin_reply}`;
           card.appendChild(reply);
         }
         list.appendChild(card);

@@ -1,5 +1,13 @@
 const API = '/api/auth';
 const TOKEN_KEY = 'sikka_token';
+// اللي سجل قبل كده يدخل على طول من غير أصوات البداية/كارت الترحيب؛
+// الأصوات للجديد أول مرة بس (session-bootstrap.js + notification-sound.js).
+function markRegisteredBefore() {
+  try { localStorage.setItem('sikka_intro_sounds_seen', '1'); } catch {}
+  document.documentElement.classList.remove('sikka-first-entry');
+  document.documentElement.classList.add('sikka-no-intro');
+}
+window.markSikkaRegisteredBefore = markRegisteredBefore;
 let pendingPhone = null;
 let pendingEmail = null;
 let pendingVerification = { phone_verified: false, email_verified: false };
@@ -340,6 +348,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
         identifier: form.identifier.value.trim(),
         password: form.password.value,
       });
+      markRegisteredBefore(); // حساب موجود قبل كده: مفيش صوت ترحيب
       saveSession(data);
     } catch (err) {
       if (err.data && err.data.needs_verification) {
@@ -412,6 +421,7 @@ document.getElementById('resetPasswordForm').addEventListener('submit', async (e
       fields.code.value = '';
       fields.password.value = '';
       fields.confirm_password.value = '';
+      markRegisteredBefore();
       saveSession(data);
       showToast(data.message || 'تم تعيين كلمة مرور جديدة');
     } catch (err) {
@@ -782,6 +792,7 @@ async function fetchSessionOnce(path, token) {
         ({ res, data } = await fetchSessionOnce('/refresh', null));
       }
       if (res.ok && data.user) {
+        markRegisteredBefore();
         if (data.token) localStorage.setItem(TOKEN_KEY, data.token);
         persistStorage();
         showHome(data.user);
@@ -838,9 +849,9 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'js/rides.js?v=53', 'js/driver.js?v=53', 'js/admin.js?v=53', 'js/drawer.js?v=53',
-  'js/features.js?v=53', 'js/pwa.js?v=53', 'js/growth.js?v=53', 'js/expansion.js?v=53',
-  'js/home-dashboard.js?v=53', 'js/simple-ui.js?v=53', 'js/notification-sound.js?v=53',
+  'js/rides.js?v=54', 'js/driver.js?v=54', 'js/admin.js?v=54', 'js/drawer.js?v=54',
+  'js/features.js?v=54', 'js/pwa.js?v=54', 'js/growth.js?v=54', 'js/expansion.js?v=54',
+  'js/home-dashboard.js?v=54', 'js/simple-ui.js?v=54', 'js/notification-sound.js?v=54',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

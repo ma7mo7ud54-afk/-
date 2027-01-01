@@ -123,6 +123,8 @@ const SCHEMA_SQL = `
     status TEXT NOT NULL DEFAULT 'requested'
       CHECK (status IN ('requested', 'accepted', 'arrived', 'started', 'completed', 'cancelled')),
     rating INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+    rating_comment TEXT CHECK (rating_comment IS NULL OR length(rating_comment) <= 500),
+    rating_created_at TIMESTAMPTZ,
     driver_lat DOUBLE PRECISION,
     driver_lng DOUBLE PRECISION,
     location_at TIMESTAMPTZ,
@@ -236,6 +238,15 @@ const SCHEMA_SQL = `
     ON otps(phone, channel, purpose);
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_id INTEGER REFERENCES users(id);
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS rating INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rating_comment TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rating_created_at TIMESTAMPTZ;
+  DO $$
+  BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='rides_rating_comment_length_check') THEN
+      ALTER TABLE rides ADD CONSTRAINT rides_rating_comment_length_check
+        CHECK (rating_comment IS NULL OR length(rating_comment) <= 500);
+    END IF;
+  END $$;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_lat DOUBLE PRECISION;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_lng DOUBLE PRECISION;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS location_at TIMESTAMPTZ;

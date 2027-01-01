@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const SESSION_DAYS = 90;
 const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 const REFRESH_COOKIE = 'sikka_refresh';
+const REGISTERED_COOKIE = 'sikka_registered';
 
 function createSessionService({ query, one, jwt, secret, publicUser, verificationState, now = Date.now }) {
   function signToken(user, sid) {
@@ -41,6 +42,11 @@ function createSessionService({ query, one, jwt, secret, publicUser, verificatio
     const sessionId = sid || crypto.randomUUID();
     if (res && typeof res.cookie === 'function') {
       res.cookie(REFRESH_COOKIE, refreshToken(user, sessionId), cookieOptions(res.req));
+      // تلميح غير حساس بس: الجهاز سجل قبل كده، فالواجهة تدخّله على طول
+      // من غير شاشة بداية/أصوات حتى لو التخزين المحلي اتمسح.
+      res.cookie(REGISTERED_COOKIE, '1', {
+        ...cookieOptions(res.req), httpOnly: false, path: '/',
+      });
     }
     return signToken(user, sessionId);
   }
@@ -157,14 +163,17 @@ function createSessionService({ query, one, jwt, secret, publicUser, verificatio
     }
     if (res && typeof res.clearCookie === 'function') {
       res.clearCookie(REFRESH_COOKIE, { ...cookieOptions(req), maxAge: undefined });
+      res.clearCookie(REGISTERED_COOKIE, {
+        ...cookieOptions(req), httpOnly: false, path: '/', maxAge: undefined,
+      });
     }
     return res.json({ ok: true, message: 'تم تسجيل الخروج' });
   }
 
   return {
     signToken, issueAuth, verifyAccessSession, renewAuth, refreshAuth, logoutAuth,
-    SESSION_DAYS, REFRESH_COOKIE,
+    SESSION_DAYS, REFRESH_COOKIE, REGISTERED_COOKIE,
   };
 }
 
-module.exports = { createSessionService, SESSION_DAYS, REFRESH_COOKIE };
+module.exports = { createSessionService, SESSION_DAYS, REFRESH_COOKIE, REGISTERED_COOKIE };

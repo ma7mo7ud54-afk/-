@@ -117,15 +117,16 @@ async function loadAdmin() {
     const supportBox = document.getElementById('adminSupport');
     if (supportBox) {
       supportBox.innerHTML = '';
-      if (!supportData.messages.length) supportBox.innerHTML = '<p class="muted">مفيش رسائل دعم مطابقة</p>';
+      if (!supportData.messages.length) supportBox.innerHTML = '<p class="muted">مفيش شكاوى مطابقة</p>';
       const SUPPORT_STATUS = { open: 'مفتوحة', in_progress: 'قيد المراجعة', resolved: 'اتحلت' };
       supportData.messages.forEach((item) => {
         const row = document.createElement('div'); row.className = 'admin-row admin-support-row';
         const text = document.createElement('div');
-        text.textContent = `#${item.id} ${item.full_name} (${item.phone}) — ${item.category} — ${SUPPORT_STATUS[item.status] || item.status}: ${item.message}${item.admin_reply ? ' | الرد: ' + item.admin_reply : ''}`;
+        const senderRole = item.user_role === 'driver' ? 'سائق' : item.user_role === 'admin' ? 'أدمن' : 'عميل';
+        text.textContent = `#${item.id} ${item.full_name} (${senderRole} — ${item.phone}) — ${item.category} — ${SUPPORT_STATUS[item.status] || item.status}: ${item.message}${item.admin_reply ? ' | الرد: ' + item.admin_reply : ''}`;
         const actions = document.createElement('div'); actions.className = 'admin-support-actions';
         const replyInput = document.createElement('input');
-        replyInput.type = 'text'; replyInput.placeholder = 'رد الدعم للمستخدم'; replyInput.maxLength = 2000;
+        replyInput.type = 'text'; replyInput.placeholder = 'رد الأدمن على الشكوى'; replyInput.maxLength = 2000;
         const statusSelect = document.createElement('select');
         for (const [value, label] of Object.entries(SUPPORT_STATUS)) {
           const option = document.createElement('option');
@@ -333,7 +334,7 @@ function renderAdminDashboard(data, unavailable) {
       statCard('سواقون موثقون', adminCount(adminPick(data, ['users.verified_drivers', 'drivers.verified']))),
       statCard('توثيق قيد المراجعة', adminCount(pending.verifications)),
       statCard('سحب معلق', adminCount(pending.withdrawals)),
-      statCard('دعم معلق', adminCount(pending.support)),
+      statCard('شكاوى معلقة', adminCount(pending.support)),
       statCard('تنبيهات أمان معلقة', adminCount(pending.safety)),
       statCard('مفقودات معلقة', adminCount(pending.lost)),
     );
@@ -362,7 +363,7 @@ function renderAdminDashboard(data, unavailable) {
   const nav = document.createElement('div'); nav.className = 'admin-dash-nav';
   const links = [
     ['المستخدمون', 'adminUsersCard', null],
-    ['رسائل الدعم', 'adminSupportCard', pending.support],
+    ['الشكاوى والدعم', 'adminSupportCard', pending.support],
     ['طلبات السحب', 'adminWithdrawalsCard', pending.withdrawals],
     ['توثيق السواقين', 'adminVerificationsCard', pending.verifications],
     ['تنبيهات الأمان', 'adminSafetyCard', pending.safety],

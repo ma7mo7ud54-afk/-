@@ -424,7 +424,7 @@ app.get('/api/events', async (req, res, next) => {
 const otpService = createOtpService({ query, one, onServiceEvent: recordService });
 
 app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, issueAuth, renewAuth: sessionService.renewAuth, refreshAuth: sessionService.refreshAuth, logoutAuth: sessionService.logoutAuth, publicUser, requireAuth }));
-app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth }));
+app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, notifier }));
 app.use('/api', createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, commissionPercent: COMMISSION_PERCENT }));
 app.use('/api', createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
 app.use('/api', createProfileRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, otpService, notifier }));
@@ -954,7 +954,7 @@ app.get('/api/rides/mine', requireAuth, async (req, res) => {
             u.vehicle_model, u.vehicle_color, u.plate_number,
             u.driver_verification_status,
             (u.driver_verification_status = 'verified') AS driver_verified,
-            (SELECT AVG(r2.rating) FROM rides r2 WHERE r2.driver_id = u.id AND r2.rating IS NOT NULL) AS driver_rating,
+            (SELECT ROUND(AVG(r2.rating)::numeric, 2) FROM rides r2 WHERE r2.driver_id = u.id AND r2.rating IS NOT NULL) AS driver_rating,
             (SELECT COUNT(r2.rating)::int FROM rides r2 WHERE r2.driver_id = u.id AND r2.rating IS NOT NULL) AS driver_ratings_count
      FROM ride_offers o JOIN users u ON u.id = o.driver_id
      WHERE o.ride_id = ANY($1::int[]) AND o.status = 'pending'
@@ -1711,7 +1711,7 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
   return res.json({ ride: result.ride });
 });
 
-// تقييم رحلة مكتملة (الراكب بس، مرة واحدة)
+// تقييم الكابتن بعد رحلة مكتملة: نجوم + تعليق اختياري (الراكب بس، مرة واحدة)
 app.post('/api/rides/:id/rate', requireAuth, async (req, res) => {
   if (req.user.role !== 'rider') {
     return res.status(403).json({ error: 'التقييم للركاب بس' });
@@ -1720,6 +1720,11 @@ app.post('/api/rides/:id/rate', requireAuth, async (req, res) => {
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return res.status(400).json({ error: 'التقييم لازم يكون من 1 لـ 5' });
   }
+  const rawComment = req.body?.comment ?? req.body?.rating_comment ?? '';
+  if (typeof rawComment !== 'string' || rawComment.trim().length > 500) {
+    return res.status(400).json({ error: 'التعليق لازم يكون نص لحد 500 حرف' });
+  }
+  const comment = rawComment.trim() || null;
   const ride = await getRide(req.params.id);
   if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
   if (ride.rider_id !== req.user.id) return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
@@ -1729,13 +1734,23 @@ app.post('/api/rides/:id/rate', requireAuth, async (req, res) => {
   if (ride.rating) return res.status(409).json({ error: 'الرحلة دي اتقيمت قبل كده' });
 
   const updated = await one(
-    `UPDATE rides SET rating = $1
-     WHERE id = $2 AND rider_id = $3 AND status = 'completed' AND rating IS NULL
-     RETURNING id`,
-    [rating, ride.id, req.user.id],
+    `UPDATE rides
+     SET rating = $1, rating_comment = $2, rating_created_at = NOW()
+     WHERE id = $3 AND rider_id = $4 AND status = 'completed' AND rating IS NULL
+     RETURNING id, driver_id, rating, rating_comment, rating_created_at`,
+    [rating, comment, ride.id, req.user.id],
   );
   if (!updated) return res.status(409).json({ error: 'الرحلة دي اتقيمت قبل كده' });
-  return res.json({ ok: true, rating });
+  if (updated.driver_id) {
+    await notifier.notifyUser(updated.driver_id, {
+      type: 'driver_rated',
+      message: `راكب قيّمك ${rating} من 5${comment ? ' وكتب تعليق' : ''}، شوف تقييماتك في حسابك.`,
+      rideId: updated.id,
+      dedupeKey: `ride:${updated.id}:driver_rated:user:${updated.driver_id}`,
+      extra: { rating },
+    });
+  }
+  return res.json({ ok: true, rating, comment });
 });
 
 // السواق يقيّم الراكب بعد رحلة مكتملة، مرة واحدة
