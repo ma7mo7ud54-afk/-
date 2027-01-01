@@ -7,15 +7,15 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v51';
+var CACHE_VERSION = 'v52';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'قسم «إزاي بتشتغل؟» بقى واضح: اطلب مشوارك واكتب سعرك، الكابتن يوافق أو يعرض سعر تاني، اركب وادفع كاش.',
   'التحديثات بقت تنزل على الموبايل على طول من غير ما تفضل على نسخة قديمة.',
-  'صوت العربية بقى مع عربية كارت الترحيب الأزرق في الرئيسية بعد ما تدخل حسابك.',
 ];
 
 /* كل ملف مرقّم برقم الإصدار: الموبايل ما يقدرش يخدم نسخة قديمة من
@@ -26,12 +26,12 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=51',
-  '/js/app.js?v=51',
-  '/js/session-bootstrap.js?v=51',
-  '/js/pwa.js?v=51',
-  '/js/notification-sound.js?v=51',
-  '/js/landing-sounds.js?v=51',
+  '/css/bundle.css?v=52',
+  '/js/app.js?v=52',
+  '/js/session-bootstrap.js?v=52',
+  '/js/pwa.js?v=52',
+  '/js/notification-sound.js?v=52',
+  '/js/landing-sounds.js?v=52',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];

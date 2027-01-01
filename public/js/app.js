@@ -824,9 +824,9 @@ document.getElementById('landingInstallBtn')?.addEventListener('click', () => {
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'js/rides.js?v=51', 'js/driver.js?v=51', 'js/admin.js?v=51', 'js/drawer.js?v=51',
-  'js/features.js?v=51', 'js/pwa.js?v=51', 'js/growth.js?v=51', 'js/expansion.js?v=51',
-  'js/home-dashboard.js?v=51', 'js/simple-ui.js?v=51', 'js/notification-sound.js?v=51',
+  'js/rides.js?v=52', 'js/driver.js?v=52', 'js/admin.js?v=52', 'js/drawer.js?v=52',
+  'js/features.js?v=52', 'js/pwa.js?v=52', 'js/growth.js?v=52', 'js/expansion.js?v=52',
+  'js/home-dashboard.js?v=52', 'js/simple-ui.js?v=52', 'js/notification-sound.js?v=52',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

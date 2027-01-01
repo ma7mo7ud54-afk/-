@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=51" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=51" />
+  <link rel="preload" as="style" href="css/bundle.css?v=52" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=52" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=51" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=52" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=51"></script>
+  <script src="js/session-bootstrap.js?v=52"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -199,9 +199,9 @@
       <div class="landing-section">
         <h2>إزاي بتشتغل؟</h2>
         <ol class="landing-steps">
-          <li><strong>١</strong><span>حدّد نقطة الالتقاط والوجهة من الخريطة أو البحث.</span></li>
-          <li><strong>٢</strong><span>اكتب سعرك بنفسك، والكابتن يوافق أو يعرض سعر تاني، واختار طريقة الدفع.</span></li>
-          <li><strong>٣</strong><span>اطلب سكة، تابع السواق على الخريطة، واديله كود الـPIN عند الركوب.</span></li>
+          <li><strong>١</strong><span>اطلب مشوارك واكتب سعرك</span></li>
+          <li><strong>٢</strong><span>الكابتن يوافق أو يعرض سعر تاني</span></li>
+          <li><strong>٣</strong><span>اركب وادفع كاش</span></li>
         </ol>
       </div>
 
@@ -946,6 +946,6 @@
 
   <!-- app.js فقط في التحميل الأول (الدخول/الاستعادة)؛ باقي الملفات
        الثانوية والخريطة بتتحمل من app.js عند الخمول أو الحاجة. -->
-  <script defer src="js/app.js?v=51"></script>
+  <script defer src="js/app.js?v=52"></script>
 </body>
 </html>
