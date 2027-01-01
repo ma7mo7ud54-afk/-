@@ -7,25 +7,24 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v42';
+var CACHE_VERSION = 'v43';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
-  'الدفع بقى كاش الآن، والدفع أونلاين والمحفظة قريبًا.',
-  'زر المحفظة في الشريط السفلي مكتوب عليه «قريبًا».',
-  'اتشالت أزرار وكروت الشحن والدفع بالمحفظة من الواجهة مؤقتًا.',
+  'الشعار بقى أسمك واللوجو باين كامل فوق العربية وفي الهيدر.',
+  'الدفع كاش الآن والدفع أونلاين قريبًا.',
 ];
 
 var PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/assets/sikka-logo-256.webp',
+  '/assets/sikka-logo-circle.png',
   '/assets/ride-car-real.webp',
-  '/css/bundle.css?v=42',
+  '/css/bundle.css?v=43',
   '/js/app.js',
   '/js/session-bootstrap.js',
   '/cities/',

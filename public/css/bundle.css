@@ -299,7 +299,9 @@ img:not(.leaflet-tile):not(.leaflet-marker-icon):not(.leaflet-marker-shadow) { h
 /* اللوجو الأصلي 800×800: لا يعتمد أبدًا على حجمه الطبيعي في أي موضع. */
 .sikka-logo {
   aspect-ratio: 1 / 1;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  background: #fbf7f1;
   flex: 0 0 auto;
 }
 
@@ -1089,7 +1091,7 @@ html.sikka-splash-leaving .session-splash { opacity: 0; visibility: hidden; poin
 }
 .landing-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .landing-brand { display: flex; align-items: center; gap: 10px; direction: ltr; text-align: left; }
-.landing-brand img { width: 52px; height: 52px; max-width: 52px; max-height: 52px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(240,183,198,.7); }
+.landing-brand img { width: 52px; height: 52px; max-width: 52px; max-height: 52px; border-radius: 50%; object-fit: contain; object-position: center; background: #fbf7f1; border: 2px solid rgba(240,183,198,.7); }
 .landing-brand span { display: flex; flex-direction: column; line-height: 1.05; }
 .landing-brand strong { font-size: 22px; }
 .landing-brand small { color: #f0b7c6; font-size: 10px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; }
@@ -4838,10 +4840,10 @@ body{
    (الحاويات بس بتتحرك، اللوجو نفسه كما هو) */
 .landing-hero-visual{perspective:900px}
 .landing-logo-3d{display:inline-block;transform-style:preserve-3d;will-change:transform;
-  padding:10px;border-radius:50%;line-height:0;
-  background:linear-gradient(145deg,#ffffff 0%,#f3d9de 45%,#d61c4e 100%);
-  border:6px solid rgba(255,255,255,.95);
-  box-shadow:0 0 0 5px rgba(214,28,78,.85),0 6px 0 rgba(140,10,45,.9),0 12px 0 rgba(90,5,30,.75),0 26px 34px rgba(0,0,0,.55),inset 0 3px 8px rgba(255,255,255,.9),inset 0 -8px 14px rgba(140,10,45,.35);
+  padding:16px;border-radius:50%;line-height:0;
+  background:linear-gradient(145deg,#ffffff 0%,#f3d9de 42%,#d61c4e 100%);
+  border:11px solid rgba(255,255,255,.98);
+  box-shadow:0 0 0 9px rgba(214,28,78,.95),0 10px 0 rgba(140,10,45,.95),0 20px 0 rgba(90,5,30,.82),0 34px 44px rgba(0,0,0,.62),inset 0 5px 12px rgba(255,255,255,.95),inset 0 -14px 22px rgba(140,10,45,.42);
   filter:drop-shadow(0 16px 22px rgba(0,0,0,.45));
   animation:landing-logo-drop .55s cubic-bezier(.2,.9,.3,1.2) 1s both,
             landing-logo-spin 9s linear 1.6s infinite}
@@ -4890,10 +4892,10 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
 }
 
 /* شعار سميك وبارز فوق العربية بحجم متوسط متناسب (الحجم والإطار بس، اللوجو نفسه كما هو) */
-#landing .landing-hero-logo{width:150px;height:150px;max-width:150px;max-height:150px;border-radius:50%;display:block}
+#landing .landing-hero-logo{width:150px;height:150px;max-width:150px;max-height:150px;border-radius:50%;display:block;object-fit:contain;object-position:center;background:#fbf7f1}
 @media (max-width:767px){
   #landing .landing-hero-logo{width:100px;height:100px;max-width:100px;max-height:100px}
-  .landing-logo-3d{padding:7px;border-width:5px;box-shadow:0 0 0 4px rgba(214,28,78,.85),0 5px 0 rgba(140,10,45,.9),0 9px 0 rgba(90,5,30,.75),0 20px 26px rgba(0,0,0,.55),inset 0 3px 8px rgba(255,255,255,.9),inset 0 -8px 14px rgba(140,10,45,.35)}
+  .landing-logo-3d{padding:11px;border-width:8px;box-shadow:0 0 0 7px rgba(214,28,78,.95),0 8px 0 rgba(140,10,45,.95),0 15px 0 rgba(90,5,30,.82),0 26px 34px rgba(0,0,0,.6),inset 0 4px 10px rgba(255,255,255,.95),inset 0 -11px 18px rgba(140,10,45,.42)}
 }
 
 /* الدفع كاش الآن — المحفظة والدفع أونلاين قريبًا (إخفاء واجهة بس، قابل للرجوع) */

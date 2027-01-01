@@ -37,7 +37,9 @@ img:not(.leaflet-tile):not(.leaflet-marker-icon):not(.leaflet-marker-shadow) { h
 /* اللوجو الأصلي 800×800: لا يعتمد أبدًا على حجمه الطبيعي في أي موضع. */
 .sikka-logo {
   aspect-ratio: 1 / 1;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  background: #fbf7f1;
   flex: 0 0 auto;
 }
 
@@ -827,7 +829,7 @@ html.sikka-splash-leaving .session-splash { opacity: 0; visibility: hidden; poin
 }
 .landing-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .landing-brand { display: flex; align-items: center; gap: 10px; direction: ltr; text-align: left; }
-.landing-brand img { width: 52px; height: 52px; max-width: 52px; max-height: 52px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(240,183,198,.7); }
+.landing-brand img { width: 52px; height: 52px; max-width: 52px; max-height: 52px; border-radius: 50%; object-fit: contain; object-position: center; background: #fbf7f1; border: 2px solid rgba(240,183,198,.7); }
 .landing-brand span { display: flex; flex-direction: column; line-height: 1.05; }
 .landing-brand strong { font-size: 22px; }
 .landing-brand small { color: #f0b7c6; font-size: 10px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; }
