@@ -3,7 +3,8 @@
    التنسيقات الكاملة في bundle واحد بيتحمّل بالتوازي هنا بدل 8 ملفات
    منفصلة كانت بتمنع أول ظهور، وشاشة البداية مرسومة بـCSS حرج مضمّن
    فبتظهر فورًا. زر «ابدأ الآن» يضغطه المستخدم فيظهر شريط تحميل سريع ويدخل،
-   وضغطته تسمح بصوت زمارة العربية، ولو ما ضغطش يدخل تلقائيًا بعد 3.2 ثانية. */
+   وضغطته تسمح بصوت العربية الحقيقي؛ الزائر ما يدخلش تلقائيًا عشان
+   الزر يفضل موجود دايمًا والصوت ما يتمنعش من المتصفح. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -48,7 +49,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=45';
+  bundle.href = 'css/bundle.css?v=46';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -81,7 +82,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=45';
+      script.src = 'js/landing-sounds.js?v=46';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
@@ -176,6 +177,19 @@
   }
   function wireStart() {
     var btn = document.getElementById('splashStart');
+    if (!btn) {
+      // الزر لازم يبقى موجود دايمًا في صفحة التحميل حتى لو HTML قديم
+      // مخزن من غيره؛ نخلقه هنا عشان ضغطة المستخدم تفتح الصوت.
+      var splash = document.getElementById('sessionSplash');
+      if (splash) {
+        btn = document.createElement('button');
+        btn.id = 'splashStart';
+        btn.className = 'splash-start';
+        btn.type = 'button';
+        btn.textContent = 'ابدأ الآن';
+        splash.appendChild(btn);
+      }
+    }
     if (btn) {
       btn.addEventListener('click', function () {
         // فتح الصوت جوه ضغطة المستخدم عشان الزمارة تشتغل عند وقفة العربية.
@@ -190,6 +204,8 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', wireStart);
   } else { wireStart(); }
-  window.setTimeout(enter, 3200);
+  // المسجل دخوله يدخل تلقائيًا؛ الزائر يستنى ضغطة «ابدأ الآن» عشان
+  // الزر يفضل ظاهر والصوت الحقيقي يشتغل بتفاعله من غير منع المتصفح.
+  if (hasToken) window.setTimeout(enter, 900);
 
 })();

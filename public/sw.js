@@ -2,19 +2,20 @@
    - cache-first للأصول الثابتة فقط (css/js/assets/manifest/صور/خطوط).
    - network-only لـ /api و/health وأي طلب غير GET: لا أكواد ولا بيانات بتتخزن أبدًا.
    - التنقل بين الصفحات network-first مع fallback للصفحة الرئيسية المخزنة offline.
-   - النسخة الجديدة بتستنى جاهزة، والعميل يفعّلها بنفسه من زر «حدّث الآن»
-     جوه المنصة؛ مفيش تحديث يعني مفيش زر ولا رسالة.
+   - النسخة الجديدة بتتفعّل على طول أول ما تتثبت ويمسح الكاش القديم،
+     عشان العميل ما يشوفش نسخة قديمة (ولا صوت قديم) لما يرجع للتطبيق.
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v45';
+var CACHE_VERSION = 'v46';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
-  'صوت العربية الجاية بقى صوت إشعارات المنصة والهاتف.',
+  'إصلاح زر «ابدأ الآن» في صفحة التحميل عشان الصوت الحقيقي يشتغل بضغطتك.',
+  'التحديثات بتتفعّل على طول والنسخة القديمة بتتمسح من غير تحديث يدوي.',
 ];
 
 var PRECACHE_URLS = [
@@ -23,10 +24,10 @@ var PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
   '/assets/ride-car-real.webp',
-  '/css/bundle.css?v=45',
+  '/css/bundle.css?v=46',
   '/js/app.js',
   '/js/session-bootstrap.js',
-  '/js/landing-sounds.js?v=45',
+  '/js/landing-sounds.js?v=46',
   '/cities/',
 ];
 
@@ -45,34 +46,19 @@ function isStaticAsset(pathname) {
   return STATIC_EXTENSIONS.test(pathname);
 }
 
-/* انتقال مرة واحدة من إصدارات قبل v41: صفحاتها ما فيهاش واجهة زر التحديث،
-   فلو استنينا ضغطة العميل مش هيشوف الزر أصلًا. بنفعّل v41 تلقائيًا بس لو
-   الكاش اللي شغال أقدم من v41، وبعدها أي إصدار جديد يستنى «حدّث الآن». */
-function shouldAutoActivateOnce(keys) {
-  var hasOlderThanUpdateUi = false;
-  var hasUpdateUi = false;
-  keys.forEach(function (key) {
-    if (key === STATIC_CACHE) return; // كاش النسخة اللي بتتثبت دلوقتي
-    var match = /^sikka-static-v(\d+)$/.exec(key);
-    if (!match) return;
-    if (Number(match[1]) < 41) hasOlderThanUpdateUi = true;
-    else hasUpdateUi = true;
-  });
-  return hasOlderThanUpdateUi && !hasUpdateUi;
-}
-
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {
       // كل أصل لوحده عشان فشل واحد ما يوقعش التثبيت كله.
       return Promise.all(PRECACHE_URLS.map(function (url) {
-        return cache.add(url).catch(function () { /* هيتخزن عند أول طلب */ });
+        // cache:'reload' يتجاوز كاش HTTP عشان ما نخزنش نسخة قديمة أبدًا.
+        return cache.add(new Request(url, { cache: 'reload' }))
+          .catch(function () { /* هيتخزن عند أول طلب */ });
       }));
-    }).then(function () { return caches.keys(); })
-      .then(function (keys) {
-        // غير كده النسخة تفضل waiting لحد ما العميل يدوس «حدّث الآن».
-        return shouldAutoActivateOnce(keys) ? self.skipWaiting() : null;
-      })
+    }).then(function () {
+      // تفعيل فوري: النسخة الجديدة ما تستناش، والكاش القديم يتمسح في activate.
+      return self.skipWaiting();
+    })
   );
 });
 
@@ -126,42 +112,35 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // التنقل: شبكة الأول بس بسقف 1.2 ثانية؛ لو الشبكة بطيئة نعرض النسخة
-  // المخزنة فورًا ونحدّث الكاش في الخلفية، فالزيارة المتكررة ما تستناش.
+  // التنقل: شبكة الأول دايمًا عشان الرجوع للتطبيق يجيب أحدث نسخة،
+  // والنسخة المخزنة fallback بس لو الشبكة وقعت (offline).
   if (request.mode === 'navigate') {
-    var network = fetch(request).then(function (response) {
-      if (response && response.ok) {
-        var copy = response.clone();
-        caches.open(STATIC_CACHE).then(function (cache) {
-          return cache.put('/index.html', copy);
-        }).catch(function () { /* التخزين اختياري */ });
-      }
-      return response;
-    });
     event.respondWith(
-      Promise.race([
-        network,
-        new Promise(function (resolve) {
-          setTimeout(function () {
-            caches.match('/index.html').then(function (cached) {
-              if (cached) resolve(cached);
-            });
-          }, 1200);
-        }),
-      ]).catch(function () {
-        return caches.match('/index.html').then(function (cached) {
+      fetch(request, { cache: 'no-cache' }).then(function (response) {
+        if (response && response.ok) {
+          var copy = response.clone();
+          caches.open(STATIC_CACHE).then(function (cache) {
+            return cache.put('/index.html', copy);
+          }).catch(function () { /* التخزين اختياري */ });
+        }
+        return response;
+      }).catch(function () {
+        return caches.open(STATIC_CACHE).then(function (cache) {
+          return cache.match('/index.html');
+        }).then(function (cached) {
           return cached || caches.match('/');
         });
       })
     );
-    event.waitUntil(network.catch(function () { /* offline */ }));
     return;
   }
 
   // الأصول الثابتة: cache-first، وتتخزن نسخة عند أول جلب ناجح.
   if (isStaticAsset(url.pathname)) {
     event.respondWith(
-      caches.match(request).then(function (cached) {
+      caches.open(STATIC_CACHE).then(function (cache) {
+        return cache.match(request);
+      }).then(function (cached) {
         if (cached) return cached;
         return fetch(request).then(function (response) {
           if (response && response.ok) {

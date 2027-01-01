@@ -36,7 +36,7 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=45" fetchpriority="high" />
+  <link rel="preload" as="style" href="css/bundle.css?v=46" fetchpriority="high" />
   <link rel="preload" as="script" href="js/app.js" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
@@ -54,7 +54,7 @@
     .splash-welcome span{opacity:0;transform:translateY(14px);filter:blur(6px);animation:splash-word-in .45s ease forwards;animation-delay:calc(120ms + var(--i)*130ms)}
     .splash-welcome span:last-child{color:#ff4d6d}
     .session-splash small{color:rgba(255,255,255,.72);font-weight:700;letter-spacing:2px;text-transform:uppercase;font-size:11px;opacity:0;animation:splash-word-in .4s ease .62s forwards}
-    .splash-start{margin-top:22px;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:19px;color:#fff;padding:14px 46px;border-radius:999px;background:linear-gradient(90deg,#d90429,#ff2e55);box-shadow:0 14px 34px rgba(217,4,41,.5);opacity:0;animation:splash-word-in .45s ease .75s forwards;transition:transform .15s ease}
+    .splash-start{margin-top:22px;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:19px;color:#fff;padding:14px 46px;border-radius:999px;background:linear-gradient(90deg,#d90429,#ff2e55);box-shadow:0 14px 34px rgba(217,4,41,.5);opacity:0;animation:splash-word-in .3s ease .15s forwards;transition:transform .15s ease}
     .splash-start:active{transform:scale(.96)}
     .splash-start:disabled{opacity:.75;cursor:wait}
     .splash-progress{width:190px;height:5px;margin-top:18px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.16);position:relative;opacity:0;transition:opacity .2s ease}
@@ -66,7 +66,7 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=45" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=46" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
   <script src="js/session-bootstrap.js"></script>
 </head>

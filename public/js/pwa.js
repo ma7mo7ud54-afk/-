@@ -728,10 +728,13 @@
       }
     });
 
-    // بعد ضغط «حدّث الآن» النسخة الجديدة بتتحكم في الصفحة، فنعيد التحميل
-    // مرة واحدة عشان العميل يشوفها. أول تثبيت من غير بانر ما يعملش reload.
+    // النسخة الجديدة بتتفعّل على طول وتمسح الكاش القديم، فأول ما تتحكم
+    // في الصفحة نعيد التحميل مرة واحدة عشان العميل يشوفها من غير refresh
+    // يدوي وما يرجعش صوت/نسخة قديمة. أول تثبيت (مفيش متحكم قبل كده)
+    // ما يعملش reload.
+    var hadController = Boolean(window.navigator.serviceWorker.controller);
     window.navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if ((!updateRequested && !updateBanner) || updateReloading) return;
+      if (!hadController || updateReloading) return;
       updateReloading = true;
       window.location.reload();
     });
