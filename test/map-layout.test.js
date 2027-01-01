@@ -56,7 +56,7 @@ test('all maps refresh size on show, resize, sheet and drawer changes', () => {
 
 test('service worker cache is bumped and precaches map CSS', () => {
   const sw = read('public/sw.js');
-  assert.match(sw, /CACHE_VERSION = 'v8'/);
+  assert.match(sw, /CACHE_VERSION = 'v9'/);
   assert.match(sw, /'\/css\/leaflet\.css'/);
   assert.match(sw, /'\/css\/style\.css'/);
   assert.match(sw, /'\/css\/features\.css'/);

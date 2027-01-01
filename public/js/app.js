@@ -528,6 +528,7 @@ let walkingBadge = null;
 let walkingSeq = 0;
 let locationWatchId = null;
 let routeLine = null;
+let routeBadge = null;
 let pickupLabel = 'نقطة الانطلاق';
 let destLabel = 'الوجهة';
 let routeEstimate = null;
@@ -715,7 +716,7 @@ function setCurrentPos(pos) {
         icon: L.divIcon({
           className: 'current-location-icon',
           html: '<span class="current-location-dot"></span>',
-          iconSize: [22, 22], iconAnchor: [11, 11],
+          iconSize: [26, 26], iconAnchor: [13, 13],
         }),
       }).addTo(map);
     }
@@ -772,13 +773,13 @@ function locateMe(center = true) {
 const DESTINATION_DRAG_COLOR = '#8a8f98'; // رمادي منقط أثناء السحب
 const DESTINATION_SET_COLOR = '#e8112d'; // أحمر متوهج بعد تحديد الوجهة مثل الإعلان
 
-// دبوس الانطلاق الأحمر مثل الإعلان
+// دبوس بداية GPS: نقطة زرقاء نابضة بهالة وشارة «البداية»، ظاهر دايمًا
 function pickupPinIcon() {
   return L.divIcon({
     className: 'pickup-pin-icon',
-    html: '<span class="pickup-pin" aria-hidden="true"></span>',
-    iconSize: [42, 42],
-    iconAnchor: [21, 40],
+    html: '<span class="pickup-pin gps-start-pin" aria-hidden="true"><span class="gps-start-halo"></span><span class="gps-start-dot"></span><span class="gps-start-label">البداية</span></span>',
+    iconSize: [76, 76],
+    iconAnchor: [38, 38],
   });
 }
 
@@ -822,9 +823,31 @@ function drawRouteLine(points, color, dashed = false) {
   return L.featureGroup(layers).addTo(map);
 }
 
+function clearRouteBadge() {
+  if (routeBadge) { routeBadge.remove(); routeBadge = null; }
+}
+
+// بطاقة صغيرة بالوقت والمسافة في منتصف المسار مثل GPS
+function showRouteBadge(geometry, durationMin, distanceKmValue) {
+  clearRouteBadge();
+  if (!map || !geometry?.length) return;
+  const mid = geometry[Math.floor(geometry.length / 2)];
+  const mins = Math.max(1, Math.round(durationMin));
+  const km = Number(distanceKmValue).toFixed(1);
+  routeBadge = L.marker(mid, {
+    interactive: false, keyboard: false, zIndexOffset: 950,
+    icon: L.divIcon({
+      className: 'route-badge-icon',
+      html: `<span class="route-time-badge">⏱ <b>${mins} دقيقة</b> • ${km} كم</span>`,
+      iconSize: null, iconAnchor: [58, 18],
+    }),
+  }).addTo(map);
+}
+
 function drawDestinationGuide(pos, color) {
   if (!map || !pos) return;
   const start = myPos || currentPos || [map.getCenter().lat, map.getCenter().lng];
+  if (color === DESTINATION_DRAG_COLOR) clearRouteBadge();
   if (routeLine) routeLine.remove();
   routeLine = drawRouteLine([start, pos], color, color === DESTINATION_DRAG_COLOR);
 }
@@ -1004,6 +1027,9 @@ function initRideMap() {
   observeRideMapSize();
   refreshRideMapSize();
   setupDestinationDrag();
+  // دبوس البداية ظاهر من أول لحظة عند مركز أسيوط، ثم ينتقل لموقع العميل
+  // الحقيقي فور نجاح تحديد الموقع، ويفضل ظاهر لو الموقع اترفض.
+  if (!myPos) setPickup([27.18, 31.18], 'نقطة الانطلاق — أسيوط');
   locateMe(true);
 
   map.on('click', (e) => {
@@ -1147,6 +1173,7 @@ async function updateRideInfo(options = {}) {
     info.textContent = '';
     btn.disabled = true;
     routeEstimate = null;
+    clearRouteBadge();
     return;
   }
   const seq = ++routeRequestSeq;
@@ -1169,6 +1196,7 @@ async function updateRideInfo(options = {}) {
   routeEstimate = estimate;
   if (routeLine) routeLine.remove();
   routeLine = drawRouteLine(estimate.geometry || [start, destPos], DESTINATION_SET_COLOR, false);
+  showRouteBadge(estimate.geometry || [start, destPos], estimate.duration_min, estimate.distance_km);
   if (options.fit !== false) {
     // الكارت الأبيض عائم فوق الخريطة على الموبايل: سيب مساحته تحت عشان
     // دبوسا الانطلاق والوصول يفضلوا ظاهرين فوقه

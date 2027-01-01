@@ -387,9 +387,18 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 }
 .current-location-icon { background: transparent; border: 0; }
 .current-location-dot {
-  display: block; width: 18px; height: 18px; border-radius: 50%;
-  background: #2f7df6; border: 3px solid #fff;
-  box-shadow: 0 2px 10px rgba(0,0,0,.4), 0 0 0 6px rgba(47,125,246,.25);
+  position: relative; display: block; width: 20px; height: 20px; border-radius: 50%;
+  background: #1a73e8; border: 3.5px solid #fff;
+  box-shadow: 0 2px 10px rgba(0,0,0,.45), 0 0 0 7px rgba(26,115,232,.28);
+}
+.current-location-dot::after {
+  content: ''; position: absolute; inset: -16px; border-radius: 50%;
+  border: 2px solid rgba(66,133,244,.75);
+  animation: gps-pulse 1.8s ease-out infinite;
+}
+@keyframes gps-pulse {
+  0% { transform: scale(.45); opacity: .95; }
+  100% { transform: scale(1.25); opacity: 0; }
 }
 #ride .leaflet-top.leaflet-left { top: 84px; left: 14px; }
 .rider-menu-btn {
@@ -457,6 +466,53 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
   content: ''; width: 14px; height: 14px; border-radius: 50%;
   background: #fff;
 }
+/* دبوس بداية GPS: نقطة زرقاء نابضة بهالة وشارة «البداية» — ظاهر دايمًا */
+.pickup-pin.gps-start-pin {
+  width: 76px; height: 76px; border-radius: 0; transform: none;
+  background: transparent; border: 0; box-shadow: none;
+}
+.pickup-pin.gps-start-pin::after { content: none; }
+.gps-start-halo, .gps-start-halo::before {
+  position: absolute; left: 50%; top: 50%; border-radius: 50%;
+  transform: translate(-50%,-50%); pointer-events: none;
+}
+.gps-start-halo {
+  width: 58px; height: 58px;
+  background: radial-gradient(circle, rgba(66,133,244,.34) 0 34%, rgba(66,133,244,.13) 55%, transparent 72%);
+  border: 2px solid rgba(138,180,248,.85);
+  animation: gps-halo-pulse 1.8s ease-out infinite;
+}
+@keyframes gps-halo-pulse {
+  0% { transform: translate(-50%,-50%) scale(.55); opacity: .95; }
+  100% { transform: translate(-50%,-50%) scale(1.3); opacity: .25; }
+}
+.gps-start-dot {
+  position: absolute; left: 50%; top: 50%; width: 24px; height: 24px;
+  transform: translate(-50%,-50%); border-radius: 50%;
+  background: #1a73e8; border: 4px solid #fff;
+  box-shadow: 0 3px 14px rgba(0,0,0,.55), 0 0 18px rgba(66,133,244,.8);
+}
+.gps-start-label {
+  position: absolute; left: 50%; bottom: calc(50% + 24px);
+  transform: translateX(-50%); white-space: nowrap;
+  background: #1a73e8; color: #fff; font-size: 13px; font-weight: 900;
+  line-height: 1; padding: 6px 11px; border-radius: 999px;
+  border: 2px solid #fff; box-shadow: 0 6px 18px rgba(0,0,0,.45);
+}
+.gps-start-label::after {
+  content: ''; position: absolute; left: 50%; top: 100%;
+  transform: translateX(-50%); border: 6px solid transparent;
+  border-top-color: #fff; border-bottom: 0;
+}
+/* بطاقة الوقت والمسافة على المسار زي GPS */
+.route-badge-icon { background: transparent; border: 0; }
+.route-time-badge {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; direction: rtl;
+  background: #fff; color: #202124; font-size: 14.5px; font-weight: 900; line-height: 1;
+  padding: 9px 13px; border-radius: 999px; border: 2px solid #e8112d;
+  box-shadow: 0 8px 22px rgba(0,0,0,.45);
+}
+.route-time-badge b { color: #c40e2e; }
 .destination-pin.dragging { scale: 1.18; }
 /* توهج المسار الأحمر على الخريطة الداكنة */
 #ride .route-glow-line { filter: drop-shadow(0 0 7px rgba(232,17,45,.85)); }
@@ -464,7 +520,8 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 #ride .leaflet-container { background: #101114; }
 /* تحويل بلاطات OSM لخريطة داكنة بشوارع رمادية وأسماء عربية فاتحة مثل الإعلان */
 #ride .leaflet-tile-pane {
-  filter: invert(92%) hue-rotate(180deg) grayscale(58%) brightness(86%) contrast(94%);
+  /* غامقة زي GPS لكن الشوارع الرئيسية والفرعية وأسماء الأماكن واضحة */
+  filter: invert(90%) hue-rotate(180deg) grayscale(32%) brightness(98%) contrast(118%) saturate(72%);
 }
 #ride .leaflet-control-attribution { background: rgba(16,17,20,.72); color: #9aa0a6; }
 #ride .leaflet-control-attribution a { color: #c7ccd1; }

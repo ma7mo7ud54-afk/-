@@ -31,3 +31,13 @@ test('destination drag uses gray dotted line then glowing red line on release', 
   assert.match(html, /route-rows/);
   assert.match(html, /ابدأ المشوار/);
 });
+
+test('GPS start pin is always visible and route shows time badge', () => {
+  assert.match(app, /gps-start-pin/);
+  assert.match(app, /البداية/);
+  assert.match(app, /if \(!myPos\) setPickup\(\[27\.18, 31\.18\]/);
+  assert.match(css, /@keyframes gps-pulse/);
+  assert.match(css, /\.route-time-badge/);
+  assert.match(app, /showRouteBadge/);
+  assert.match(css, /contrast\(118%\)/); // streets clearer on the dark map
+});
