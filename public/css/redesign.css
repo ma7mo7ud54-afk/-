@@ -689,3 +689,10 @@ html.sikka-no-intro .landing-wheel,
 html.sikka-no-intro .landing-smoke{display:none!important}
 html.sikka-no-intro .home-hero-car{cursor:default}
 html.sikka-no-intro .home-hero-car.home-car-arriving{animation:none!important}
+
+/* رسمة عربية سيدان جانبية لزر اطلب مشوار */
+.home-service-icon svg.car-icon{width:45px;height:30px;stroke:none}
+.home-service-icon svg.car-icon .car-body{fill:currentColor;stroke:none}
+.home-service-icon svg.car-icon .car-wheel{fill:currentColor;stroke:none}
+.home-service-icon svg.car-icon .car-hub{fill:#d90429;stroke:none}
+.home-service-icon svg.car-icon .car-detail{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;opacity:.85}

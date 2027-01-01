@@ -7,13 +7,14 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v57';
+var CACHE_VERSION = 'v58';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'أيقونة عربية جديدة أوضح وأحلى في زر «اطلب مشوار».',
   'زر إشعارات جديد في الشريط العلوي جنب زر القائمة، بيفتح إشعاراتك ويبين عدد غير المقروء.',
   'إصلاح زر «حدّث الآن»: التحديث التلقائي ما بقاش يعطّل الزر، ووصول التحديثات لنسخة الموبايل بقى على طول.',
   'المسجل قبل كده يدخل على طول من غير أصوات البداية، والأصوات للجديد أول مرة بس.',
@@ -28,12 +29,12 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=57',
-  '/js/app.js?v=57',
-  '/js/session-bootstrap.js?v=57',
-  '/js/pwa.js?v=57',
-  '/js/notification-sound.js?v=57',
-  '/js/landing-sounds.js?v=57',
+  '/css/bundle.css?v=58',
+  '/js/app.js?v=58',
+  '/js/session-bootstrap.js?v=58',
+  '/js/pwa.js?v=58',
+  '/js/notification-sound.js?v=58',
+  '/js/landing-sounds.js?v=58',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
