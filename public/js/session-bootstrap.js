@@ -3,8 +3,9 @@
    التنسيقات الكاملة في bundle واحد بيتحمّل بالتوازي هنا بدل 8 ملفات
    منفصلة كانت بتمنع أول ظهور، وشاشة البداية مرسومة بـCSS حرج مضمّن
    فبتظهر فورًا. زر «ابدأ الآن» يضغطه المستخدم فيظهر شريط تحميل سريع ويدخل،
-   وضغطته تسمح بصوت العربية الحقيقي؛ الزائر ما يدخلش تلقائيًا عشان
-   الزر يفضل موجود دايمًا والصوت ما يتمنعش من المتصفح. */
+   وضغطته تسمح بصوت العربية الحقيقي؛ محدش يدخل تلقائيًا، لا زائر
+   ولا مسجل دخوله، عشان الزر يفضل موجود دايمًا لحد ما يضغطه والصوت
+   ما يتمنعش من المتصفح. */
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -19,6 +20,7 @@
   var cssReady = false;
   var hideRequested = false;
   var hidden = false;
+  var entered = false; // ما يبقاش true غير بضغطة «ابدأ الآن»
 
   function doHide() {
     if (hidden) return;
@@ -26,7 +28,7 @@
     root.classList.add('sikka-splash-leaving');
     // تسلسل الوصول: موتور مع دخول العربية، وفرامل وزمارة مرتين أول ما
     // تقف على طول مع بعض من غير فاصل، وبعدها اللوجو و«سيارتك جاهزة».
-    if (!hasToken && document.getElementById('landing')) {
+    if (document.getElementById('landing')) {
       playArrivalSounds().then(function (played) {
         if (played) return;
         var onFirstTouch = function () { playHornTwice(); };
@@ -39,6 +41,9 @@
     }, reduced ? 0 : 220);
   }
   function hideSplash() {
+    // شاشة التحميل ما تختفيش قبل ضغطة «ابدأ الآن» أبدًا: استعادة الجلسة
+    // وshowScreen بيندهوا هنا بدري، ولو خفيناها الزر بيختفي قبل ما يتشاف.
+    if (!entered) return;
     hideRequested = true;
     // ما نكشفش صفحة من غير تنسيقات: نستنى الـbundle، بس بسقف 1.4 ثانية.
     if (cssReady || Date.now() - startedAt >= 1400) { doHide(); return; }
@@ -49,7 +54,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=48';
+  bundle.href = 'css/bundle.css?v=49';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -82,7 +87,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=48';
+      script.src = 'js/landing-sounds.js?v=49';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
@@ -114,7 +119,7 @@
     return soundBuffersPromise;
   }
   function preloadLandingSounds() {
-    if (hasToken || reduced) return;
+    if (reduced) return;
     decodeLandingSounds();
   }
   function playBuffer(ctx, buffer, when, volume) {
@@ -157,9 +162,8 @@
       return true;
     }).catch(function () { return false; });
   }
-  // زر «ابدأ الآن»: ضغطته تفاعل يسمح بصوت الزمارة، ويظهر شريط تحميل
-  // سريع وبعدين يدخل. ولو ما ضغطش يدخل تلقائيًا بعد ثواني قليلة.
-  var entered = false;
+  // زر «ابدأ الآن»: ضغطته تفاعل يسمح بالصوت الحقيقي، ويظهر شريط تحميل
+  // سريع وبعدين يدخل. من غير ضغطته الشاشة تفضل واقفة والزر باين.
   function enter() {
     if (entered) return;
     entered = true;
@@ -204,8 +208,7 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', wireStart);
   } else { wireStart(); }
-  // المسجل دخوله يدخل تلقائيًا؛ الزائر يستنى ضغطة «ابدأ الآن» عشان
-  // الزر يفضل ظاهر والصوت الحقيقي يشتغل بتفاعله من غير منع المتصفح.
-  if (hasToken) window.setTimeout(enter, 900);
+  // مفيش دخول تلقائي لأي حد: الزائر والمسجل دخوله يستنوا ضغطة
+  // «ابدأ الآن» عشان الزر يفضل ظاهر والصوت يشتغل بتفاعلهم.
 
 })();

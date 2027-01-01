@@ -7,15 +7,15 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v48';
+var CACHE_VERSION = 'v49';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
-  'عربية صفحة البداية بقت العربية اللي عليها لوجو الشركة، من غير خلفية سودا.',
-  'كاوتشات العربية بتلف وهي داخلة، ودخان بيطلع منها أول ما تفرمل.',
+  'زر «ابدأ الآن» بقى ظاهر دايمًا في صفحة التحميل لحد ما تضغطه.',
+  'صوت العربية الحقيقي بيشتغل بضغطة الزر، للزائر والمسجل دخوله.',
 ];
 
 var PRECACHE_URLS = [
@@ -24,10 +24,10 @@ var PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
   '/assets/ride-car-real.webp',
-  '/css/bundle.css?v=48',
+  '/css/bundle.css?v=49',
   '/js/app.js',
   '/js/session-bootstrap.js',
-  '/js/landing-sounds.js?v=48',
+  '/js/landing-sounds.js?v=49',
   '/cities/',
 ];
 

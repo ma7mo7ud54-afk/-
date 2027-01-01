@@ -38,7 +38,7 @@
       }
       if (window.SIKKA_LANDING_SOUNDS) { decode(); return; }
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=48';
+      script.src = 'js/landing-sounds.js?v=49';
       script.async = true;
       script.onload = decode;
       script.onerror = function () { resolve(null); };
