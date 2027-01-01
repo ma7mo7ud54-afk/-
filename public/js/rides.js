@@ -195,9 +195,11 @@ function openTrack(ride) {
 
   setTimeout(() => {
     if (!trackMap) {
-      trackMap = L.map('trackMap').setView([ride.pickup_lat, ride.pickup_lng], 14);
+      trackMap = (window.SikkaEgyptMap?.restrict || ((m) => m))(L.map('trackMap', window.SikkaEgyptMap?.options() || { minZoom: 5, maxBounds: [[21.99, 24.70], [31.67, 36.90]], maxBoundsViscosity: 1.0, worldCopyJump: false }).setView([ride.pickup_lat, ride.pickup_lng], 14));
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        minZoom: 5,
         maxZoom: 19,
+        bounds: window.SikkaEgyptMap?.bounds || [[21.99, 24.70], [31.67, 36.90]],
         attribution: '&copy; OpenStreetMap',
       }).addTo(trackMap);
       trackLayer = L.layerGroup().addTo(trackMap);

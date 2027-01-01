@@ -448,6 +448,12 @@ function validCoords(point) {
   return point && Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
     point.lat >= -90 && point.lat <= 90 && point.lng >= -180 && point.lng <= 180;
 }
+// سكة شغالة داخل مصر بس: بحث الأماكن مقيد بحدود مصر
+const EGYPT_BOUNDS = { south: 21.99, west: 24.70, north: 31.67, east: 36.90 };
+function inEgypt(point) {
+  return validCoords(point) && point.lat >= EGYPT_BOUNDS.south && point.lat <= EGYPT_BOUNDS.north &&
+    point.lng >= EGYPT_BOUNDS.west && point.lng <= EGYPT_BOUNDS.east;
+}
 const fareForKm = rules.fareForKm;
 async function fetchJson(url, timeoutMs = 6000) {
   const controller = new AbortController();
@@ -468,15 +474,18 @@ app.get('/api/geo/search', requireAuth, async (req, res) => {
   const cacheKey = q.toLocaleLowerCase('ar-EG');
   const cached = geoCache.get(cacheKey);
   if (cached && Date.now() - cached.at < 5 * 60 * 1000) return res.json({ places: cached.places, cached: true });
-  const params = new URLSearchParams({ q, format: 'jsonv2', limit: '6', countrycodes: 'eg', 'accept-language': 'ar' });
-  const lat = Number(req.query.lat); const lng = Number(req.query.lng);
-  if (validCoords({ lat, lng })) params.set('viewbox', `${lng - 0.5},${lat + 0.5},${lng + 0.5},${lat - 0.5}`);
+  const params = new URLSearchParams({
+    q, format: 'jsonv2', limit: '6', countrycodes: 'eg', 'accept-language': 'ar',
+    // viewbox بحدود مصر + bounded=1 يعني النتائج جوه مصر بس مهما كان البحث
+    viewbox: `${EGYPT_BOUNDS.west},${EGYPT_BOUNDS.north},${EGYPT_BOUNDS.east},${EGYPT_BOUNDS.south}`,
+    bounded: '1',
+  });
   try {
     const rows = await fetchJson(`${NOMINATIM_BASE_URL}/search?${params}`);
     const places = (Array.isArray(rows) ? rows : []).map((row) => ({
       label: String(row.display_name || row.name || '').slice(0, 220),
       lat: Number(row.lat), lng: Number(row.lon), type: row.type || null,
-    })).filter((place) => place.label && validCoords(place));
+    })).filter((place) => place.label && inEgypt(place));
     geoCache.set(cacheKey, { at: Date.now(), places });
     res.json({ places });
   } catch {

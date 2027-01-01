@@ -898,6 +898,64 @@ let rideType = 'city';
 let destinationDragging = false;
 let suppressMapClickUntil = 0;
 
+// ---------- خريطة مصر بس ----------
+// المشروع شغال داخل مصر فقط: الخريطة ما تطلعش بره حدود مصر، وأقل زوم
+// بيبين مصر كلها على قد الشاشة (مش خريطة العالم)، واللي بره مصر متغطي
+// بقناع بلون خلفية الخريطة فما يبانش غير مصر.
+const EGYPT_BOUNDS = [[21.99, 24.70], [31.67, 36.90]];
+// حدود مصر التقريبية (مع هامش صغير لبره عشان ما نقصش أي مدينة حدودية)
+const EGYPT_OUTLINE = [
+  [31.60, 25.05], [31.45, 27.20], [31.35, 29.90], [31.65, 30.80],
+  [31.60, 31.90], [31.40, 32.35], [31.25, 33.90], [31.35, 34.30],
+  [29.55, 34.95], [28.50, 34.55], [27.85, 34.45], [27.30, 33.95],
+  [25.10, 35.00], [23.50, 35.80], [22.20, 36.70], [21.99, 36.90],
+  [21.99, 24.99], [31.55, 24.99],
+];
+function isInEgypt(pos) {
+  return Array.isArray(pos) && pos[0] >= EGYPT_BOUNDS[0][0] && pos[0] <= EGYPT_BOUNDS[1][0]
+    && pos[1] >= EGYPT_BOUNDS[0][1] && pos[1] <= EGYPT_BOUNDS[1][1];
+}
+function egyptMapOptions(extra = {}) {
+  return {
+    ...extra,
+    minZoom: 5,
+    maxZoom: 19,
+    maxBounds: EGYPT_BOUNDS,
+    maxBoundsViscosity: 1.0,
+    worldCopyJump: false,
+  };
+}
+function restrictMapToEgypt(m) {
+  if (!m || !window.L) return m;
+  m.setMaxBounds(EGYPT_BOUNDS);
+  m.options.maxBoundsViscosity = 1.0;
+  m.options.worldCopyJump = false;
+  // أقل زوم = الزوم اللي مصر كلها تبان فيه على قد الشاشة، ويتظبط مع
+  // تغيير حجم الشاشة عشان ما ينفعش التصغير لخريطة العالم أبدًا.
+  const fitMinZoom = () => {
+    try {
+      const size = m.getSize();
+      if (!size || size.x < 10 || size.y < 10) return;
+      // حساب يدوي عشان getBoundsZoom بيتحبس عند أقل زوم الحالي
+      const nw = m.project([EGYPT_BOUNDS[1][0], EGYPT_BOUNDS[0][1]], 0);
+      const se = m.project([EGYPT_BOUNDS[0][0], EGYPT_BOUNDS[1][1]], 0);
+      const scale = Math.min(size.x / (se.x - nw.x), size.y / (se.y - nw.y));
+      const z = Math.floor(Math.log2(scale));
+      if (Number.isFinite(z)) m.setMinZoom(Math.max(5, Math.min(7, z)));
+    } catch { /* الخريطة لسه بتتهيأ */ }
+  };
+  fitMinZoom();
+  m.on('resize', fitMinZoom);
+  if (!m._sikkaEgyptMask) {
+    m._sikkaEgyptMask = L.polygon(
+      [[[-85, -180], [-85, 180], [85, 180], [85, -180]], EGYPT_OUTLINE],
+      { stroke: false, fillColor: '#eef3f0', fillOpacity: 1, interactive: false },
+    ).addTo(m);
+  }
+  return m;
+}
+window.SikkaEgyptMap = { bounds: EGYPT_BOUNDS, outline: EGYPT_OUTLINE, isInEgypt, options: egyptMapOptions, restrict: restrictMapToEgypt };
+
 let rideMapSizeTimers = [];
 let rideMapResizeObserver = null;
 function refreshRideMapSize() {
@@ -1092,6 +1150,11 @@ function locateMe(center = true) {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const here = [pos.coords.latitude, pos.coords.longitude];
+      if (!isInEgypt(here)) {
+        hint.textContent = 'سكة شغالة داخل مصر بس، اختار نقطة الالتقاط من الخريطة';
+        updateRideInfo();
+        return;
+      }
       setCurrentPos(here);
       setPickup(here, 'موقعي الحالي', center);
       hint.textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
@@ -1343,11 +1406,13 @@ function initRideMap() {
     return;
   }
 
-  map = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView([27.18, 31.18], 13);
+  map = restrictMapToEgypt(L.map('map', egyptMapOptions({ zoomControl: false, doubleClickZoom: false })).setView([27.18, 31.18], 13));
   // الخريطة الفاتحة الأصلية: بلاطات OSM العادية من غير أي فلاتر غامقة،
   // الشوارع وأسماء الأماكن واضحة زي ما هي للعميل.
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    minZoom: 5,
     maxZoom: 19,
+    bounds: EGYPT_BOUNDS,
     attribution: '&copy; OpenStreetMap contributors',
   }).addTo(map);
   observeRideMapSize();
@@ -1361,6 +1426,10 @@ function initRideMap() {
   map.on('click', (e) => {
     if (Date.now() < suppressMapClickUntil) return;
     const pos = [e.latlng.lat, e.latlng.lng];
+    if (!isInEgypt(pos)) {
+      document.getElementById('rideHint').textContent = 'سكة شغالة داخل مصر بس، اختار مكان جوه مصر';
+      return;
+    }
     if (pickingPickup) {
       pickingPickup = false;
       document.getElementById('pickupRowBtn')?.classList.remove('picking');
@@ -1456,8 +1525,9 @@ document.getElementById('placeSearch').addEventListener('input', (e) => {
       if (start) { params.set('lat', start[0]); params.set('lng', start[1]); }
       const data = await authFetch('/api/geo/search?' + params);
       results.innerHTML = '';
-      msg.textContent = data.places.length ? 'اختار الوجهة:' : 'مفيش نتائج، جرّب اسم أوضح أو حدد من الخريطة';
-      data.places.forEach((place) => {
+      const egyptPlaces = (data.places || []).filter((place) => isInEgypt([Number(place.lat), Number(place.lng)]));
+      msg.textContent = egyptPlaces.length ? 'اختار الوجهة:' : 'مفيش نتائج في مصر، جرّب اسم أوضح أو حدد من الخريطة';
+      egyptPlaces.forEach((place) => {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'place-result'; btn.textContent = place.label;
         btn.addEventListener('click', () => {

@@ -4844,8 +4844,8 @@
         return;
       }
       container.replaceChildren();
-      const map = L.map(container, { zoomControl: false, attributionControl: false }).setView(center, 15);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      const map = (window.SikkaEgyptMap?.restrict || ((m) => m))(L.map(container, window.SikkaEgyptMap?.options({ zoomControl: false, attributionControl: false }) || { zoomControl: false, attributionControl: false, minZoom: 5, maxBounds: [[21.99, 24.70], [31.67, 36.90]], maxBoundsViscosity: 1.0, worldCopyJump: false }).setView(center, 15));
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { minZoom: 5, maxZoom: 19, bounds: window.SikkaEgyptMap?.bounds || [[21.99, 24.70], [31.67, 36.90]] }).addTo(map);
       const marker = L.marker(center, { icon: carIcon(st.live.heading), interactive: false }).addTo(map);
       const target = riderTargetPoint(st.status);
       if (target && Number.isFinite(target.lat)) {
