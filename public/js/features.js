@@ -2831,13 +2831,13 @@
           <label>كلمة المرور الجديدة
             <span class="acct-pass-wrap">
               <input id="acctNewPassword" type="password" autocomplete="new-password" minlength="8" placeholder="8 حروف على الأقل">
-              <button class="acct-eye" type="button" data-eye-for="acctNewPassword" aria-label="إظهار أو إخفاء كلمة المرور">إظهار</button>
+              <button class="acct-eye" type="button" data-eye-for="acctNewPassword" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار كلمة المرور"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="eye-open" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-closed" d="M4 4l16 16"/></svg></button>
             </span>
           </label>
           <label>تأكيد كلمة المرور
             <span class="acct-pass-wrap">
               <input id="acctConfirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="اكتبها تاني">
-              <button class="acct-eye" type="button" data-eye-for="acctConfirmPassword" aria-label="إظهار أو إخفاء تأكيد كلمة المرور">إظهار</button>
+              <button class="acct-eye" type="button" data-eye-for="acctConfirmPassword" aria-label="إظهار كلمة المرور" aria-pressed="false" title="إظهار كلمة المرور"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="eye-open" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-closed" d="M4 4l16 16"/></svg></button>
             </span>
           </label>
           <div class="acct-code-actions feat-span-2">
@@ -2853,6 +2853,14 @@
 
     const app = $('.app') || document.body;
     app.appendChild(page);
+    // المحتوى اللي كان تحت كارت صفحة البداية بقى هنا في حسابي.
+    const about = document.getElementById('aboutSikkaSections');
+    if (about && !page.contains(about)) {
+      about.hidden = false;
+      const logout = page.querySelector('#acctLogout');
+      if (logout) page.insertBefore(about, logout);
+      else page.appendChild(about);
+    }
     bindAccountPage(page);
     renderCityGrid('');
     return page;
@@ -2900,17 +2908,7 @@
     acct('acctPasswordForm').addEventListener('submit', submitNewPassword);
     acct('acctResendPassword').addEventListener('click', () => sendPasswordCode(null, true));
 
-    $all('[data-eye-for]', page).forEach((eye) => {
-      eye.addEventListener('click', () => {
-        const input = acct(eye.dataset.eyeFor);
-        if (!input) return;
-        const show = input.type === 'password';
-        input.type = show ? 'text' : 'password';
-        eye.textContent = show ? 'إخفاء' : 'إظهار';
-        input.focus();
-      });
-    });
-
+    // عين كلمة المرور بتشتغل بـdelegation واحدة في app.js لكل الخانات.
     acct('acctLogout').addEventListener('click', accountLogout);
   }
 

@@ -128,6 +128,9 @@ app.get('/health', async (req, res) => {
 // HTML وservice worker بلا cache طويل حتى تصل التحديثات، والأصول ساعة
 // مع stale-while-revalidate، والصور أسبوع. PWA/SSE لا يتأثران.
 const STATIC_GZIP_RE = /\.(?:html|css|js|json|webmanifest|svg|txt|xml)$/i;
+// نسخ مضغوطة محفوظة في الذاكرة: الضغط المتزامن لكل طلب كان بيحجز
+// السيرفر وبيأخر أول بايت، خصوصًا bundle التنسيقات وindex.
+const gzipCache = new Map();
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path === '/health'
       || !(req.path === '/' || STATIC_GZIP_RE.test(req.path))
@@ -151,7 +154,13 @@ app.use((req, res, next) => {
     res.write = originalWrite; res.end = originalEnd;
     const body = Buffer.concat(chunks, total);
     if (res.statusCode === 200 && body.length > 512) {
-      const gz = zlib.gzipSync(body, { level: 6 });
+      const cacheKey = `${req.path}|${res.getHeader('etag') || body.length}`;
+      let gz = gzipCache.get(cacheKey);
+      if (!gz) {
+        gz = zlib.gzipSync(body, { level: 9 });
+        if (gzipCache.size > 64) gzipCache.clear();
+        gzipCache.set(cacheKey, gz);
+      }
       if (gz.length < body.length) {
         res.setHeader('Content-Encoding', 'gzip');
         res.setHeader('Vary', 'Accept-Encoding');
@@ -166,17 +175,21 @@ app.use((req, res, next) => {
 // وضع صيانة يديره الأدمن من app_settings (growth): الصفحات العامة تعرض
 // maintenance.html، بينما health والأدمن والأصول تبقى متاحة للإصلاح.
 let maintenanceCache = { at: 0, enabled: false };
-app.use(async (req, res, next) => {
+let maintenanceRefreshing = false;
+app.use((req, res, next) => {
   if (req.method !== 'GET') return next();
   const exempt = req.path === '/health' || req.path === '/maintenance.html'
     || req.path.startsWith('/api/') || /\.(?:css|js|png|jpe?g|webp|svg|ico|webmanifest)$/i.test(req.path);
   if (exempt) return next();
-  try {
-    if (Date.now() - maintenanceCache.at > 15000) {
-      const row = await one("SELECT value FROM app_settings WHERE key = 'maintenance'");
-      maintenanceCache = { at: Date.now(), enabled: Boolean(row?.value?.enabled) };
-    }
-  } catch { maintenanceCache = { at: Date.now(), enabled: false }; }
+  // ما نعطّلش تحميل الصفحة على استعلام قاعدة البيانات: نرد بالنسخة
+  // المحفوظة ونحدّثها في الخلفية (أول طلب بعد خمول كان بيستنى Neon).
+  if (Date.now() - maintenanceCache.at > 15000 && !maintenanceRefreshing) {
+    maintenanceRefreshing = true;
+    one("SELECT value FROM app_settings WHERE key = 'maintenance'")
+      .then((row) => { maintenanceCache = { at: Date.now(), enabled: Boolean(row?.value?.enabled) }; })
+      .catch(() => { maintenanceCache = { at: Date.now(), enabled: false }; })
+      .finally(() => { maintenanceRefreshing = false; });
+  }
   if (!maintenanceCache.enabled) return next();
   res.setHeader('Cache-Control', 'no-store');
   return res.status(503).sendFile(path.join(__dirname, '..', 'public', 'maintenance.html'));

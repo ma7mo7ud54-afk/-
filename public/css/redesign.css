@@ -443,3 +443,62 @@ body{
 .captain-incoming-item{display:grid;gap:2px;padding:12px 0;border-bottom:1px solid #e2e8f0}
 .captain-incoming-item:last-child{border-bottom:0}
 .captain-incoming-item span{color:#64748b}
+
+/* ===== صفحة البداية تملى الشاشة كلها ===== */
+.app:has(#landing.active){max-width:none;padding:0}
+#landing.landing-screen{width:100%;max-width:none;margin:0;padding:0}
+#landing .landing-hero{
+  min-height:100dvh;border-radius:0;box-shadow:none;
+  display:flex;flex-direction:column;justify-content:center;
+  padding:calc(18px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom));
+}
+#landing .landing-top,#landing .landing-hero-main{width:min(1240px,100%);margin-inline:auto}
+#landing .landing-top{margin-bottom:12px}
+/* التسلسل بعد «ابدأ الآن»: العربية تيجي بسرعة وتقف، وبعدها اللوجو
+   ينزل من فوق ويلف حوالين نفسه، و«سيارتك جاهزة» تتكتب من الجنب.
+   (الحاويات بس بتتحرك، اللوجو نفسه كما هو) */
+.landing-hero-visual{perspective:900px}
+.landing-logo-3d{display:inline-block;transform-style:preserve-3d;will-change:transform;
+  filter:drop-shadow(0 16px 22px rgba(0,0,0,.45));
+  animation:landing-logo-drop .55s cubic-bezier(.2,.9,.3,1.2) 1s both,
+            landing-logo-spin 9s linear 1.6s infinite}
+@keyframes landing-logo-drop{from{opacity:0;transform:translateY(-70px) scale(.85)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes landing-logo-spin{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
+.landing-car-ready{
+  display:inline-block;margin-top:16px;padding:6px 18px;border-radius:999px;
+  background:linear-gradient(90deg,var(--red),#d61c4e);color:#fff;
+  font-weight:800;font-size:16px;box-shadow:0 10px 24px rgba(168,23,58,.45);
+  opacity:0;transform:translateX(70px);
+  animation:landing-ready-in .5s cubic-bezier(.2,.9,.3,1.25) 1.2s forwards}
+.landing-car-drive{animation:landing-car-drive .75s cubic-bezier(.16,.84,.3,1) both;will-change:transform}
+html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,html.sikka-splashing .landing-logo-3d{animation:none;opacity:0}
+@keyframes landing-car-drive{
+  0%{transform:translateX(-115%) skewX(-4deg);opacity:0}
+  55%{opacity:1}
+  78%{transform:translateX(2.5%) skewX(1deg)}
+  100%{transform:translateX(0) skewX(0);opacity:1}}
+@keyframes landing-ready-in{to{opacity:1;transform:translateX(0)}}
+@media (prefers-reduced-motion:reduce){
+  .landing-logo-3d,.landing-car-drive,.landing-car-ready{animation:none;opacity:1}
+  .landing-car-ready{opacity:1;transform:none}
+}
+/* المحتوى المنقول لحسابي */
+#aboutSikkaSections{margin-top:22px}
+#aboutSikkaSections .landing-section,#aboutSikkaSections .landing-final{content-visibility:visible}
+/* موبايل: كارت البداية يملى الشاشة وكل عناصره باينة من غير سكرول */
+@media (max-width:767px){
+  #landing .landing-hero{padding:calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));justify-content:flex-start}
+  #landing .landing-hero-main{gap:14px;margin-top:2px}
+  #landing .landing-badge{margin-top:8px}
+  #landing .landing-hero h1{font-size:clamp(30px,8.5vw,38px);margin-top:10px}
+  #landing .landing-sub{font-size:14.5px;line-height:1.75;margin-top:10px}
+  #landing .landing-cta{margin-top:14px}
+  #landing .landing-cta .btn-primary{min-height:52px}
+  #landing .landing-install-btn{margin-top:10px}
+  #landing .landing-hero-visual{padding:14px 14px 12px}
+  #landing .landing-hero-logo{width:84px;height:84px;max-width:84px;max-height:84px}
+  #landing .landing-car-ready{margin-top:10px;font-size:14px;padding:5px 14px}
+  #landing .landing-hero-visual .landing-car{width:min(320px,86%);margin-top:6px}
+  #landing .landing-trust{margin-top:10px;gap:6px}
+  #landing .landing-trust li{font-size:12px;padding:5px 10px}
+}

@@ -9,43 +9,64 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Sikka" />
-  <meta name="description" content="Sikka Safe Speed — سكة: اطلب مشوارك داخل المدينة أو بين المدن بسعر واضح، تتبع مباشر، ودفع كاش أو من المحفظة الداخلية. أو سجّل كسواق واكسب من مشاويرك." />
+  <meta name="description" content="Sikka Safe Speed — سكة: اطلب مشوارك داخل المدينة أو بين المدن اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، تتبع مباشر، ودفع كاش أو من المحفظة الداخلية. أو سجّل كسواق واكسب من مشاويرك." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://sikka.storexia.site/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Sikka Safe Speed" />
   <meta property="og:locale" content="ar_EG" />
   <meta property="og:title" content="Sikka Safe Speed | سكة — منصة توصيل ركاب مصرية من Storexia" />
-  <meta property="og:description" content="منصة توصيل ركاب مصرية من Storexia: مشاوير داخل المدينة وبين المدن بسعر واضح وتتبع مباشر ودفع كاش أو محفظة داخلية." />
+  <meta property="og:description" content="منصة توصيل ركاب مصرية من Storexia: مشاوير داخل المدينة وبين المدن اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني وتتبع مباشر ودفع كاش أو محفظة داخلية." />
   <meta property="og:url" content="https://sikka.storexia.site/" />
   <meta property="og:image" content="https://sikka.storexia.site/assets/sikka-logo-circle.png" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Sikka Safe Speed | سكة — منصة توصيل ركاب مصرية من Storexia" />
-  <meta name="twitter:description" content="مشاوير داخل المدينة وبين المدن بسعر واضح وتتبع مباشر، من Storexia." />
+  <meta name="twitter:description" content="مشاوير داخل المدينة وبين المدن اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني وتتبع مباشر، من Storexia." />
   <meta name="twitter:image" content="https://sikka.storexia.site/assets/sikka-logo-circle.png" />
   <script type="application/ld+json">
   {"@context":"https://schema.org","@graph":[
     {"@type":"Organization","@id":"https://sikka.storexia.site/#organization","name":"Storexia","url":"https://storexia.site/"},
     {"@type":"WebSite","@id":"https://sikka.storexia.site/#website","name":"Sikka Safe Speed","alternateName":"سكة","url":"https://sikka.storexia.site/","inLanguage":"ar-EG","publisher":{"@id":"https://sikka.storexia.site/#organization"}},
-    {"@type":"SoftwareApplication","name":"Sikka Safe Speed","applicationCategory":"TravelApplication","operatingSystem":"Web","url":"https://sikka.storexia.site/","inLanguage":"ar-EG","description":"منصة توصيل ركاب مصرية من Storexia لمشاوير داخل المدينة وبين المدن بسعر واضح وتتبع مباشر.","publisher":{"@id":"https://sikka.storexia.site/#organization"}}
+    {"@type":"SoftwareApplication","name":"Sikka Safe Speed","applicationCategory":"TravelApplication","operatingSystem":"Web","url":"https://sikka.storexia.site/","inLanguage":"ar-EG","description":"منصة توصيل ركاب مصرية من Storexia لمشاوير داخل المدينة وبين المدن اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني وتتبع مباشر.","publisher":{"@id":"https://sikka.storexia.site/#organization"}}
   ]}
   </script>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="assets/sikka-logo-circle.png" />
-  <link rel="apple-touch-icon" href="assets/sikka-logo-circle.png" />
+  <link rel="icon" href="assets/sikka-logo-256.png" />
+  <link rel="apple-touch-icon" href="assets/sikka-logo-256.png" />
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
-  <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="stylesheet" href="css/font.css" />
-  <!-- Leaflet CSS محلي وحرج لتموضع البلاطات. لا تستخدم preload/onload هنا:
-       CSP الإنتاج يمنع inline handlers فلا يتحول الرابط إلى stylesheet أبدًا. -->
-  <link rel="stylesheet" href="css/leaflet.css" />
-  <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/growth.css" />
-  <link rel="stylesheet" href="css/expansion.css" />
-  <link rel="stylesheet" href="css/features.css" />
-  <link rel="stylesheet" href="css/simple-ui.css" />
-  <link rel="stylesheet" href="css/redesign.css" />
+  <link rel="preload" as="image" href="assets/sikka-logo-256.webp" fetchpriority="high" />
+  <link rel="preload" as="style" href="css/bundle.css?v=37" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js" />
+  <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
+       وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
+       (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
+  <style>
+    html{background:#07142a}
+    body{margin:0;font-family:'El Messiri',system-ui,'Segoe UI',Tahoma,sans-serif}
+    .screen{display:none}.screen.active{display:block}
+    .session-splash{display:none}
+    html.sikka-restoring #landing,html.sikka-restoring #welcome{display:none!important}
+    html.sikka-splashing .session-splash{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:24px;color:#fff;background:radial-gradient(520px 320px at 85% -60px,rgba(217,4,41,.48),transparent 65%),radial-gradient(460px 300px at 10% 110%,rgba(37,99,235,.28),transparent 65%),linear-gradient(165deg,#0a1f3d 0%,#07142a 58%,#050b18 100%);opacity:1;transition:opacity .22s ease,visibility .22s ease}
+    html.sikka-splash-leaving .session-splash{opacity:0;visibility:hidden;pointer-events:none}
+    .session-splash img{width:clamp(96px,28vw,120px);height:auto;max-width:120px;max-height:120px;border-radius:50%;object-fit:cover;box-shadow:0 14px 36px rgba(0,0,0,.38);animation:splash-logo-in .55s cubic-bezier(.2,.9,.25,1.2) both}
+    .splash-welcome{display:flex;flex-wrap:wrap;justify-content:center;gap:.28em;margin-top:14px;font-size:clamp(30px,8vw,44px);line-height:1.25;font-weight:700}
+    .splash-welcome span{opacity:0;transform:translateY(14px);filter:blur(6px);animation:splash-word-in .45s ease forwards;animation-delay:calc(120ms + var(--i)*130ms)}
+    .splash-welcome span:last-child{color:#ff4d6d}
+    .session-splash small{color:rgba(255,255,255,.72);font-weight:700;letter-spacing:2px;text-transform:uppercase;font-size:11px;opacity:0;animation:splash-word-in .4s ease .62s forwards}
+    .splash-start{margin-top:22px;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:19px;color:#fff;padding:14px 46px;border-radius:999px;background:linear-gradient(90deg,#d90429,#ff2e55);box-shadow:0 14px 34px rgba(217,4,41,.5);opacity:0;animation:splash-word-in .45s ease .75s forwards;transition:transform .15s ease}
+    .splash-start:active{transform:scale(.96)}
+    .splash-start:disabled{opacity:.75;cursor:wait}
+    .splash-progress{width:190px;height:5px;margin-top:18px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.16);position:relative;opacity:0;transition:opacity .2s ease}
+    .session-splash.loading .splash-progress{opacity:1}
+    .splash-progress::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(90deg,#ff4d6d,#fff);transform-origin:right;transform:scaleX(0)}
+    .session-splash.loading .splash-progress::after{animation:splash-progress .85s ease both}
+    @keyframes splash-logo-in{from{opacity:0;transform:scale(.82) translateY(10px)}to{opacity:1;transform:none}}
+    @keyframes splash-word-in{to{opacity:1;transform:none;filter:blur(0)}}
+    @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+    @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
+  </style>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=37" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
   <script src="js/session-bootstrap.js"></script>
 </head>
@@ -105,9 +126,10 @@
 
     <!-- شاشة بداية سريعة: ترحيب تدريجي ثم دخول على طول -->
     <div id="sessionSplash" class="session-splash" role="status" aria-label="أهلًا بك في سكة">
-      <img class="sikka-logo splash-logo" src="assets/sikka-logo-circle.png" alt="" width="120" height="120" fetchpriority="high" decoding="async" />
+      <img class="sikka-logo splash-logo" src="assets/sikka-logo-256.webp" alt="" width="120" height="120" fetchpriority="high" decoding="async" />
       <strong class="splash-welcome" aria-hidden="true"><span style="--i:0">أهلًا</span> <span style="--i:1">بك</span> <span style="--i:2">في</span> <span style="--i:3">سكة</span></strong>
       <small>Sikka Safe Speed</small>
+      <button id="splashStart" class="splash-start" type="button">ابدأ الآن</button>
       <span class="splash-progress" aria-hidden="true"></span>
     </div>
 
@@ -116,7 +138,7 @@
       <div class="landing-hero">
         <div class="landing-top">
           <span class="landing-brand">
-            <img class="sikka-logo landing-brand-logo" src="assets/sikka-logo-circle.png" alt="لوجو Sikka" width="52" height="52" fetchpriority="high" decoding="async" />
+            <img class="sikka-logo landing-brand-logo" src="assets/sikka-logo-256.webp" alt="لوجو Sikka" width="52" height="52" fetchpriority="high" decoding="async" />
             <span><strong>Sikka</strong><small>Safe Speed</small></span>
           </span>
           <button class="landing-login-btn" type="button" data-go="login">تسجيل الدخول</button>
@@ -125,7 +147,7 @@
           <div class="landing-hero-copy">
             <p class="landing-badge">مشاوير داخل المدينة وبين المدن</p>
             <h1>مشوارك على <span>سكة</span>…<br />بأمان وسرعة</h1>
-            <p class="landing-sub">Sikka Safe Speed منصة توصيل ركاب مصرية من Storexia. اطلب مشوارك في ثواني، شوف السعر قبل ما تطلب، وتابع السواق لحظة بلحظة. ادفع كاش أو من محفظتك الداخلية، ولو عندك عربية سجّل كسواق واكسب من مشاويرك.</p>
+            <p class="landing-sub">Sikka Safe Speed منصة توصيل ركاب مصرية من Storexia. اطلب مشوارك في ثواني، اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، وتابع الكابتن لحظة بلحظة. ادفع كاش أو من محفظتك الداخلية، ولو عندك عربية سجّل كسواق واكسب من مشاويرك.</p>
             <div class="landing-cta">
               <button class="btn-primary" type="button" data-go="register">إنشاء حساب</button>
             </div>
@@ -134,10 +156,11 @@
             </button>
           </div>
           <div class="landing-hero-visual" aria-label="مميزات Sikka">
-            <img class="sikka-logo landing-hero-logo" src="assets/sikka-logo-circle.png" alt="لوجو Sikka Safe Speed" width="132" height="132" loading="lazy" decoding="async" />
-            <img class="landing-car" data-car-fallback src="assets/ride-car-city.svg" alt="عربية Sikka لمشاوير داخل المدينة" width="640" height="230" decoding="async" />
+            <span class="landing-logo-3d"><img class="sikka-logo landing-hero-logo" src="assets/sikka-logo-256.webp" alt="لوجو Sikka Safe Speed" width="132" height="132" decoding="async" /></span>
+            <span class="landing-car-ready" aria-hidden="true">سيارتك جاهزة</span>
+            <img class="landing-car landing-car-drive" data-car-fallback src="assets/ride-car-real.webp" alt="عربية سيدان مقفلة لمشاوير داخل المدينة" width="640" height="230" decoding="async" />
             <ul class="landing-trust">
-              <li>سعر واضح قبل الطلب</li>
+              <li>اكتب سعرك بنفسك</li>
               <li>تتبع مباشر للسواق</li>
               <li>كود PIN لبدء الرحلة</li>
               <li>كاش أو محفظة داخلية</li>
@@ -146,12 +169,17 @@
         </div>
       </div>
 
+
+    </section>
+
+    <!-- محتوى كان تحت كارت البداية: اتنقل لقسم حسابي (features.js بينقله هناك) -->
+    <div id="aboutSikkaSections" hidden>
       <div class="landing-section">
         <h2>ليه تركب مع سكة؟</h2>
         <div class="landing-grid">
           <article class="landing-card">
             <h3>سعرك بإيدك</h3>
-            <p>شوف السعر التقديري من الخريطة قبل الطلب، أو اكتب السعر اللي يناسبك وخلي السواقين يبعتوا عروضهم.</p>
+            <p>اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، وانت تختار العرض اللي يناسبك.</p>
           </article>
           <article class="landing-card">
             <h3>أمانك أولًا</h3>
@@ -172,14 +200,14 @@
         <h2>إزاي بتشتغل؟</h2>
         <ol class="landing-steps">
           <li><strong>١</strong><span>حدّد نقطة الالتقاط والوجهة من الخريطة أو البحث.</span></li>
-          <li><strong>٢</strong><span>راجع المسافة والوقت والسعر، واختار طريقة الدفع.</span></li>
+          <li><strong>٢</strong><span>اكتب سعرك بنفسك، والكابتن يوافق أو يعرض سعر تاني، واختار طريقة الدفع.</span></li>
           <li><strong>٣</strong><span>اطلب سكة، تابع السواق على الخريطة، واديله كود الـPIN عند الركوب.</span></li>
         </ol>
       </div>
 
       <div class="landing-section landing-driver">
         <h2>عندك عربية؟ اكسب مع سكة</h2>
-        <img class="landing-car" data-car-fallback src="assets/ride-car-intercity.svg" alt="عربية Sikka لمشاوير بين المدن" width="640" height="230" loading="lazy" decoding="async" />
+        <img class="landing-car" data-car-fallback src="assets/ride-car-real.webp" alt="عربية سيدان مقفلة لمشاوير بين المدن" width="640" height="230" loading="lazy" decoding="async" />
         <ul class="landing-driver-points">
           <li>طلبات رحلات قريبة منك داخل المدينة وبين المدن.</li>
           <li>ابعت عرض السعر اللي يناسبك، والعمولة واضحة من الأول.</li>
@@ -206,7 +234,7 @@
       </div>
 
       <div class="landing-final">
-        <img class="sikka-logo landing-final-logo" src="assets/sikka-logo-circle.png" alt="" width="84" height="84" loading="lazy" decoding="async" />
+        <img class="sikka-logo landing-final-logo" src="assets/sikka-logo-256.webp" alt="" width="84" height="84" loading="lazy" decoding="async" />
         <h2>جاهز تتحرك على سكة؟</h2>
         <button class="btn-primary full" type="button" data-go="register">إنشاء حساب</button>
         <p class="landing-foot">Sikka <span>Safe Speed</span> — منصة توصيل ركاب مصرية من Storexia، سكة آمنة وسريعة لمشاويرك</p>
@@ -214,12 +242,12 @@
           <a href="/cities/">المدن</a> · <a href="/privacy.html">الخصوصية</a> · <a href="/terms.html">الشروط</a> · <a href="/contact.html">تواصل معنا</a>
         </nav>
       </div>
-    </section>
+    </div>
 
     <!-- شاشة الترحيب -->
     <section id="welcome" class="screen">
       <div class="center-box">
-        <img src="assets/sikka-logo-circle.png" alt="لوجو سكة" class="sikka-logo logo-circle" width="144" height="144" loading="lazy" decoding="async" />
+        <img src="assets/sikka-logo-256.webp" alt="لوجو سكة" class="sikka-logo logo-circle" width="144" height="144" loading="lazy" decoding="async" />
         <h1 class="brand">سكة</h1>
         <p class="muted">اطلب مشوارك في ثواني</p>
         <button class="btn-primary full" data-go="register">إنشاء حساب</button>
@@ -232,7 +260,7 @@
       <header class="top-bar">
         <button class="back" data-go="landing">→</button>
         <h2>إنشاء حساب</h2>
-        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="registerForm" class="card form">
         <label>الاسم بالكامل
@@ -276,7 +304,7 @@
       <header class="top-bar">
         <button class="back" data-go="landing">→</button>
         <h2>تسجيل الدخول</h2>
-        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="loginForm" class="card form">
         <p class="success center" id="loginInfo"></p>
@@ -306,7 +334,7 @@
       <header class="top-bar">
         <button class="back" data-go="login">→</button>
         <h2>استعادة كلمة المرور</h2>
-        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="forgotPasswordForm" class="card form">
         <p class="muted">دخّل الموبايل أو الإيميل اللي سجلت بيه. لو نسيت الإيميل استخدم رقم الموبايل وهنبعت الكود واتساب، ولو نسيت الرقم استخدم الإيميل.</p>
@@ -325,7 +353,7 @@
       <header class="top-bar">
         <button class="back" data-go="forgotPassword">→</button>
         <h2>كلمة مرور جديدة</h2>
-        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <form id="resetPasswordForm" class="card form">
         <p class="muted" id="resetPasswordInfo">دخّل كود الاستعادة اللي وصلك واختار كلمة مرور جديدة.</p>
@@ -367,7 +395,7 @@
       <header class="top-bar">
         <button class="back" data-go="landing">→</button>
         <h2>تأكيد الحساب</h2>
-        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="40" height="40" loading="lazy" decoding="async" />
+        <img class="sikka-logo auth-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="40" height="40" loading="lazy" decoding="async" />
       </header>
       <p class="muted center">لازم تأكد الموبايل والإيميل عشان الحساب يتفعّل.</p>
 
@@ -402,7 +430,7 @@
           <span></span><span></span><span></span>
         </button>
         <div class="home-brand" aria-label="Sikka Safe Speed">
-          <img class="sikka-logo home-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="46" height="46" loading="lazy" decoding="async" />
+          <img class="sikka-logo home-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="46" height="46" loading="lazy" decoding="async" />
           <span><strong>سكة</strong><small>Safe Speed</small></span>
         </div>
       </header>
@@ -469,7 +497,7 @@
     <section id="walletPage" class="screen wallet-screen" aria-label="المحفظة">
       <header class="top-bar wallet-top-bar">
         <div class="home-brand" aria-label="Sikka Safe Speed">
-          <img class="sikka-logo home-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="46" height="46" loading="lazy" decoding="async" />
+          <img class="sikka-logo home-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="46" height="46" loading="lazy" decoding="async" />
           <span><strong>المحفظة</strong><small>Sikka Safe Speed</small></span>
         </div>
       </header>
@@ -525,7 +553,7 @@
         <span></span><span></span><span></span><em class="menu-badge" id="menuNotifBadge" hidden>0</em>
       </button>
       <div class="rider-brand-chip" aria-label="Sikka Safe Speed">
-        <img class="sikka-logo rider-brand-logo" src="assets/sikka-logo-circle.png" alt="" width="42" height="42" loading="lazy" decoding="async" />
+        <img class="sikka-logo rider-brand-logo" src="assets/sikka-logo-256.webp" alt="" width="42" height="42" loading="lazy" decoding="async" />
         <span><strong>Sikka</strong><small>Safe Speed</small></span>
       </div>
 
@@ -534,18 +562,18 @@
         <div class="sheet-handle" aria-hidden="true"></div>
         <div class="ride-type-tabs" role="tablist" aria-label="نوع المشوار">
           <button class="ride-type active" type="button" role="tab" aria-selected="true" data-ride-type="city">
-            <!-- صورة السيارة الشفافة المنشورة: assets/ride-car-city.svg -->
+            <!-- صورة السيارة الشفافة المنشورة: assets/ride-car-real.webp -->
             <span class="ride-car-slot" data-car-image-slot="city" aria-hidden="true">
               <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M8 24l5-10c1-2 3-3 6-3h18c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H5v-3c0-1 1-2 3-2z"/><circle cx="17" cy="27" r="5"/><circle cx="46" cy="27" r="5"/></svg>
-              <img class="ride-car-image" data-car-image="city" data-car-fallback src="assets/ride-car-city.svg" alt="" width="118" height="42" loading="eager" decoding="async" hidden />
+              <img class="ride-car-image" data-car-image="city" data-car-fallback src="assets/ride-car-real.webp" alt="" width="118" height="42" loading="eager" decoding="async" hidden />
             </span>
             <span>مشوار</span>
           </button>
           <button class="ride-type" type="button" role="tab" aria-selected="false" data-ride-type="intercity">
-            <!-- صورة السيارة الشفافة المنشورة: assets/ride-car-intercity.svg -->
+            <!-- صورة السيارة الشفافة المنشورة: assets/ride-car-real.webp -->
             <span class="ride-car-slot" data-car-image-slot="intercity" aria-hidden="true">
               <svg class="car-icon car-fallback" viewBox="0 0 64 34"><path d="M4 25l6-11c1-2 3-3 6-3h20c4 0 7 2 10 6l4 3c3 1 5 3 5 6v3H2v-3c0-1 1-1 2-1z"/><circle cx="16" cy="27" r="5"/><circle cx="45" cy="27" r="5"/><path class="car-flag" d="M51 4v13M51 5h9l-3 4 3 4h-9"/></svg>
-              <img class="ride-car-image" data-car-image="intercity" data-car-fallback src="assets/ride-car-intercity.svg" alt="" width="118" height="42" loading="eager" decoding="async" hidden />
+              <img class="ride-car-image" data-car-image="intercity" data-car-fallback src="assets/ride-car-real.webp" alt="" width="118" height="42" loading="eager" decoding="async" hidden />
             </span>
             <span>بين المدن</span>
           </button>

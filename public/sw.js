@@ -5,24 +5,16 @@
    ارفع رقم الإصدار مع أي تغيير في الأصول الثابتة عشان الكاش القديم يتمسح. */
 'use strict';
 
-var CACHE_VERSION = 'v35';
+var CACHE_VERSION = 'v37';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 var PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/assets/sikka-logo-circle.png',
-  '/assets/ride-car-city.svg',
-  '/assets/ride-car-intercity.svg',
-  '/css/font.css',
-  '/css/leaflet.css',
-  '/css/style.css',
-  '/css/growth.css',
-  '/css/expansion.css',
-  '/css/features.css',
-  '/css/simple-ui.css',
-  '/css/redesign.css',
+  '/assets/sikka-logo-256.webp',
+  '/assets/ride-car-real.webp',
+  '/css/bundle.css?v=37',
   '/js/app.js',
   '/js/session-bootstrap.js',
   '/cities/',
@@ -85,15 +77,35 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // التنقل: شبكة الأول، ولو offline ارجع للصفحة الرئيسية المخزنة.
+  // التنقل: شبكة الأول بس بسقف 1.2 ثانية؛ لو الشبكة بطيئة نعرض النسخة
+  // المخزنة فورًا ونحدّث الكاش في الخلفية، فالزيارة المتكررة ما تستناش.
   if (request.mode === 'navigate') {
+    var network = fetch(request).then(function (response) {
+      if (response && response.ok) {
+        var copy = response.clone();
+        caches.open(STATIC_CACHE).then(function (cache) {
+          return cache.put('/index.html', copy);
+        }).catch(function () { /* التخزين اختياري */ });
+      }
+      return response;
+    });
     event.respondWith(
-      fetch(request).catch(function () {
+      Promise.race([
+        network,
+        new Promise(function (resolve) {
+          setTimeout(function () {
+            caches.match('/index.html').then(function (cached) {
+              if (cached) resolve(cached);
+            });
+          }, 1200);
+        }),
+      ]).catch(function () {
         return caches.match('/index.html').then(function (cached) {
           return cached || caches.match('/');
         });
       })
     );
+    event.waitUntil(network.catch(function () { /* offline */ }));
     return;
   }
 

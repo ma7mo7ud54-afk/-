@@ -281,7 +281,7 @@
       company: { id: 'fb-company', kicker: 'حسابات الشركات', title: 'مشاوير فريقك في حساب شركة واحد', body: 'اعمل حساب شركة، ضيف أعضاء فريقك، وتابع تقارير وفواتير المشاوير من مكان واحد.', cta: 'حساب شركة', action: 'hub:companies' },
       documents: { id: 'fb-documents', kicker: 'توثيق السائق', title: 'وثّق مستنداتك وكسب ثقة الركاب', body: 'ارفع صورة البطاقة ورخصة القيادة ورخصة العربية عشان حسابك يبقى موثّق ويظهر للركاب بعلامة التوثيق.', cta: 'ارفع المستندات', action: 'hub:documents' },
       storexia: { id: 'fb-storexia', kicker: 'من Storexia', title: 'Sikka من تطوير Storexia', body: 'محتاج موقع أو متجر إلكتروني لشغلك؟ شوف خدمات Storexia لتطوير المواقع والمتاجر.', cta: 'زور Storexia', action: 'external:https://storexia.site' },
-      ride: { id: 'fb-ride', kicker: 'مشوارك الجاي', title: 'رايح فين النهاردة؟', body: 'حدّد وجهتك من الخريطة، شوف السعر قبل ما تطلب، وادفع كاش أو من المحفظة الداخلية.', cta: 'اطلب مشوار', action: 'screen:ride' }
+      ride: { id: 'fb-ride', kicker: 'مشوارك الجاي', title: 'رايح فين النهاردة؟', body: 'حدّد وجهتك من الخريطة، اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، وادفع كاش أو من المحفظة الداخلية.', cta: 'اطلب مشوار', action: 'screen:ride' }
     };
     var byPlacement = {
       landing: ['delivery', 'subscription', 'driver', 'install', 'storexia'],
@@ -555,7 +555,7 @@
     {
       listId: 'ridesList', key: 'rides',
       title: 'لسه ما طلبتش مشاوير',
-      body: 'اطلب أول مشوار وشوف السعر قبل ما تطلب، أو وصّل طرد لحد قريب منك.',
+      body: 'اطلب أول مشوار واكتب سعرك بنفسك، أو وصّل طرد لحد قريب منك.',
       actions: [
         { label: 'اطلب رحلة', run: function () { goScreen('ride'); } }
       ]
