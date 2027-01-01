@@ -12,9 +12,11 @@ let bottomNavWalletActive = false;
 function showScreen(id) {
   // أي تنقل فعلي ينهي حالة استعادة الجلسة ويخفي شاشة الانتظار
   document.documentElement.classList.remove('sikka-restoring');
+  if (typeof window.hideSikkaSplash === 'function') window.hideSikkaSplash();
   const previous = document.querySelector('.screen.active');
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active', 'screen-enter'));
   const next = document.getElementById(id);
+  if (!next) return;
   next.classList.add('active');
   // انتقال ناعم خفيف عند تغيير القسم فعلًا (بيتلغي مع تقليل الحركة في CSS)
   if (previous && previous !== next) {
@@ -208,28 +210,41 @@ document.querySelectorAll('[data-car-fallback]').forEach((image) => {
 });
 
 // ---------- إظهار/إخفاء كلمة المرور ----------
-document.querySelectorAll('[data-password-toggle]').forEach((button) => {
-  button.addEventListener('click', () => {
-    const field = button.closest('.password-field');
-    const input = field?.querySelector('input');
-    if (!input) return;
-    const willShow = input.type === 'password';
-    input.type = willShow ? 'text' : 'password';
-    button.classList.toggle('is-visible', willShow);
-    button.setAttribute('aria-pressed', String(willShow));
-    const label = willShow ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور';
-    button.setAttribute('aria-label', label);
-    button.title = label;
-    input.focus({ preventScroll: true });
-  });
+// Delegation واحدة لكل الخانات الحالية والديناميكية (الدخول/الاستعادة/الحساب)،
+// فالعين ما بتتوقفش لو الكارت اتبنى بعد تحميل app.js أو اتبدل في الـDOM.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-password-toggle], [data-eye-for]');
+  if (!button) return;
+  const field = button.closest('.password-field, .acct-pass-wrap');
+  const input = button.dataset.eyeFor
+    ? document.getElementById(button.dataset.eyeFor)
+    : field?.querySelector('input[type="password"], input[type="text"]');
+  if (!input) return;
+  e.preventDefault();
+  const willShow = input.type === 'password';
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  input.type = willShow ? 'text' : 'password';
+  button.classList.toggle('is-visible', willShow);
+  button.setAttribute('aria-pressed', String(willShow));
+  const label = willShow ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  input.focus({ preventScroll: true });
+  try { input.setSelectionRange(start, end); } catch { /* بعض المتصفحات تمنعها مؤقتًا */ }
 });
 
 function prefillIdentifier(identifier) {
   const value = String(identifier || '').trim();
   if (!value) return;
-  document.querySelector('#loginForm [name="identifier"]').value = value;
-  document.querySelector('#forgotPasswordForm [name="identifier"]').value = value;
-  document.querySelector('#resetPasswordForm [name="identifier"]').value = value;
+  for (const selector of [
+    '#loginForm [name="identifier"]',
+    '#forgotPasswordForm [name="identifier"]',
+    '#resetPasswordForm [name="identifier"]',
+  ]) {
+    const input = document.querySelector(selector);
+    if (input) input.value = value;
+  }
 }
 
 // ---------- إنشاء حساب ----------
@@ -349,7 +364,8 @@ document.getElementById('resetPasswordForm').addEventListener('submit', async (e
   const form = e.target;
   const errorEl = document.getElementById('resetPasswordError');
   errorEl.textContent = '';
-  if (form.password.value !== form.confirm_password.value) {
+  const fields = form.elements;
+  if (fields.password.value !== fields.confirm_password.value) {
     errorEl.textContent = 'تأكيد كلمة السر مش زي كلمة السر الجديدة';
     return;
   }
@@ -357,18 +373,21 @@ document.getElementById('resetPasswordForm').addEventListener('submit', async (e
   await runOnce(form, submitButton, 'جاري تعيين كلمة المرور...', async () => {
     try {
       const data = await post('/reset-password', {
-        identifier: form.identifier.value.trim(),
-        code: form.code.value.trim(),
-        password: form.password.value,
-        confirm_password: form.confirm_password.value,
+        identifier: fields.identifier.value.trim(),
+        code: fields.code.value.trim(),
+        password: fields.password.value,
+        confirm_password: fields.confirm_password.value,
       });
-      form.code.value = '';
-      form.password.value = '';
-      form.confirm_password.value = '';
+      fields.code.value = '';
+      fields.password.value = '';
+      fields.confirm_password.value = '';
       saveSession(data);
       showToast(data.message || 'تم تعيين كلمة مرور جديدة');
     } catch (err) {
-      errorEl.textContent = err.message;
+      // ما نعرضش أخطاء برمجية داخلية للمستخدم؛ الرسالة لازم تبقى مفهومة.
+      errorEl.textContent = /Cannot read properties|TypeError|ReferenceError/.test(String(err?.message || ''))
+        ? 'حصلت مشكلة مؤقتة في تعيين كلمة المرور، حدّث الصفحة وحاول تاني'
+        : err.message;
     }
   });
 });
@@ -469,7 +488,9 @@ document.querySelectorAll('[data-resend]').forEach((button) => {
 });
 
 // ---------- الجلسة ----------
-function saveSession({ token, user }) {
+function saveSession(data) {
+  const { token, user } = data || {};
+  if (!token || !user) throw new Error('حصلت مشكلة مؤقتة في تسجيل الدخول، حاول تاني');
   localStorage.setItem(TOKEN_KEY, token);
   persistStorage();
   showHome(user);
@@ -662,10 +683,14 @@ function disconnectEvents() {
 
 function showHome(user) {
   window.currentUser = user;
-  document.getElementById('welcomeName').textContent = `أهلاً يا ${user.full_name}`;
-  document.getElementById('roleText').textContent =
+  const welcomeName = document.getElementById('welcomeName');
+  if (welcomeName) welcomeName.textContent = `أهلاً يا ${user.full_name || ''}`;
+  const roleText = document.getElementById('roleText');
+  if (roleText) roleText.textContent =
     user.role === 'driver' ? 'حسابك: سواق' : user.role === 'admin' ? 'حسابك: إدارة' : 'حسابك: راكب';
-  document.getElementById('adminActions').style.display = user.role === 'admin' ? '' : 'none';
+  // العنصر قد يغيب مع كاش HTML أقدم/أحدث؛ غيابه لا يجب أن يكسر الدخول أو الاستعادة.
+  const adminActions = document.getElementById('adminActions');
+  if (adminActions) adminActions.style.display = user.role === 'admin' ? '' : 'none';
   showScreen('home');
   loadWallet();
   connectEvents();
@@ -760,6 +785,64 @@ document.getElementById('landingInstallBtn')?.addEventListener('click', () => {
   if (typeof window.installSikkaApp === 'function') window.installSikkaApp();
   else showToast('لتثبيت Sikka: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
 });
+
+// ---------- تحميل أسرع: الأساسي أولًا والثانوي عند الحاجة/الخمول ----------
+// شاشة الدخول والاستعادة تحتاج app.js فقط. باقي الملفات (~620KB قبل الضغط)
+// كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
+// أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
+const SIKKA_SECONDARY_SCRIPTS = [
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'js/rides.js', 'js/driver.js', 'js/admin.js', 'js/drawer.js',
+  'js/features.js', 'js/pwa.js', 'js/growth.js', 'js/expansion.js',
+  'js/home-dashboard.js', 'js/simple-ui.js',
+];
+let sikkaSecondaryPromise = null;
+function loadSikkaSecondary() {
+  if (sikkaSecondaryPromise) return sikkaSecondaryPromise;
+  sikkaSecondaryPromise = Promise.all(SIKKA_SECONDARY_SCRIPTS.map((src) => new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false; // يحافظ على ترتيب التنفيذ الأصلي
+    script.onload = resolve;
+    script.onerror = resolve; // فشل ملف ثانوي لا يكسر الدخول
+    document.body.appendChild(script);
+  }))).then(() => {
+    document.documentElement.classList.add('sikka-secondary-ready');
+    window.dispatchEvent(new Event('sikka:secondary-ready'));
+  });
+  return sikkaSecondaryPromise;
+}
+window.loadSikkaSecondary = loadSikkaSecondary;
+function scheduleSikkaSecondary() {
+  if (localStorage.getItem(TOKEN_KEY)) {
+    // جلسة محفوظة: حمّل الثانوي بعد أول رسم مباشرة من غير تعطيل الاستعادة.
+    setTimeout(loadSikkaSecondary, 0);
+  } else if ('requestIdleCallback' in window) {
+    requestIdleCallback(loadSikkaSecondary, { timeout: 1800 });
+  } else {
+    setTimeout(loadSikkaSecondary, 1200);
+  }
+}
+scheduleSikkaSecondary();
+document.addEventListener('click', (e) => {
+  const opener = e.target.closest(
+    '[data-growth-open], [data-expansion-open], [data-drawer-action], [data-open-drawer], #riderMenuBtn',
+  );
+  if (!opener || document.documentElement.classList.contains('sikka-secondary-ready')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  loadSikkaSecondary().then(() => opener.click());
+}, true);
+
+let leafletPromise = null;
+function ensureLeaflet() {
+  if (window.L?.map) return Promise.resolve(window.L);
+  if (!leafletPromise) {
+    leafletPromise = loadSikkaSecondary().then(() => window.L || null);
+  }
+  return leafletPromise;
+}
+window.ensureSikkaLeaflet = ensureLeaflet;
 
 // ---------- شاشة طلب المشوار ----------
 let map = null;
@@ -1216,6 +1299,12 @@ function setupDestinationDrag() {
 
 function initRideMap() {
   loadWallet();
+  if (!window.L?.map) {
+    ensureLeaflet().then((leaflet) => {
+      if (leaflet && document.getElementById('ride')?.classList.contains('active')) initRideMap();
+    });
+    return;
+  }
   if (map) {
     observeRideMapSize();
     refreshRideMapSize();

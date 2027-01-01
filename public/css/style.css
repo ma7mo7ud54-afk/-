@@ -200,6 +200,7 @@ button:disabled { opacity: .65; cursor: wait; }
 }
 .password-toggle {
   position: absolute;
+  z-index: 2;
   left: 6px;
   top: 50%;
   transform: translateY(-50%);
@@ -233,6 +234,13 @@ button:disabled { opacity: .65; cursor: wait; }
 }
 .password-toggle .eye-closed { display: none; }
 .password-toggle.is-visible .eye-closed { display: block; }
+.acct-eye svg {
+  width: 24px; height: 24px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  pointer-events: none;
+}
+.acct-eye .eye-closed { display: none; }
+.acct-eye.is-visible .eye-closed { display: block; }
 .success {
   color: #0f766e;
   font-size: 14px;
@@ -753,17 +761,60 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 .home-menu-btn span { width: 21px; height: 3px; border-radius: 99px; background: #fff; display: block; }
 
 /* ===== الصفحة التعريفية (landing) قبل تسجيل الدخول ===== */
-/* أثناء استعادة جلسة محفوظة: لا وميض landing، شاشة انتظار بالهوية فقط */
+/* شاشة بداية سريعة: لوجو كما هو + «أهلًا بك في سكة» تظهر تدريجيًا */
 .session-splash { display: none; }
 html.sikka-restoring #landing,
 html.sikka-restoring #welcome { display: none !important; }
-html.sikka-restoring .session-splash {
-  min-height: 85vh; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 2px; text-align: center;
+html.sikka-splashing .session-splash {
+  position: fixed; inset: 0; z-index: 2000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; text-align: center; padding: 24px;
+  color: #fff;
+  background:
+    radial-gradient(520px 320px at 85% -60px, rgba(217,4,41,.48), transparent 65%),
+    radial-gradient(460px 300px at 10% 110%, rgba(37,99,235,.28), transparent 65%),
+    linear-gradient(165deg, #0a1f3d 0%, #07142a 58%, #050b18 100%);
+  opacity: 1; transition: opacity .22s ease, visibility .22s ease;
 }
-.session-splash img { width: clamp(96px, 28vw, 120px); height: auto; max-width: 120px; max-height: 120px; border-radius: 50%; object-fit: cover; box-shadow: 0 10px 30px rgba(110,15,38,.25); }
-.session-splash strong { font-size: 30px; color: var(--red-dark); margin-top: 12px; line-height: 1.1; }
-.session-splash small { color: var(--muted); font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 11px; }
+html.sikka-splash-leaving .session-splash { opacity: 0; visibility: hidden; pointer-events: none; }
+.session-splash img {
+  width: clamp(96px, 28vw, 120px); height: auto; max-width: 120px; max-height: 120px;
+  border-radius: 50%; object-fit: cover; box-shadow: 0 14px 36px rgba(0,0,0,.38);
+  animation: splash-logo-in .55s cubic-bezier(.2,.9,.25,1.2) both;
+}
+.splash-welcome {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .28em;
+  margin-top: 14px; font-size: clamp(30px, 8vw, 44px); line-height: 1.25; font-weight: 700;
+}
+.splash-welcome span {
+  opacity: 0; transform: translateY(14px); filter: blur(6px);
+  animation: splash-word-in .45s ease forwards;
+  animation-delay: calc(120ms + var(--i) * 130ms);
+}
+.splash-welcome span:last-child { color: #ff4d6d; }
+.session-splash small {
+  color: rgba(255,255,255,.72); font-weight: 700; letter-spacing: 2px;
+  text-transform: uppercase; font-size: 11px;
+  opacity: 0; animation: splash-word-in .4s ease .62s forwards;
+}
+.splash-progress {
+  width: 118px; height: 4px; margin-top: 18px; border-radius: 99px; overflow: hidden;
+  background: rgba(255,255,255,.16); position: relative;
+}
+.splash-progress::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(90deg, #ff4d6d, #fff);
+  transform-origin: right; animation: splash-progress .8s ease both;
+}
+@keyframes splash-logo-in { from { opacity: 0; transform: scale(.82) translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes splash-word-in { to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes splash-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .session-splash img, .splash-welcome span, .session-splash small, .splash-progress::after {
+    animation: none; opacity: 1; transform: none; filter: none;
+  }
+  html.sikka-splashing .session-splash { transition: none; }
+}
 
 .landing-screen { display: none; }
 .landing-screen.active { display: block; }
