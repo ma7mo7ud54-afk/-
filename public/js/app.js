@@ -690,7 +690,7 @@ async function connectEvents() {
     eventSource.addEventListener('ride', (event) => {
       let data = {};
       try { data = JSON.parse(event.data); } catch {}
-      if (data.message) showToast(data.message);
+      if (data.message) { showToast(data.message); if (typeof window.playSikkaNotificationSound === 'function') window.playSikkaNotificationSound(); }
       if (typeof window.updateNotifBadge === 'function' && data.unread_count !== undefined) window.updateNotifBadge(data.unread_count);
       if (typeof loadRides === 'function' && document.getElementById('rides').classList.contains('active')) loadRides();
       if (typeof loadAvailableRides === 'function' && document.getElementById('drivers').classList.contains('active')) loadAvailableRides();
@@ -826,7 +826,7 @@ const SIKKA_SECONDARY_SCRIPTS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
   'js/rides.js', 'js/driver.js', 'js/admin.js', 'js/drawer.js',
   'js/features.js', 'js/pwa.js', 'js/growth.js', 'js/expansion.js',
-  'js/home-dashboard.js', 'js/simple-ui.js',
+  'js/home-dashboard.js', 'js/simple-ui.js', 'js/notification-sound.js',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

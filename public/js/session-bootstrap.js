@@ -48,7 +48,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=43';
+  bundle.href = 'css/bundle.css?v=45';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -59,95 +59,88 @@
     if (hideRequested) doHide();
   };
   document.head.appendChild(bundle);
+  window.setTimeout(preloadLandingSounds, 500);
 
   var hornPlayed = false;
+  var arrivalPlayed = false;
+  var soundScriptPromise = null;
+  var soundBuffersPromise = null;
+  var sharedAudioCtx = null;
 
-  // أصوات مولّدة برمجيًا WebAudio من غير ملفات: موتور وفرامل وزمارة.
+  // أصوات حقيقية مقصوصة ومضغوطة في landing-sounds.js، وبتتحمّل في الخلفية
+  // أثناء شاشة البداية عشان الظهور يبقى متوافق مع الصوت من غير تعطيل أول رسم.
   function audioCtx() {
+    if (sharedAudioCtx) return sharedAudioCtx;
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    try { return playHornTwice.ctx || (playHornTwice.ctx = new AC()); } catch (_) { return null; }
+    try { sharedAudioCtx = new AC(); } catch (_) { return null; }
+    return sharedAudioCtx;
   }
-  function hornAt(ctx, t) {
-    var gain = ctx.createGain();
-    var filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass'; filter.frequency.value = 1600;
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
-    gain.gain.setValueAtTime(0.16, t + 0.13);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.19);
-    [370, 466].forEach(function (freq) {
-      var osc = ctx.createOscillator();
-      osc.type = 'sawtooth'; osc.frequency.value = freq;
-      osc.connect(filter); osc.start(t); osc.stop(t + 0.2);
+  function loadLandingSoundData() {
+    if (window.SIKKA_LANDING_SOUNDS) return Promise.resolve(window.SIKKA_LANDING_SOUNDS);
+    if (soundScriptPromise) return soundScriptPromise;
+    soundScriptPromise = new Promise(function (resolve) {
+      var script = document.createElement('script');
+      script.src = 'js/landing-sounds.js?v=45';
+      script.async = true;
+      script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
+      script.onerror = function () { resolve(null); };
+      document.head.appendChild(script);
     });
-    filter.connect(gain); gain.connect(ctx.destination);
+    return soundScriptPromise;
   }
-  function engineAt(ctx, t) {
+  function base64ToArrayBuffer(base64) {
+    var binary = window.atob(base64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+  }
+  function decodeLandingSounds() {
+    if (soundBuffersPromise) return soundBuffersPromise;
+    var ctx = audioCtx();
+    if (!ctx || !ctx.decodeAudioData) return Promise.resolve(null);
+    soundBuffersPromise = loadLandingSoundData().then(function (sounds) {
+      if (!sounds) return null;
+      var names = ['car', 'brake', 'horn', 'ready'];
+      return Promise.all(names.map(function (name) {
+        return ctx.decodeAudioData(base64ToArrayBuffer(sounds[name]));
+      })).then(function (decoded) {
+        var buffers = {};
+        names.forEach(function (name, index) { buffers[name] = decoded[index]; });
+        return buffers;
+      });
+    }).catch(function () { return null; });
+    return soundBuffersPromise;
+  }
+  function preloadLandingSounds() {
+    if (hasToken || reduced) return;
+    decodeLandingSounds();
+  }
+  function playBuffer(ctx, buffer, when, volume) {
+    var source = ctx.createBufferSource();
     var gain = ctx.createGain();
-    var filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(400, t);
-    filter.frequency.exponentialRampToValueAtTime(1400, t + 0.45);
-    filter.frequency.exponentialRampToValueAtTime(500, t + 0.8);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.07, t + 0.12);
-    gain.gain.setValueAtTime(0.07, t + 0.55);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
-    [['sawtooth', 1], ['square', 0.5]].forEach(function (pair) {
-      var osc = ctx.createOscillator();
-      osc.type = pair[0];
-      osc.frequency.setValueAtTime(55 * pair[1] * 2, t);
-      osc.frequency.exponentialRampToValueAtTime(165 * pair[1] * 2, t + 0.45);
-      osc.frequency.exponentialRampToValueAtTime(80 * pair[1] * 2, t + 0.82);
-      osc.connect(filter); osc.start(t); osc.stop(t + 0.9);
-    });
-    filter.connect(gain); gain.connect(ctx.destination);
+    source.buffer = buffer;
+    gain.gain.value = volume;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(when);
   }
-  function brakeAt(ctx, t) {
-    var len = Math.floor(ctx.sampleRate * 0.4);
-    var buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    var data = buffer.getChannelData(0);
-    for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    var src = ctx.createBufferSource(); src.buffer = buffer;
-    var filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass'; filter.Q.value = 6;
-    filter.frequency.setValueAtTime(3200, t);
-    filter.frequency.exponentialRampToValueAtTime(1100, t + 0.35);
-    var gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.05, t + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-    src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
-    src.start(t); src.stop(t + 0.4);
-  }
-  function popAt(ctx, t) {
-    // نقرة/بوب خفيفة زي الواتساب مع ظهور «سيارتك جاهزة».
-    var osc = ctx.createOscillator();
-    var gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(740, t);
-    osc.frequency.exponentialRampToValueAtTime(1240, t + 0.07);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.11, t + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(t); osc.stop(t + 0.16);
-  }
-  var arrivalPlayed = false;
   function playArrivalSounds() {
     if (arrivalPlayed || reduced) return Promise.resolve(false);
     var ctx = audioCtx();
     if (!ctx) return Promise.resolve(false);
-    return ctx.resume().then(function () {
-      if (ctx.state !== 'running') return false;
-      arrivalPlayed = true; hornPlayed = true;
-      var t = ctx.currentTime + 0.22; // العربية تبدأ تتحرك مع اختفاء شاشة البداية
-      engineAt(ctx, t);
-      brakeAt(ctx, t + 0.58);
-      hornAt(ctx, t + 0.72); // أول ما تقف على طول، مع صوت الفرامل
-      hornAt(ctx, t + 1.0);
-      popAt(ctx, t + 1.2); // مع ظهور «سيارتك جاهزة» من الجنب
+    return Promise.all([ctx.resume(), decodeLandingSounds()]).then(function (results) {
+      var buffers = results[1];
+      if (ctx.state !== 'running' || !buffers) return false;
+      arrivalPlayed = true;
+      hornPlayed = true;
+      // نفس خط زمن CSS: العربية تدخل 1.15 ثانية وتقف، الفرامل تبدأ وهي
+      // بتهدى، الزمارة مرتين أول ما تقف، وبعدها اللوجو و«سيارتك جاهزة».
+      var t = ctx.currentTime + 0.22;
+      playBuffer(ctx, buffers.car, t, 0.9);
+      playBuffer(ctx, buffers.brake, t + 0.62, 0.95);
+      playBuffer(ctx, buffers.horn, t + 1.15, 1);
+      playBuffer(ctx, buffers.ready, t + 1.68, 0.9);
       return true;
     }).catch(function () { return false; });
   }
@@ -155,11 +148,11 @@
     if (hornPlayed) return Promise.resolve(false);
     var ctx = audioCtx();
     if (!ctx) return Promise.resolve(false);
-    return ctx.resume().then(function () {
-      if (ctx.state !== 'running') return false;
+    return Promise.all([ctx.resume(), decodeLandingSounds()]).then(function (results) {
+      var buffers = results[1];
+      if (ctx.state !== 'running' || !buffers) return false;
       hornPlayed = true;
-      hornAt(ctx, ctx.currentTime);
-      hornAt(ctx, ctx.currentTime + 0.28);
+      playBuffer(ctx, buffers.horn, ctx.currentTime, 1);
       return true;
     }).catch(function () { return false; });
   }
@@ -186,13 +179,9 @@
     if (btn) {
       btn.addEventListener('click', function () {
         // فتح الصوت جوه ضغطة المستخدم عشان الزمارة تشتغل عند وقفة العربية.
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) {
-          try {
-            playHornTwice.ctx = playHornTwice.ctx || new AC();
-            playHornTwice.ctx.resume();
-          } catch (_) {}
-        }
+        var ctx = audioCtx();
+        if (ctx) ctx.resume();
+        preloadLandingSounds();
         enter();
       });
       try { btn.focus({ preventScroll: true }); } catch (_) {}

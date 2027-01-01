@@ -7,15 +7,14 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v43';
+var CACHE_VERSION = 'v45';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
-  'الشعار بقى أسمك واللوجو باين كامل فوق العربية وفي الهيدر.',
-  'الدفع كاش الآن والدفع أونلاين قريبًا.',
+  'صوت العربية الجاية بقى صوت إشعارات المنصة والهاتف.',
 ];
 
 var PRECACHE_URLS = [
@@ -24,9 +23,10 @@ var PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
   '/assets/ride-car-real.webp',
-  '/css/bundle.css?v=43',
+  '/css/bundle.css?v=45',
   '/js/app.js',
   '/js/session-bootstrap.js',
+  '/js/landing-sounds.js?v=45',
   '/cities/',
 ];
 
@@ -221,15 +221,23 @@ self.addEventListener('push', function (event) {
     ? payload.tag : 'sikka-update';
 
   event.waitUntil(
-    self.registration.showNotification(title, {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
+      clients.forEach(function (client) {
+        client.postMessage({ type: 'sikka:push-notification' });
+      });
+    }).then(function () {
+      return self.registration.showNotification(title, {
       body: body,
       icon: '/assets/sikka-logo-circle.png',
       badge: '/assets/sikka-logo-circle.png',
       tag: tag,
-      renotify: false,
+      renotify: true,
+      silent: false,
+      vibrate: [120, 60, 120],
       dir: 'rtl',
       lang: 'ar',
-      data: { url: url },
+        data: { url: url },
+      });
     })
   );
 });

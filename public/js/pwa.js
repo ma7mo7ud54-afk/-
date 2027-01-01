@@ -461,6 +461,26 @@
     refreshPushButton();
   }
 
+  /* الإشعارات توصل والهاتف مقفول/الموقع مقفول: لو الإذن ممنوح أصلًا
+     والمستخدم مسجل دخول، نتأكد من أول زيارة إن الاشتراك موجود ومحفوظ
+     على السيرفر من غير ما نطلب إذن تاني. */
+  function ensurePushSubscription() {
+    if (!pushSupported() || window.Notification.permission !== 'granted') return;
+    var token = null;
+    try { token = window.localStorage.getItem('sikka_token'); } catch (err) {}
+    if (!token) return;
+    currentSubscription().then(function (subscription) {
+      if (subscription) return saveSubscription(subscription);
+      return Promise.all([serviceWorkerReady(), fetchVapidPublicKey()]).then(function (results) {
+        return results[0].pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(results[1]),
+        });
+      }).then(saveSubscription);
+    }).then(refreshPushButton).catch(function () { /* الزر اليدوي موجود */ });
+  }
+  window.setTimeout(ensurePushSubscription, 1500);
+
   window.sikkaPush = {
     enable: enablePush,
     disable: disablePush,
