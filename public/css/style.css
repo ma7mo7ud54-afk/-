@@ -1070,8 +1070,6 @@ html[data-expansion-theme="dark"] .notif-item.unread { background: #33131e; }
 }
 .home-stats strong { font-size: 21px; line-height: 1.2; }
 .home-stats small { color: #d8c9ce; font-size: 11.5px; font-weight: 700; }
-.home-wallet-card { box-shadow: 0 14px 34px rgba(74,26,31,.10); }
-.home-wallet-card #walletBalance { color: var(--red); font-size: 22px; white-space: nowrap; }
 .home-primary-actions { display: grid; gap: 12px; }
 .home-primary-actions .btn-primary,
 .home-primary-actions .btn-outline { margin-top: 0; min-height: 58px; font-size: 17px; }
@@ -1170,7 +1168,6 @@ html[data-expansion-theme="dark"] .home-status-line {
   background: #3a1622; color: #ffdbe5; border-color: rgba(240,183,198,.35);
 }
 html[data-expansion-theme="dark"] .home-card-btn.ghost { color: #f0b7c6; }
-html[data-expansion-theme="dark"] .home-wallet-card #walletBalance { color: #ff8fab; }
 
 @media (max-width: 560px) {
   .home-dashboard { grid-template-columns: minmax(0, 1fr); }

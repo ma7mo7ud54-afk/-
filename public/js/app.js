@@ -92,7 +92,6 @@ document.getElementById('sikkaBottomNav')?.addEventListener('click', (e) => {
   bottomNavWalletActive = target === 'wallet';
   if (typeof window.closeDrawer === 'function') window.closeDrawer();
   if (target === 'home') {
-    document.getElementById('walletCard')?.classList.add('wallet-collapsed');
     showScreen('home');
   } else if (target === 'rides') {
     if (window.currentUser.role === 'driver') {
@@ -589,7 +588,6 @@ async function loadWallet() {
   try {
     const data = await authFetch('/api/wallet');
     const balance = Number(data.balance || 0).toFixed(2);
-    document.getElementById('walletBalance').textContent = `${balance} جنيه`;
     const pageBalance = document.getElementById('walletPageBalance');
     if (pageBalance) pageBalance.textContent = `${balance} جنيه`;
     const pct = Number(data.commission_percent ?? 15);
@@ -603,21 +601,13 @@ async function loadWallet() {
     renderWalletLog();
     const rideBalance = document.getElementById('rideWalletBalance');
     if (rideBalance) rideBalance.textContent = `رصيد المحفظة الداخلية: ${balance} جنيه`;
-    document.getElementById('testTopupBtn').style.display = data.test_topup_enabled ? '' : 'none';
-    const box = document.getElementById('walletTransactions');
-    box.innerHTML = '';
-    (data.transactions || []).slice(0, 5).forEach((tx) => {
-      const row = document.createElement('div');
-      row.className = 'wallet-tx muted';
-      const amount = (tx.amount_cents / 100).toFixed(2);
-      row.textContent = `${tx.description || tx.type}: ${tx.amount_cents >= 0 ? '+' : ''}${amount} جنيه`;
-      box.appendChild(row);
-    });
+    const testTopup = document.getElementById('testTopupBtn');
+    if (testTopup) testTopup.style.display = data.test_topup_enabled ? '' : 'none';
   } catch {}
 }
 window.loadWallet = loadWallet;
 
-document.getElementById('testTopupBtn').addEventListener('click', async () => {
+document.getElementById('testTopupBtn')?.addEventListener('click', async () => {
   const amount = Number(prompt('مبلغ الشحن التجريبي بالجنيه؟'));
   if (!amount) return;
   try {
@@ -666,10 +656,6 @@ function showHome(user) {
   document.getElementById('roleText').textContent =
     user.role === 'driver' ? 'حسابك: سواق' : user.role === 'admin' ? 'حسابك: إدارة' : 'حسابك: راكب';
   document.getElementById('adminActions').style.display = user.role === 'admin' ? '' : 'none';
-  // نفس منطق driver.js هنا كمان، عشان استعادة الجلسة ما تسبقش تحميله مع defer
-  document.getElementById('riderActions').style.display = user.role === 'rider' ? '' : 'none';
-  document.getElementById('driverActions').style.display = user.role === 'driver' ? '' : 'none';
-  document.getElementById('walletCard').style.display = user.role === 'admin' ? 'none' : '';
   showScreen('home');
   loadWallet();
   connectEvents();
@@ -683,7 +669,7 @@ function logout() {
   localStorage.removeItem(TOKEN_KEY);
   showScreen('landing');
 }
-document.getElementById('logoutBtn').addEventListener('click', logout);
+document.getElementById('logoutBtn')?.addEventListener('click', logout);
 document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
 
 // ---------- لو فيه جلسة محفوظة، نتحقق منها ----------
@@ -914,7 +900,6 @@ function setCurrentPos(pos) {
 function setPickup(pos, label, center = false) {
   myPos = pos;
   pickupLabel = label || 'نقطة الالتقاط';
-  document.getElementById('pickupLabelText').textContent = pickupLabel;
   const pickupRowText = document.getElementById('pickupRowText');
   if (pickupRowText) pickupRowText.textContent = pickupLabel;
   if (map) {
@@ -1105,7 +1090,6 @@ function setupDestinationDrag() {
     }
     if (done.target === 'pickup') {
       pickingPickup = false;
-      document.getElementById('pickupCard')?.classList.remove('picking');
       document.getElementById('pickupRowBtn')?.classList.remove('picking');
       if (routeLine) { routeLine.remove(); routeLine = null; }
       setPickup(done.pos, 'نقطة التقاط محددة من الخريطة');
@@ -1202,7 +1186,6 @@ function initRideMap() {
     const pos = [e.latlng.lat, e.latlng.lng];
     if (pickingPickup) {
       pickingPickup = false;
-      document.getElementById('pickupCard').classList.remove('picking');
       document.getElementById('pickupRowBtn')?.classList.remove('picking');
       setPickup(pos, 'نقطة التقاط محددة من الخريطة');
       document.getElementById('rideHint').textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
@@ -1223,11 +1206,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 document.getElementById('pickupRowBtn')?.addEventListener('click', () => {
-  document.getElementById('pickupCard')?.click();
-});
-document.getElementById('pickupCard')?.addEventListener('click', () => {
   pickingPickup = !pickingPickup;
-  document.getElementById('pickupCard').classList.toggle('picking', pickingPickup);
   document.getElementById('pickupRowBtn')?.classList.toggle('picking', pickingPickup);
   document.getElementById('rideHint').textContent = pickingPickup
     ? 'اضغط على الخريطة لاختيار نقطة الالتقاط'
@@ -1379,13 +1358,11 @@ window.getSikkaDestination = () => (destPos
   ? { lat: destPos[0], lng: destPos[1], label: destLabel || 'محطة في الطريق' }
   : null);
 function validRiderFareInput() {
-  const v = Number(document.getElementById('riderFare')?.value || document.getElementById('featRiderFare')?.value);
+  const v = Number(document.getElementById('riderFare')?.value);
   return Number.isInteger(v) && v > 0 ? v : null;
 }
 document.addEventListener('input', (e) => {
-  if (e.target?.id !== 'riderFare' && e.target?.id !== 'featRiderFare') return;
-  const other = document.getElementById(e.target.id === 'riderFare' ? 'featRiderFare' : 'riderFare');
-  if (other && other.value !== e.target.value) other.value = e.target.value;
+  if (e.target?.id !== 'riderFare') return;
   const btn = document.getElementById('requestBtn');
   if (btn) btn.disabled = !destPos || !validRiderFareInput();
 });
@@ -1455,7 +1432,7 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
 let appliedCoupon = null; // { code, fare, discount, finalFare }
 
 function couponFare() {
-  const riderFare = Number(document.getElementById('riderFare')?.value || document.getElementById('featRiderFare')?.value);
+  const riderFare = Number(document.getElementById('riderFare')?.value);
   return Number.isInteger(riderFare) && riderFare > 0 ? riderFare : null;
 }
 
@@ -1546,5 +1523,5 @@ document.getElementById('couponCode')?.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('input', (e) => {
-  if (e.target?.id === 'featRiderFare') onCouponFareChanged();
+  if (e.target?.id === 'riderFare') onCouponFareChanged();
 });

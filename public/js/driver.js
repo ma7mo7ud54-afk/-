@@ -1,28 +1,3 @@
-// ---------- إظهار الأزرار حسب نوع الحساب ----------
-const originalShowHome = window.showHome;
-window.showHome = function (user) {
-  originalShowHome(user);
-  const isDriver = user.role === 'driver';
-  document.getElementById('riderActions').style.display = user.role === 'rider' ? '' : 'none';
-  document.getElementById('driverActions').style.display = isDriver ? '' : 'none';
-  if (isDriver) {
-    const form = document.getElementById('vehicleForm');
-    form.vehicle_model.value = user.vehicle_model || '';
-    form.vehicle_color.value = user.vehicle_color || '';
-    form.plate_number.value = user.plate_number || '';
-  }
-};
-document.getElementById('vehicleForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const form = e.target; const msg = document.getElementById('vehicleMsg'); msg.textContent = '';
-  try {
-    const res = await fetch('/api/auth/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('sikka_token') },
-      body: JSON.stringify({ vehicle_model: form.vehicle_model.value, vehicle_color: form.vehicle_color.value, plate_number: form.plate_number.value }) });
-    const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
-    msg.textContent = 'تم الحفظ ✅';
-  } catch (err) { msg.textContent = err.message; }
-});
-
 // ---------- مشاركة موقع السواق ----------
 let watchId = null;
 let sharingRideId = null;

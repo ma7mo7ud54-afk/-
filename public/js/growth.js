@@ -379,7 +379,9 @@
     if (action.indexOf('screen:') === 0) {
       closeDrawer();
       if (!isAuthed() && action !== 'screen:driverActivate') { goScreen('login'); return; }
-      goScreen(action.slice(7));
+      var screenAction = { safety: 'safety', savedPlaces: 'saved', support: 'support', notifications: 'notifications' }[action.slice(7)];
+      if (screenAction && typeof window.openSikkaDrawerAction === 'function') window.openSikkaDrawerAction(screenAction);
+      else goScreen(action.slice(7));
       return;
     }
     if (action.indexOf('features:') === 0) {
@@ -467,11 +469,6 @@
     if (!state || !state.cards.length) return;
     var placement = slot.getAttribute('data-growth-placement');
     var card = state.cards[state.index];
-    var dots = state.cards.map(function (_, i) {
-      return '<button type="button" class="growth-dot" data-growth-dot="' + i + '"' +
-        ' aria-label="بطاقة ' + (i + 1) + ' من ' + state.cards.length + '"' +
-        (i === state.index ? ' aria-current="true"' : '') + '></button>';
-    }).join('');
     slot.innerHTML =
       '<article class="growth-banner" aria-roledescription="بطاقة عرض" aria-label="' + esc(card.title) + '">' +
         (card.image ? '<img class="growth-banner-img" src="' + esc(card.image) + '" alt="" width="800" height="300" loading="lazy" decoding="async" onerror="this.remove()" />' : '') +
@@ -480,7 +477,6 @@
         (card.body ? '<p>' + esc(card.body) + '</p>' : '') +
         '<div class="growth-banner-actions">' +
           '<button type="button" class="growth-banner-cta" data-growth-cta>' + esc(card.cta || 'اعرف أكتر') + '</button>' +
-          (state.cards.length > 1 ? '<div class="growth-dots" role="group" aria-label="التنقل بين البطاقات">' + dots + '</div>' : '') +
         '</div>' +
         '<button type="button" class="growth-banner-close" data-growth-close aria-label="إخفاء البطاقات دي في الجلسة دي">✕</button>' +
       '</article>';
@@ -497,13 +493,6 @@
     $('[data-growth-cta]', slot).addEventListener('click', function () {
       bannerEvent(card, placement, 'click');
       runBannerAction(card);
-    });
-    $all('[data-growth-dot]', slot).forEach(function (dot) {
-      dot.addEventListener('click', function () {
-        state.index = Number(dot.getAttribute('data-growth-dot')) || 0;
-        paintSlot(slot);
-        startSlotTimer(slot);
-      });
     });
     bannerEl.addEventListener('mouseenter', function () { state.paused = true; });
     bannerEl.addEventListener('mouseleave', function () { state.paused = false; });
@@ -560,8 +549,7 @@
       title: 'لسه مفيش طلبات في سجلك',
       body: 'أول مشوار أو طرد توصّله هيظهر هنا. ابدأ دلوقتي:',
       actions: [
-        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } },
-        { label: 'وصّل طرد', run: function () { openHub('deliveries'); } }
+        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } }
       ]
     },
     {
@@ -569,8 +557,7 @@
       title: 'لسه ما طلبتش مشاوير',
       body: 'اطلب أول مشوار وشوف السعر قبل ما تطلب، أو وصّل طرد لحد قريب منك.',
       actions: [
-        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } },
-        { label: 'وصّل طرد', run: function () { openHub('deliveries'); } }
+        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } }
       ]
     },
     {
@@ -578,8 +565,7 @@
       title: 'لسه ما قبلتش رحلات كسواق',
       body: 'افتح الرحلات المتاحة واقبل أول مشوار، ووثّق مستنداتك عشان الركاب يثقوا فيك أكتر.',
       actions: [
-        { label: 'الرحلات المتاحة', run: function () { goScreen('drivers'); } },
-        { label: 'مستندات السائق', run: function () { openHub('documents'); } }
+        { label: 'الرحلات المتاحة', run: function () { goScreen('drivers'); } }
       ]
     },
     {
@@ -587,8 +573,7 @@
       title: 'مفيش رحلات متاحة دلوقتي',
       body: 'استغل وقت الانتظار: راجع مستنداتك أو شوف طلبات توصيل الطرود المتاحة للسواقين.',
       actions: [
-        { label: 'طلبات توصيل متاحة', run: function () { openHub('deliveries'); } },
-        { label: 'مستنداتي', run: function () { openHub('documents'); } }
+        { label: 'طلبات توصيل متاحة', run: function () { openHub('deliveries'); } }
       ]
     },
     {
@@ -596,8 +581,7 @@
       title: 'مفيش إشعارات لحد دلوقتي',
       body: 'إشعارات حالة رحلاتك وعروض Sikka هتظهر هنا. لحد ما توصل، شوف أحدث العروض والخدمات.',
       actions: [
-        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } },
-        { label: 'خدمات Sikka', run: function () { openHub('deliveries'); } }
+        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } }
       ]
     },
     {
@@ -608,8 +592,7 @@
         { label: 'احفظ مكان', run: function () {
             var input = $('#savedPlaceForm input[name="name"]');
             if (input) { input.scrollIntoView({ block: 'center' }); input.focus(); }
-          } },
-        { label: 'اطلب رحلة', run: function () { goScreen('ride'); } }
+          } }
       ]
     }
   ];
@@ -716,21 +699,12 @@
       '<header class="top-bar">' +
         '<button class="back" type="button" id="growthHubBack" aria-label="رجوع">→</button>' +
         '<h2>خدمات Sikka</h2>' +
-        '<button class="btn-outline small" type="button" id="growthHubRefresh">تحديث</button>' +
       '</header>' +
       '<div class="growth-hero"><h2>عايز تعمل إيه؟</h2>' +
       '<p>اختار خدمة واحدة، وهنمشي معاك خطوة بخطوة من غير زحمة أزرار.</p></div>' +
-      '<label class="simple-search"><span aria-hidden="true">⌕</span>' +
-        '<input type="search" id="growthHubSearch" placeholder="دوّر على خدمة…" aria-label="دوّر على خدمة" autocomplete="off"></label>' +
       '<div class="simple-back-row" id="growthHubBackRow" hidden>' +
         '<button type="button" class="simple-back-btn" id="growthHubAll">→ كل الخدمات</button></div>' +
       '<div class="simple-group-grid" id="growthHubCards"></div>' +
-      '<div class="growth-tabs" role="tablist" aria-label="أقسام خدمات Sikka">' +
-        HUB_SECTIONS.map(function (section) {
-          return '<button type="button" class="growth-tab" role="tab" aria-selected="false" ' +
-            'data-growth-tab="' + section[0] + '">' + esc(section[1]) + '</button>';
-        }).join('') +
-      '</div>' +
       HUB_SECTIONS.map(function (section) {
         return '<div class="growth-panel" id="growthPanel-' + section[0] + '" data-growth-panel="' +
           section[0] + '" hidden></div>';
@@ -743,21 +717,7 @@
     $('#growthHubBack', hub).addEventListener('click', function () {
       goScreen(document.getElementById(hubReturnScreen) ? hubReturnScreen : 'ride');
     });
-    $('#growthHubRefresh', hub).addEventListener('click', function () {
-      var current = $('.growth-tab[aria-selected="true"]', hub);
-      var section = hubSection && hubSection !== 'overview' ? hubSection : 'overview';
-      hubLoaded = {};
-      if (section !== 'overview') loadHubSection(section, true);
-    });
-    $all('[data-growth-tab]', hub).forEach(function (tab) {
-      tab.addEventListener('click', function () {
-        selectHubSection(tab.getAttribute('data-growth-tab'));
-      });
-    });
     $('#growthHubAll', hub).addEventListener('click', function () { selectHubSection('overview'); });
-    $('#growthHubSearch', hub).addEventListener('input', function (event) {
-      renderHubCards(event.target.value);
-    });
     renderHubCards('');
     return hub;
   }
@@ -800,15 +760,7 @@
     var overview = hubSection === 'overview';
     $('#growthHubCards').hidden = !overview;
     $('#growthHubMore').hidden = !overview || !$('#growthHubMoreCards').children.length;
-    $('#growthHubSearch').closest('.simple-search').hidden = !overview;
     $('#growthHubBackRow').hidden = overview;
-    var tabs = $('.growth-tabs');
-    tabs.className = 'growth-tabs' + (overview ? '' : ' simple-subnav');
-    $all('[data-growth-tab]').forEach(function (tab) {
-      var key = tab.getAttribute('data-growth-tab');
-      tab.hidden = overview || (!canSeeHubSection(key) && key !== hubSection);
-      tab.setAttribute('aria-selected', key === hubSection ? 'true' : 'false');
-    });
     $all('[data-growth-panel]').forEach(function (panel) {
       panel.hidden = overview || panel.getAttribute('data-growth-panel') !== hubSection;
     });
@@ -2305,6 +2257,9 @@
       select.appendChild(option);
     });
     if (selected) select.value = selected;
+    var box = document.getElementById('growthRideOptions');
+    var hasSubscription = Boolean(sub && sub.benefits_active !== false && sub.effective_status !== 'expired');
+    if (box) box.hidden = !companies.length && !hasSubscription;
     var label = document.getElementById('growthSubscriptionLabel');
     var sub = homeData && (homeData.subscription || homeData.current_subscription);
     if (label) {

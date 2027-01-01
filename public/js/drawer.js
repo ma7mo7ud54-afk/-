@@ -580,22 +580,29 @@
     history: 'history', saved: 'savedPlaces', notifications: 'notifications',
     safety: 'safety', settings: 'settings', support: 'support',
   };
-  document.querySelectorAll('[data-drawer-action]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const action = button.dataset.drawerAction;
+  function openDrawerAction(action, button) {
       document.querySelectorAll('[data-drawer-action]').forEach((item) =>
         item.classList.toggle('active', item === button));
       if (action === 'city' || action === 'intercity') { goRide(action); return; }
       window.closeDrawer();
       if (!window.currentUser) { showScreen('login'); return; }
       if (action === 'wallet') { if (typeof window.openSikkaWallet === 'function') window.openSikkaWallet(); else showHome(window.currentUser); return; }
+      if (action === 'settings') {
+        if (typeof window.openSikkaAccount === 'function') window.openSikkaAccount();
+        else { showScreen('settings'); loadSettings(); }
+        return;
+      }
       if (action === 'history') {
         const back = document.getElementById('historyBackBtn');
         if (back) back.dataset.go = window.currentUser.role === 'driver' ? 'driverRides' : 'rides';
       }
       showScreen(screens[action]);
       loaders[action]?.();
-    });
+  }
+  window.openSikkaDrawerAction = openDrawerAction;
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest?.('[data-drawer-action]');
+    if (button) openDrawerAction(button.dataset.drawerAction, button);
   });
   document.getElementById('drawerProfile')?.addEventListener('click', () => {
     window.closeDrawer();

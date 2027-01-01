@@ -606,32 +606,20 @@
     ['recurring', 'tabRecurring'], ['rentals', 'tabRentals'], ['settings', 'tabSettings']
   ];
   var GROUPS = [
-    { id: 'ride', icon: '🚗', title: 'groupRide', sub: 'groupRideSub', choices: [
-      { icon: '📍', title: 'rideNow', sub: 'rideNowSub', action: 'ride-now' },
-      { icon: '⚡', title: 'quickTitle', sub: 'quickLead', tab: 'quick' },
+    { id: 'ride', icon: '🚗', title: 'groupRide', sub: 'groupRideSub', choices: [      { icon: '⚡', title: 'quickTitle', sub: 'quickLead', tab: 'quick' },
       { icon: '🗓️', title: 'recTitle', sub: 'recLead', tab: 'recurring' },
       { icon: '🚙', title: 'rentTitle', sub: 'rentLead', tab: 'rentals' }
     ] },
-    { id: 'deliver', icon: '📦', title: 'groupDeliver', sub: 'groupDeliverSub', choices: [
-      { icon: '📦', title: 'parcel', sub: 'parcelSub', growth: 'deliveries' },
-      { icon: '🛒', title: 'shopsTitle', sub: 'shopsLead', tab: 'shops' },
-      { icon: '🧾', title: 'shopOrders', sub: 'shopOrdersSub', tab: 'shops', anchor: 'orders' }
+    { id: 'deliver', icon: '📦', title: 'groupDeliver', sub: 'groupDeliverSub', choices: [      { icon: '🛒', title: 'shopsTitle', sub: 'shopsLead', tab: 'shops' }
     ] },
     { id: 'money', icon: '🎁', title: 'groupMoney', sub: 'groupMoneySub', choices: [
-      { icon: '🎁', title: 'offTitle', sub: 'ovOffersB', tab: 'offers' },
-      { icon: '👛', title: 'wallet', sub: 'walletSub', drawer: 'wallet' },
-      { icon: '⭐', title: 'subscriptions', sub: 'subscriptionsSub', growth: 'subscriptions' }
+      { icon: '🎁', title: 'offTitle', sub: 'ovOffersB', tab: 'offers' }
     ] },
     { id: 'work', icon: '💼', title: 'groupWork', sub: 'groupWorkSub', choices: [
       { icon: '🚕', title: 'drvTitle', sub: 'ovDriverB', tab: 'driver' },
-      { icon: '📣', title: 'advertise', sub: 'advertiseSub', tab: 'ads' },
-      { icon: '🚙', title: 'rentOpen', sub: 'rentLead', tab: 'rentals', anchor: 'open-rentals' }
+      { icon: '📣', title: 'advertise', sub: 'advertiseSub', tab: 'ads' }
     ] },
-    { id: 'account', icon: '👤', title: 'groupAccount', sub: 'groupAccountSub', choices: [
-      { icon: '👤', title: 'account', sub: 'accountSub', screen: 'settings' },
-      { icon: '🛡️', title: 'safety', sub: 'safetySub', screen: 'safety' },
-      { icon: '💬', title: 'support', sub: 'supportSub', screen: 'support' },
-      { icon: '🌙', title: 'displayPrefs', sub: 'displayPrefsSub', tab: 'settings', settingsView: 'prefs' }
+    { id: 'account', icon: '👤', title: 'groupAccount', sub: 'groupAccountSub', choices: [      { icon: '🌙', title: 'displayPrefs', sub: 'displayPrefsSub', tab: 'settings', settingsView: 'prefs' }
     ] }
   ];
   var TAB_GROUP = {
@@ -643,11 +631,7 @@
     return null;
   }
   function choicesForGroup(group) {
-    var choices = (group.choices || []).filter(function (choice) {
-      if (choice.growth) return Boolean(document.querySelector('[data-growth-open="' + choice.growth + '"]'));
-      if (choice.drawer) return Boolean(document.querySelector('[data-drawer-action="' + choice.drawer + '"]'));
-      return true;
-    });
+    var choices = (group.choices || []).slice();
     if (group.id === 'account' && me() && me().role === 'admin') {
       choices.push({ icon: '🛠️', title: 'adminTools', sub: 'adminToolsSub', tab: 'settings', settingsView: 'admin' });
     }
@@ -690,15 +674,8 @@
     closePanel();
     if (choice.action === 'ride-now') { goScreen(isAuthed() ? 'ride' : 'login'); return; }
     if (choice.screen) { goScreen(isAuthed() ? choice.screen : 'login'); return; }
-    if (choice.growth) {
-      var growthBtn = document.querySelector('[data-growth-open="' + choice.growth + '"]');
-      if (growthBtn) growthBtn.click();
-      return;
-    }
-    if (choice.drawer) {
-      var drawerBtn = document.querySelector('[data-drawer-action="' + choice.drawer + '"]');
-      if (drawerBtn) drawerBtn.click();
-    }
+    if (choice.growth && typeof window.openSikkaGrowth === 'function') window.openSikkaGrowth(choice.growth);
+    if (choice.drawer && typeof window.openSikkaDrawerAction === 'function') window.openSikkaDrawerAction(choice.drawer);
   }
 
   function ensureRoot() {
@@ -715,8 +692,7 @@
             '<div class="exp-head"><button type="button" class="exp-icon-btn" data-exp-back hidden aria-label="' + esc(t('simpleBack')) + '">→</button><h2></h2>' +
               '<button type="button" class="exp-icon-btn" data-exp-close aria-label="' + esc(t('close')) + '">✕</button>' +
             '</div>' +
-            '<nav class="exp-tabs" role="tablist"></nav>' +
-            '<div class="exp-body"></div>' +
+              '<div class="exp-body"></div>' +
           '</div>' +
         '</div>';
       root.querySelector('[data-exp-close]').addEventListener('click', closePanel);
@@ -785,24 +761,6 @@
       back.hidden = !state.history.length;
       back.setAttribute('aria-label', t('simpleBack'));
     }
-    var tabs = root.querySelector('.exp-tabs');
-    var siblings = [];
-    if (state.tab !== 'overview' && group) {
-      choicesForGroup(group).forEach(function (choice) {
-        if (choice.tab && siblings.indexOf(choice.tab) < 0) siblings.push(choice.tab);
-      });
-    }
-    tabs.className = 'exp-tabs' + (siblings.length > 1 ? ' simple-subnav' : '');
-    tabs.innerHTML = siblings.map(function (tab) {
-      var pair = TABS.filter(function (item) { return item[0] === tab; })[0] || [tab, tab];
-      return '<button type="button" class="exp-tab" role="tab" data-exp-tab="' + tab + '"' +
-        ' aria-selected="' + (state.tab === tab) + '">' + esc(t(pair[1])) + '</button>';
-    }).join('');
-    $all('[data-exp-tab]', tabs).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        navigateTab(btn.getAttribute('data-exp-tab'), { group: state.group });
-      });
-    });
     var body = root.querySelector('.exp-body');
     var renderers = {
       overview: renderOverview, driver: renderDriver, offers: renderOffers,
@@ -905,14 +863,6 @@
   /* ----------------------------- overview ----------------------------- */
   function renderOverview(el) {
     var group = groupById(state.group);
-    if (!group) {
-      var search = document.createElement('label');
-      search.className = 'simple-search';
-      search.innerHTML = '<span aria-hidden="true">⌕</span>' +
-        '<input type="search" data-exp-service-search placeholder="' + esc(t('simpleSearch')) +
-        '" aria-label="' + esc(t('simpleSearch')) + '" autocomplete="off">';
-      el.appendChild(search);
-    }
 
     var grid = document.createElement('div');
     grid.className = group ? 'simple-subgrid' : 'simple-group-grid';
@@ -963,8 +913,6 @@
       });
     }
     draw('');
-    var searchInput = el.querySelector('[data-exp-service-search]');
-    if (searchInput) searchInput.addEventListener('input', function () { draw(searchInput.value); });
   }
 
   /* ------------------------------ driver ------------------------------ */
@@ -2062,15 +2010,6 @@
       if (host.closest('#expansionRoot .exp-body')) return; // panel renders its own
       renderPromoInto(host, host.getAttribute('data-expansion-slot') || 'slot');
     });
-    var landing = document.getElementById('landing');
-    if (landing && !document.getElementById('expansionLandingSlot')) {
-      var slot = document.createElement('div');
-      slot.id = 'expansionLandingSlot';
-      slot.setAttribute('data-expansion-slot', 'landing');
-      var anchor = landing.querySelector('.landing-section, .landing-final');
-      if (anchor) landing.insertBefore(slot, anchor); else landing.appendChild(slot);
-      renderPromoInto(slot, 'landing');
-    }
   }
 
   /* --------------------- smooth car motion + ETA ----------------------- */

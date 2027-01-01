@@ -119,13 +119,7 @@
       box.appendChild(muted('لسه مفيش مشاوير أو أماكن محفوظة. اطلب أول مشوار أو احفظ البيت والشغل، وهتظهر اختصاراتك هنا.'));
       var actions = document.createElement('div');
       actions.className = 'home-inline-actions';
-      var ride = text('button', 'اطلب أول مشوار', 'home-card-btn');
-      ride.type = 'button';
-      ride.setAttribute('data-go', 'ride');
-      var saved = text('button', 'احفظ مكان', 'home-card-btn ghost');
-      saved.type = 'button';
-      saved.setAttribute('data-drawer-action', 'saved');
-      actions.append(ride, saved);
+      actions.append(saved);
       box.appendChild(actions);
       return;
     }
@@ -170,83 +164,14 @@
       box.appendChild(muted('وآخر ' + Math.min(4, rides.length) + ' طلبات باينة هنا، والباقي في قسم رحلاتي.'));
     }
   }
-  function renderSaved(places) {
-    var box = $('homeSavedBody');
-    if (!box) return;
-    clear(box);
-    places = Array.isArray(places) ? places : [];
-    if (!places.length) {
-      box.appendChild(muted('لسه ما حفظتش أماكن. احفظ البيت أو الشغل عشان تطلب أسرع بعد كده.'));
-      return;
-    }
-    var list = document.createElement('div');
-    list.className = 'home-chip-list';
-    places.slice(0, 6).forEach(function (place) {
-      var button = text('button', place.name || place.label || 'مكان محفوظ', 'home-chip');
-      button.type = 'button';
-      button.title = place.label || '';
-      button.addEventListener('click', function () { goRideWithPlace(place); });
-      list.appendChild(button);
-    });
-    box.appendChild(list);
-    if (places.length > 6) box.appendChild(muted('وعندك ' + (places.length - 6) + ' مكان محفوظ كمان.'));
-  }
-
-  function renderPointsAndReferral(profile, growth) {
+  function renderPoints(profile, growth) {
     var points = growth && growth.loyalty_points != null
       ? Number(growth.loyalty_points)
       : profile && profile.loyalty_points != null ? Number(profile.loyalty_points) : null;
     referralCode = (growth && (growth.referral_code || (growth.referral && growth.referral.code))) ||
       (profile && profile.referral_code) || '';
-
-    var title = $('homePointsTitle');
-    if (title) title.textContent = points == null ? 'نقاط الولاء' : 'عندك ' + points + ' نقطة ولاء';
     var stat = $('homePointsStat');
     if (stat) stat.textContent = points == null ? '—' : String(points);
-
-    var box = $('homeReferralBody');
-    if (!box) return;
-    clear(box);
-    box.appendChild(muted(points
-      ? 'نقاطك بتتجمع من مشاويرك المكتملة وتقدر تستخدمها في خصومات لما تكون متاحة.'
-      : 'اجمع نقاط مع مشاويرك المكتملة واستخدمها في خصومات لما تكون متاحة.'));
-    if (referralCode) {
-      var code = text('p', 'كود دعوتك: ' + referralCode, 'home-referral-code');
-      code.dir = 'auto';
-      box.appendChild(code);
-    } else {
-      box.appendChild(muted('شارك رابط Sikka مع صحابك من زر الدعوة.'));
-    }
-  }
-
-  function renderSubscription(growth) {
-    var box = $('homeSubscriptionBody');
-    var title = $('homeSubscriptionTitle');
-    if (!box) return;
-    clear(box);
-    var sub = growth && growth.subscription;
-    if (!sub || sub.benefits_active === false || sub.effective_status === 'expired') {
-      if (title) title.textContent = 'بتتحرك كتير؟';
-      box.appendChild(muted('لسه ما عندكش اشتراك نشط. شوف الخطط واختار اللي يناسب مشاويرك، والدفع من محفظتك الداخلية.'));
-      return;
-    }
-    var planName = (sub.plan && sub.plan.name) || sub.plan_name || sub.name || 'اشتراك نشط';
-    if (title) title.textContent = planName;
-    var details = [];
-    if (sub.ends_at) details.push('ساري لحد ' + dateText(sub.ends_at));
-    if (sub.rides_remaining != null) details.push('متبقي ' + sub.rides_remaining + ' رحلة مشمولة');
-    if (sub.status === 'cancelled') details.push('التجديد موقوف والمزايا شغالة لحد نهاية المدة');
-    box.appendChild(muted(details.join(' · ') || 'اشتراكك نشط ومزاياه بتتطبق على مشاويرك.'));
-  }
-
-  function renderDelivery(growth) {
-    var node = $('homeDeliveryText');
-    if (!node || !growth || !growth.deliveries) return;
-    var counts = growth.deliveries;
-    var active = Number(counts.sender_active || 0) + Number(counts.driver_active || 0);
-    var delivered = Number(counts.sender_delivered || 0) + Number(counts.driver_delivered || 0);
-    if (active) node.textContent = 'عندك ' + active + ' طلب توصيل نشط دلوقتي. تابعه من خدمات Sikka، أو اطلب من المحلات.';
-    else if (delivered) node.textContent = 'خلصت ' + delivered + ' طلب توصيل قبل كده. وصّل طرد جديد أو اطلب من المحلات.';
   }
 
   function renderStats(profile) {
@@ -257,12 +182,12 @@
   }
 
   function renderUnavailable() {
-    ['homeQuickBody', 'homeHistoryBody', 'homeSavedBody', 'homeReferralBody', 'homeSubscriptionBody']
+    ['homeQuickBody', 'homeHistoryBody']
       .forEach(function (id) {
         var box = $(id);
         if (!box) return;
         clear(box);
-        box.appendChild(muted('معرفناش نحمّل بيانات البطاقة دي دلوقتي، لكن تقدر تستخدم الاختصارات اللي تحتها.'));
+        box.appendChild(muted('معرفناش نحمّل البيانات دي دلوقتي.'));
       });
   }
 
@@ -299,10 +224,7 @@
       renderStats(profile);
       renderQuick(quick, places);
       renderHistory(history);
-      renderSaved(places);
-      renderPointsAndReferral(profile, growth);
-      renderSubscription(growth);
-      renderDelivery(growth);
+      renderPoints(profile, growth);
       lastLoadedAt = Date.now();
     }).catch(renderUnavailable).then(function () { loading = null; });
     return loading;
@@ -319,39 +241,6 @@
         if (isDriver && typeof window.loadDriverRides === 'function') window.loadDriverRides();
         if (!isDriver && typeof window.loadRides === 'function') window.loadRides();
       }, 50);
-    });
-    var install = $('homeInstallBtn');
-    if (install) install.addEventListener('click', function () {
-      if (typeof window.installSikkaApp === 'function') window.installSikkaApp();
-      else toast('من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
-    });
-
-    var coupon = $('homeCouponBtn');
-    if (coupon) coupon.addEventListener('click', function () {
-      if (typeof window.showScreen === 'function') window.showScreen('ride');
-      setTimeout(function () {
-        var input = $('couponCode');
-        if (input) {
-          input.scrollIntoView({ block: 'center' });
-          input.focus();
-        }
-      }, 350);
-    });
-
-    var invite = $('homeInviteBtn');
-    if (invite) invite.addEventListener('click', function () {
-      var url = location.origin + '/' + (referralCode ? '?ref=' + encodeURIComponent(referralCode) : '');
-      var message = 'جرّب Sikka Safe Speed لمشاويرك وتوصيل طرودك' +
-        (referralCode ? ' وسجّل بكود دعوتي: ' + referralCode : '') + ' — ' + url;
-      if (navigator.share) {
-        navigator.share({ title: 'Sikka Safe Speed', text: message, url: url }).catch(function () {});
-      } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(message).then(function () {
-          toast('اتنسخ نص الدعوة، ابعته لصحابك.');
-        }).catch(function () { toast(message); });
-      } else {
-        toast(message);
-      }
     });
   }
 

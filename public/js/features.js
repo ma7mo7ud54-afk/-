@@ -357,15 +357,7 @@
           <h2>عايز تعمل إيه؟</h2>
           <p>اختار مجموعة واحدة، وهنفتح لك اللي يخصها بس.</p>
         </div>
-        <button class="feat-btn feat-btn-ghost" id="featRefreshAll" type="button">تحديث</button>
       </header>
-
-      <nav class="feat-chip-nav" aria-label="أقسام المزايا">
-        <button type="button" data-open-feature="money"><strong>🎁 عروض وفلوس</strong><small>المحفظة والنقاط والدعوات والسحب</small></button>
-        <button type="button" data-open-feature="family"><strong>👨‍👩‍👧 العائلة والمفضلة</strong><small>ادفع لحد من عيلتك واختار سواقك المفضل</small></button>
-        <button type="button" data-open-feature="safety"><strong>🛡️ الأمان والحاجات المفقودة</strong><small>تنبيهات وبلاغات وتقسيم الأجرة</small></button>
-        <button type="button" data-open-feature="demand" data-driver-only><strong>🚕 اشتغل كسواق</strong><small>مناطق الطلب العالي وتوثيق السواق</small></button>
-      </nav>
 
       <details class="feat-details" id="featMoneyDetails" data-feature-section="money">
         <summary><span>المحفظة ونقاط الولاء والإحالة</span><small>رصيدك ومكافآتك</small></summary>
@@ -524,9 +516,6 @@
 
   function bindHub(hub) {
     $('#featHubBack', hub).addEventListener('click', () => goScreen('home'));
-    $('#featRefreshAll', hub).addEventListener('click', (event) => {
-      withBusy(event.currentTarget, () => loadHub(true), 'جاري التحديث...');
-    });
     const user = window.currentUser || {};
     const isDriver = user.role === 'driver' || user.role === 'admin' || Boolean(user.is_driver);
     $all('[data-driver-only]', hub).forEach((node) => { node.hidden = !isDriver; });
@@ -534,9 +523,6 @@
     if (verification) verification.hidden = !isDriver;
     const demand = document.getElementById('featDemandDetails');
     if (demand) demand.hidden = !isDriver;
-    $all('[data-open-feature]', hub).forEach((chip) => {
-      chip.addEventListener('click', () => openFeatureGroup(chip.dataset.openFeature, true));
-    });
     $all('details.feat-details', hub).forEach((details) => {
       details.addEventListener('toggle', () => {
         if (details.open) loadFeatureSection(details.dataset.featureSection);
@@ -606,21 +592,14 @@
   function buildDrawerItems() {
     const nav = $('#sideDrawer .drawer-nav');
     if (!nav || nav.querySelector('[data-feature-drawer]')) return;
-    const items = [
-      ['money', 'السعر والولاء', '◈'],
-      ['family', 'العائلة والمفضلة', '◎'],
-      ['safety', 'الأمان المتقدم', '⬢'],
-    ];
-    items.forEach(([group, label, icon]) => {
-      const item = el('button', 'drawer-item feat-drawer-item');
-      item.type = 'button';
-      item.dataset.featureDrawer = group;
-      const iconWrap = el('span', 'drawer-icon feat-drawer-icon', icon);
-      iconWrap.setAttribute('aria-hidden', 'true');
-      item.append(iconWrap, el('span', '', label));
-      item.addEventListener('click', () => openHub(group));
-      nav.appendChild(item);
-    });
+    const item = el('button', 'drawer-item feat-drawer-item');
+    item.type = 'button';
+    item.dataset.featureDrawer = 'overview';
+    const iconWrap = el('span', 'drawer-icon feat-drawer-icon', '◈');
+    iconWrap.setAttribute('aria-hidden', 'true');
+    item.append(iconWrap, el('span', '', 'مزايا إضافية'));
+    item.addEventListener('click', () => openHub('money'));
+    nav.appendChild(item);
   }
 
   /* ------------------------- money, loyalty, referral ------------------------- */
@@ -1620,13 +1599,10 @@
     panel.innerHTML = `
       <summary>
         <span>خيارات متقدمة للرحلة</span>
-        <small id="featExtrasSummary">سعر، جدولة، محطات وتفضيلات</small>
+        <small id="featExtrasSummary">جدولة، محطات وتفضيلات</small>
       </summary>
       <div class="feat-rider-body">
         <div class="feat-form feat-rider-form">
-          <label>سعرك للرحلة (جنيه)
-            <input id="featRiderFare" type="number" min="1" step="1" inputmode="numeric" placeholder="اكتب سعرك، الكابتن يقبل أو يعرض سعر تاني">
-          </label>
           <label>جدولة الرحلة
             <input id="featSchedule" type="datetime-local">
           </label>
@@ -1666,7 +1642,6 @@
         </div>
         <div class="feat-row-between feat-rider-actions">
           <span class="feat-note" id="featExtrasTotal">إضافات التفضيلات والمحطات: 0 جنيه</span>
-          <button class="feat-btn feat-btn-small" id="featRefreshOptions" type="button">تحديث المفضلة والعائلة</button>
         </div>
       </div>
     `;
@@ -1683,9 +1658,6 @@
     });
     panel.addEventListener('change', updateExtrasSummary);
     $('#featAddStop', panel).addEventListener('click', addCurrentDestinationAsStop);
-    $('#featRefreshOptions', panel).addEventListener('click', (event) => {
-      withBusy(event.currentTarget, () => refreshFeatureOptions(true), 'جاري التحديث...');
-    });
 
     renderStops();
     updateExtrasSummary();
@@ -1704,7 +1676,7 @@
     if (summary) {
       summary.textContent = total > 0
         ? 'إضافات مختارة: +' + formatMoney(total)
-        : 'سعر، جدولة، محطات وتفضيلات';
+        : 'جدولة، محطات وتفضيلات';
     }
   }
 
@@ -1837,7 +1809,7 @@
   }
 
   window.collectSikkaFeatures = function collectSikkaFeatures() {
-    const fare = num(document.getElementById('featRiderFare')?.value);
+    const fare = num(document.getElementById('riderFare')?.value);
     const scheduleValue = document.getElementById('featSchedule')?.value;
     const scheduleDate = scheduleValue ? new Date(scheduleValue) : null;
     const loyalty = num(document.getElementById('featLoyaltyPoints')?.value);
@@ -2670,6 +2642,12 @@
       </header>
 
       <div id="acctLoadState"></div>
+      <nav class="section-chips acct-links" aria-label="وظائف حسابي">
+        <button type="button" data-drawer-action="saved">أماكن محفوظة</button>
+        <button type="button" data-drawer-action="notifications">الإشعارات</button>
+        <button type="button" data-drawer-action="safety">الأمان</button>
+        <button type="button" data-drawer-action="support">الدعم</button>
+      </nav>
 
       <section class="acct-card acct-profile-card" aria-label="الصورة الشخصية">
         <div class="acct-avatar-wrap">
@@ -2677,6 +2655,7 @@
             <span id="acctAvatarInitials">S</span>
             <img id="acctAvatarImg" alt="صورتك الشخصية" width="116" height="116" decoding="async" hidden>
           </button>
+          <button class="feat-btn feat-btn-danger acct-delete-photo" id="acctDeletePhoto" type="button" hidden>حذف الصورة</button>
           <button class="acct-avatar-camera" id="acctCameraBtn" type="button" aria-label="التقط صورة بالكاميرا" title="الكاميرا">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>
           </button>
@@ -2684,15 +2663,9 @@
         <div class="acct-profile-text">
           <h3 id="acctName">عميل Sikka</h3>
           <p class="acct-meta" id="acctMeta"></p>
-          <div class="acct-avatar-actions">
-            <button class="feat-btn feat-btn-primary" id="acctChangePhoto" type="button">غيّر الصورة</button>
-            <button class="feat-btn" id="acctGalleryBtn" type="button">من المعرض</button>
-            <button class="feat-btn feat-btn-danger" id="acctDeletePhoto" type="button" hidden>حذف الصورة</button>
-          </div>
         </div>
         <div class="acct-avatar-alert" id="acctAvatarAlert" role="alert" hidden>
           <strong>حط صورة واضحة — من غيرها عروضك ممكن تقل لأن السائقين مش شايفينك</strong>
-          <button class="feat-btn acct-alert-btn" id="acctAlertPhoto" type="button">غيّر الصورة</button>
         </div>
         <input id="acctGalleryInput" type="file" accept="image/*" hidden>
         <input id="acctCameraInput" type="file" accept="image/*" capture="user" hidden>
@@ -2727,7 +2700,6 @@
         <div class="acct-actions">
           <button class="feat-btn feat-btn-primary" id="acctSaveTypes" type="button">حفظ طريقة الكسب</button>
           <button class="feat-btn" id="acctVerifyLink" type="button">توثيق السواق</button>
-          <button class="feat-btn" id="acctVehicleLink" type="button">بيانات العربية</button>
         </div>
       </section>
 
@@ -2885,9 +2857,6 @@
     const cameraInput = acct('acctCameraInput');
     const openGallery = () => galleryInput.click();
     acct('acctAvatarBtn').addEventListener('click', openGallery);
-    acct('acctChangePhoto').addEventListener('click', openGallery);
-    acct('acctGalleryBtn').addEventListener('click', openGallery);
-    acct('acctAlertPhoto').addEventListener('click', openGallery);
     acct('acctCameraBtn').addEventListener('click', () => cameraInput.click());
     galleryInput.addEventListener('change', () => handleAvatarFile(galleryInput));
     cameraInput.addEventListener('change', () => handleAvatarFile(cameraInput));
@@ -2903,16 +2872,6 @@
         setTimeout(() => details.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
       }
     });
-    acct('acctVehicleLink').addEventListener('click', () => {
-      const user = accountState.user || window.currentUser || {};
-      if (user.is_driver || user.role === 'driver') {
-        acct('acctVehicleBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
-        acct('acctVehicleModel').focus({ preventScroll: true });
-      } else {
-        goScreen('driverActivate');
-      }
-    });
-
     acct('acctChangeCity').addEventListener('click', () => {
       const picker = acct('acctCityPicker');
       picker.hidden = !picker.hidden;
@@ -3016,7 +2975,6 @@
     }
     acct('acctAvatarAlert').hidden = Boolean(accountState.avatar);
     acct('acctDeletePhoto').hidden = !accountState.avatar;
-    acct('acctChangePhoto').textContent = accountState.avatar ? 'غيّر الصورة' : 'حط صورة';
 
     const meta = [
       user.role === 'driver' || user.is_driver ? 'سواق على Sikka' : 'راكب على Sikka',
