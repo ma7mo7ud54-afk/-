@@ -22,6 +22,12 @@
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
+  function normalizeRef(value) {
+    return String(value == null ? '' : value)
+      .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 0x06f0); })
+      .replace(/\s+/g, '');
+  }
   function esc(value) {
     return String(value === undefined || value === null ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -1650,10 +1656,12 @@
             amount_egp: amount,
             method: form.elements.method.value,
             provider: form.elements.method.value,
-            reference: form.elements.reference.value.trim(),
-            transaction_reference: form.elements.reference.value.trim(),
+            reference: normalizeRef(form.elements.reference.value),
+            transaction_reference: normalizeRef(form.elements.reference.value),
+            transaction_ref: normalizeRef(form.elements.reference.value),
             sender_phone: form.elements.sender_phone.value.trim() || undefined,
-            proof_image: proof
+            proof_image: proof,
+            proof_data_url: proof
           }
         });
       }).then(function () {

@@ -1471,3 +1471,27 @@ test('admin system status, maintenance, service events sanitized', async (t) => 
   assert.equal(r.data.maintenance.enabled, false);
   assert.equal(r.data.maintenance.message, null);
 });
+
+test('manual topup reference: frontend field name, plain digits and Arabic digits pass', async (t) => {
+  const ctx = await startGrowth();
+  t.after(ctx.close);
+  // نفس ما تبعته الواجهة فعليًا: transaction_reference + reference + proof_image
+  let r = await ctx.call('POST', '/api/wallet/manual-topup', {
+    user: 1,
+    body: {
+      amount: 100, method: 'vodafone_cash',
+      reference: '0123456789', transaction_reference: '0123456789',
+      proof_image: JPEG_DATA_URL,
+    },
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.transfer.transaction_ref, '0123456789');
+  assert.equal(r.data.transfer.has_proof, true);
+  // أرقام عربية ومسافات تتحول وتعدي
+  r = await ctx.call('POST', '/api/wallet/manual-topup', {
+    user: 1,
+    body: { amount: 50, method: 'instapay', transaction_reference: '٠١٢٣ ٤٥٦٧' },
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.transfer.transaction_ref, '01234567');
+});

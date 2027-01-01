@@ -2907,6 +2907,18 @@ function createGrowthRouter(deps = {}) {
   }));
 
   // ---------- التحويلات اليدوية (شحن محفظة/شركة وإثبات سحب) ----------
+
+  // تطبيع الرقم المرجعي: أسماء بديلة من الواجهة، أرقام عربية ٠١٢٣ وفارسية ۰۱۲۳،
+  // مسافات/شرطات داخلية، أو قيمة رقمية — كلها تتحول لصيغة واحدة قبل التحقق.
+  function normalizeTransactionRef(body) {
+    const raw = body?.transaction_ref ?? body?.transaction_reference ?? body?.reference;
+    if (raw === undefined || raw === null) return '';
+    return String(raw)
+      .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\s\u00a0]+/g, '')
+      .trim();
+  }
   function parseTransferInput(body, { allowKind = false } = {}) {
     const amount = moneyInput(body || {}, ['amount', 'amount_egp'], ['amount_cents']);
     if (amount.error) return amount;
@@ -2924,15 +2936,14 @@ function createGrowthRouter(deps = {}) {
       bank: 'bank_transfer', 'bank transfer': 'bank_transfer',
     };
     const method = methodAliases[methodRaw.toLowerCase()] || methodRaw;
-    const refRaw = typeof body?.transaction_ref === 'string'
-      ? body.transaction_ref.trim() : '';
+    const refRaw = normalizeTransactionRef(body);
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/.test(refRaw)) {
       return { error: 'رقم العملية المرجعي لازم يكون من 4 لـ64 حرفًا أو رقمًا' };
     }
     let proofDataUrl = null;
-    if (body?.proof_data_url !== undefined && body?.proof_data_url !== null &&
-        body?.proof_data_url !== '') {
-      const checked = validateImageDataUrl(body.proof_data_url, MAX_IMAGE_BYTES);
+    const proofRaw = body?.proof_data_url ?? body?.proof_image ?? body?.proof;
+    if (proofRaw !== undefined && proofRaw !== null && proofRaw !== '') {
+      const checked = validateImageDataUrl(proofRaw, MAX_IMAGE_BYTES);
       if (checked.error) return { error: checked.error, status: checked.status || 400 };
       proofDataUrl = checked.dataUrl;
     }
@@ -3110,8 +3121,7 @@ function createGrowthRouter(deps = {}) {
     if (adminNote === undefined) return res.status(400).json({ error: 'ملحوظة الإدارة طويلة' });
     let newRef = null;
     if (req.body?.transaction_ref !== undefined) {
-      newRef = typeof req.body.transaction_ref === 'string'
-        ? req.body.transaction_ref.trim() : '';
+      newRef = normalizeTransactionRef(req.body);
       if (!/^[A-Za-z0-9][A-Za-z0-9_-]{3,63}$/.test(newRef)) {
         return res.status(400).json({ error: 'رقم العملية المرجعي مش صحيح' });
       }

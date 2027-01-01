@@ -5,7 +5,7 @@
    ارفع رقم الإصدار مع أي تغيير في الأصول الثابتة عشان الكاش القديم يتمسح. */
 'use strict';
 
-var CACHE_VERSION = 'v29';
+var CACHE_VERSION = 'v30';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 var PRECACHE_URLS = [
