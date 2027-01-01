@@ -26,8 +26,9 @@ test('destination drag uses gray dotted line then glowing red line on release', 
   assert.match(app, /pointerup/);
   assert.match(css, /\.destination-pin/);
   assert.match(css, /\.pickup-pin/);
-  assert.match(css, /#ride \.map-base-layer \{[\s\S]*hue-rotate\(182deg\)/); // navy map, gray streets
-  assert.match(app, /World_Dark_Gray_Base/);
+  assert.match(css, /#ride \.map-base-layer \{[\s\S]*hue-rotate\(195deg\)/); // navy map from OSM tiles
+  assert.match(app, /tile\.openstreetmap\.org/);
+  assert.doesNotMatch(app, /arcgisonline|World_Dark_Gray/); // Esri tiles missing at zoom 17 in Assiut
   assert.match(app, /route-glow-line/);
   assert.match(html, /route-rows/);
   assert.match(html, /ابدأ المشوار/);
@@ -41,8 +42,10 @@ test('GPS start pin is always visible and no numbers on the map', () => {
   assert.doesNotMatch(css, /route-time-badge/); // no time/distance badge on the map
   assert.doesNotMatch(app, /showRouteBadge|routeBadge|walkingBadge/);
   assert.match(app, /info\.textContent = `المسافة:/); // time/distance stay in the request card
-  assert.match(css, /#ride \.leaflet-container \{ background: #071426; \}/); // navy background
-  assert.match(css, /\.map-base-layer \{[\s\S]*contrast\(117%\)/); // gray streets stay clear
+  assert.match(css, /#ride \.leaflet-container \{ background: #173763; \}/); // navy background
+  assert.match(app, /createPane\('roadsPane'\)/);
+  assert.match(css, /\.leaflet-roads-pane \{ mix-blend-mode: lighten; \}/); // gray streets over navy
+  assert.match(css, /\.map-roads-layer \{[\s\S]*contrast\(2000%\)/); // streets extracted as gray
 });
 
 test('Arabic place labels stay readable over the dark map', () => {
@@ -50,5 +53,5 @@ test('Arabic place labels stay readable over the dark map', () => {
   assert.match(app, /className: 'map-labels-layer'/);
   assert.match(app, /opacity: 0\.95/);
   assert.match(css, /\.leaflet-labels-pane \{ mix-blend-mode: screen; \}/); // labels never dim streets
-  assert.match(css, /\.map-labels-layer \{[\s\S]*brightness\(84%\) contrast\(300%\)/); // names white, building numbers faded
+  assert.match(css, /\.map-labels-layer \{[\s\S]*brightness\(70%\) contrast\(420%\)/); // names white, building numbers faded
 });

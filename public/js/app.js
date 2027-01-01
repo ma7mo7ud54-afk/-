@@ -979,24 +979,41 @@ function initRideMap() {
   }
 
   map = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView([27.18, 31.18], 13);
-  // أساس كحلي غامق بشوارع رمادية واضحة (Esri World Dark Gray) ملوّن كحلي
-  // بفلتر CSS — قلب ألوان OSM كان بيحوّل الشوارع البيضاء لأسود فتختفي،
-  // وCARTO dark_all بقت بمفتاح API وعلامة مائية.
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  // خريطة كحلي بشوارع رمادية وأسماء عربية بيضاء من بلاطات OSM نفسها
+  // بثلاث طبقات فوق بعض (نفس الرابط فالمتصفح بيجيب البلاطة مرة واحدة
+  // من الكاش): بلاطات Esri الداكنة كانت بترجع «Map data not yet
+  // available» عند زوم 17 في أسيوط، وCARTO بقت بعلامة مائية بمفتاح
+  // API، أما OSM فمتاحة ومختبرة عند زوم 12–17 في أسيوط.
+  // 1) الأساس: قلب ألوان بفلتر عتبة حاد ورفع ظلال وتلوين كحلي،
+  //    فالخلفية تبقى كحلي غامق والأرقام الصغيرة تنطفي.
+  const osmTiles = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+  L.tileLayer(osmTiles, {
     maxZoom: 19,
     className: 'map-base-layer',
-    attribution: 'Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+    attribution: '&copy; OpenStreetMap contributors',
   }).addTo(map);
-  // طبقة أسماء عربية من بلاطات OSM فوق الأساس الكحلي: فلتر عتبة أبيض
-  // عالي التباين بيبرز أسماء الشوارع والأماكن وبيطفي أرقام المباني
-  // الرمادية الصغيرة، ومزج screen بيخلي خلفيتها السوداء شفافة فما
-  // تطفيش الشوارع الرمادية تحتها. تحت المسار والدبابيس.
+  // 2) الشوارع: فلتر عتبة بيستخرج الشوارع البيضاء والصفراء بس كرمادي،
+  //    ومزج lighten بيخليها فوق الأساس الكحلي من غير ما يبهّت الأسماء.
+  if (!map.getPane('roadsPane')) {
+    map.createPane('roadsPane');
+    map.getPane('roadsPane').style.zIndex = 250;
+    map.getPane('roadsPane').style.pointerEvents = 'none';
+  }
+  L.tileLayer(osmTiles, {
+    maxZoom: 19,
+    pane: 'roadsPane',
+    className: 'map-roads-layer',
+    opacity: 0.9,
+  }).addTo(map);
+  // 3) الأسماء العربية: فلتر عتبة أبيض عالي التباين بيبرز أسماء
+  //    الشوارع والأماكن وبيطفي أرقام المباني، ومزج screen بيخلي
+  //    خلفيتها السوداء شفافة. تحت المسار والدبابيس.
   if (!map.getPane('labelsPane')) {
     map.createPane('labelsPane');
     map.getPane('labelsPane').style.zIndex = 260;
     map.getPane('labelsPane').style.pointerEvents = 'none';
   }
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  L.tileLayer(osmTiles, {
     maxZoom: 19,
     pane: 'labelsPane',
     className: 'map-labels-layer',
