@@ -471,7 +471,17 @@ document.querySelectorAll('[data-resend]').forEach((button) => {
 // ---------- الجلسة ----------
 function saveSession({ token, user }) {
   localStorage.setItem(TOKEN_KEY, token);
+  persistStorage();
   showHome(user);
+}
+
+// اطلب من المتصفح يحتفظ ببيانات الموقع (الجلسة) وما يمسحهاش تلقائيًا.
+function persistStorage() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist().catch(() => {});
+    }
+  } catch { /* مش متاح في المتصفح ده */ }
 }
 
 function showToast(message) {
@@ -662,39 +672,85 @@ function showHome(user) {
   if (typeof window.refreshDrawerProfile === 'function') window.refreshDrawerProfile();
 }
 
-function logout() {
+async function logout() {
   if (typeof window.closeDrawer === 'function') window.closeDrawer();
   disconnectEvents();
+  const token = localStorage.getItem(TOKEN_KEY);
   window.currentUser = null;
   localStorage.removeItem(TOKEN_KEY);
   showScreen('landing');
+  // إلغاء الجلسة على السيرفر ومسح كوكي التحديث، فالتوكن القديم ما يرجعش.
+  try {
+    await fetch(API + '/logout', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+  } catch { /* الجلسة المحلية اتمسحت خلاص */ }
 }
+window.logout = logout;
 document.getElementById('logoutBtn')?.addEventListener('click', logout);
 document.getElementById('riderLogoutBtn')?.addEventListener('click', logout);
 
-// ---------- لو فيه جلسة محفوظة، نتحقق منها ----------
-(async function restoreSession() {
-  const token = localStorage.getItem(TOKEN_KEY);
-  if (!token) return;
-
+// ---------- جلسة محفوظة: إعادة الفتح ترجع الحساب على طول ----------
+// التوكن محفوظ 90 يوم وبيتجدد مع الاستخدام، وكوكي تحديث HttpOnly
+// بترجع الجلسة حتى لو التخزين المحلي اتمسح. فشل الشبكة/بطء السيرفر
+// ما يمسحش الجلسة أبدًا؛ المسح بس لو السيرفر رفضها فعلًا (401).
+async function fetchSessionOnce(path, token) {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), 8000) : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 12000) : null;
   try {
-    const res = await fetch(API + '/me', {
-      headers: { Authorization: 'Bearer ' + token },
+    const res = await fetch(API + path, {
+      method: path === '/refresh' ? 'POST' : 'GET',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
       signal: controller?.signal,
     });
-    if (!res.ok) throw new Error();
-    const data = await res.json();
-    showHome(data.user);
-  } catch {
-    localStorage.removeItem(TOKEN_KEY);
-    // جلسة منتهية: ارجع للـlanding (إلا لو المستخدم بدأ تنقل بنفسه)
-    const active = document.querySelector('.screen.active')?.id;
-    if (active === 'landing' || active === 'welcome') showScreen('landing');
-    else document.documentElement.classList.remove('sikka-restoring');
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
   } finally {
     if (timeout) clearTimeout(timeout);
+  }
+}
+
+(async function restoreSession() {
+  let token = localStorage.getItem(TOKEN_KEY);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      let { res, data } = token
+        ? await fetchSessionOnce('/me', token)
+        : await fetchSessionOnce('/refresh', null);
+      // توكن وصول منتهي/ملغي: جرّب كوكي التحديث قبل ما نستسلم.
+      if ((res.status === 401 || res.status === 403) && token) {
+        ({ res, data } = await fetchSessionOnce('/refresh', null));
+      }
+      if (res.ok && data.user) {
+        if (data.token) localStorage.setItem(TOKEN_KEY, data.token);
+        persistStorage();
+        showHome(data.user);
+        return;
+      }
+      if (res.status === 401 || res.status === 403) {
+        // السيرفر رفض الجلسة فعلًا: امسحها وارجع لصفحة التعريف.
+        localStorage.removeItem(TOKEN_KEY);
+        const active = document.querySelector('.screen.active')?.id;
+        if (active === 'landing' || active === 'welcome') showScreen('landing');
+        else document.documentElement.classList.remove('sikka-restoring');
+        return;
+      }
+      throw new Error('session restore retry');
+    } catch {
+      // شبكة/سيرفر بيصحى: الجلسة تفضل محفوظة ونحاول تاني.
+      if (attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+        token = localStorage.getItem(TOKEN_KEY);
+        continue;
+      }
+      document.documentElement.classList.remove('sikka-restoring');
+      const active = document.querySelector('.screen.active')?.id;
+      if (!window.currentUser && (active === 'landing' || active === 'welcome')) {
+        showScreen('landing');
+        showToast('جلستك محفوظة، بس النت بطيء دلوقتي. اقفل وافتح تاني وهترجع على طول.');
+      }
+    }
   }
 })();
 

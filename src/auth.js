@@ -32,7 +32,8 @@ function parseIdentifier(value) {
 }
 
 function createAuthRouter({
-  query, one, tx, otpService, signToken, publicUser, requireAuth,
+  query, one, tx, otpService, signToken, issueAuth, renewAuth, refreshAuth, logoutAuth,
+  publicUser, requireAuth,
   now = Date.now,
   recoveryCooldownMs = 60_000,
   recoveryWindowMs = 60 * 60 * 1000,
@@ -42,6 +43,9 @@ function createAuthRouter({
 } = {}) {
   const router = express.Router();
   const recoveryAttempts = new Map();
+  // إصدار جلسة محفوظة (توكن + كوكي تحديث) مع fallback للاختبارات.
+  const issue = (res, user) =>
+    (typeof issueAuth === 'function' ? issueAuth(res, user) : signToken(user));
 
   function verificationPayload(user, extra = {}) {
     const verification = verificationState(user);
@@ -233,7 +237,7 @@ function createAuthRouter({
 
     const before = verificationState(existing);
     if (before.verified) {
-      return res.json({ token: signToken(existing), user: publicUser(existing), verification: before });
+      return res.json({ token: issue(res, existing), user: publicUser(existing), verification: before });
     }
     const already = channel === 'email' ? before.email_verified : before.phone_verified;
     if (!already) {
@@ -272,7 +276,7 @@ function createAuthRouter({
         ...verificationPayload(user),
       });
     }
-    return res.json({ token: signToken(user), user: publicUser(user), verification: state });
+    return res.json({ token: issue(res, user), user: publicUser(user), verification: state });
   });
 
   router.post('/resend', async (req, res) => {
@@ -327,7 +331,7 @@ function createAuthRouter({
         ...verificationPayload(user),
       });
     }
-    return res.json({ token: signToken(user), user: publicUser(user) });
+    return res.json({ token: issue(res, user), user: publicUser(user) });
   });
 
   router.post('/forgot-password', async (req, res) => {
@@ -403,15 +407,31 @@ function createAuthRouter({
     return res.json({
       ok: true,
       message: 'تم تعيين كلمة مرور جديدة وتسجيل دخولك بنجاح',
-      token: signToken(updated),
+      token: issue(res, updated),
       user: publicUser(updated),
     });
+  });
+
+  // استرجاع الجلسة المحفوظة من كوكي التحديث (إعادة فتح الموقع).
+  router.post('/refresh', async (req, res) => {
+    if (typeof refreshAuth !== 'function') {
+      return res.status(401).json({ error: 'مفيش جلسة محفوظة' });
+    }
+    return refreshAuth(req, res);
+  });
+
+  // تسجيل الخروج يلغي الجلسة على السيرفر ويمسح كوكي التحديث.
+  router.post('/logout', async (req, res) => {
+    if (typeof logoutAuth === 'function') return logoutAuth(req, res);
+    return res.json({ ok: true, message: 'تم تسجيل الخروج' });
   });
 
   router.get('/me', requireAuth, async (req, res) => {
     const user = await one('SELECT * FROM users WHERE id = $1', [req.user.id]);
     if (!user) return res.status(404).json({ error: 'المستخدم مش موجود' });
-    return res.json({ user: publicUser(user) });
+    // تجديد منزلق: توكن جديد قبل ما القديم يقرب ينتهي.
+    const token = typeof renewAuth === 'function' ? await renewAuth(req, res, user) : null;
+    return res.json({ user: publicUser(user), ...(token ? { token } : {}) });
   });
 
   // تحديث بيانات عربية السواق

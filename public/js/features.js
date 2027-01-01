@@ -2738,6 +2738,14 @@
               <label>رقم اللوحة
                 <input id="acctPlateNumber" type="text" maxlength="60" placeholder="رقم اللوحة">
               </label>
+              <div class="acct-plate-photo">
+                <span>صورة لوحة العربية</span>
+                <img id="acctPlatePreview" alt="صورة لوحة العربية" width="420" height="240" decoding="async" hidden>
+                <label class="feat-btn acct-plate-btn">صوّر اللوحة / غيّر صورتها
+                  <input id="acctPlatePhotoInput" type="file" accept="image/*" capture="environment" hidden>
+                </label>
+                <small id="acctPlateStatus">بعد تأكيد بيانات العربية، أي تعديل عليها من هنا بس. لو غيّرت رقم اللوحة لازم تصوّر اللوحة الجديدة.</small>
+              </div>
             </div>
           </div>
           <p class="feat-note" id="acctVehicleHint" hidden>بيانات العربية بتظهر هنا بعد تفعيل وضع السائق.</p>
@@ -2880,6 +2888,7 @@
     acct('acctCitySearch').addEventListener('input', (event) => renderCityGrid(event.target.value));
 
     acct('acctSettingsForm').addEventListener('submit', submitAccountSettings);
+    acct('acctPlatePhotoInput')?.addEventListener('change', handleAcctPlatePhoto);
     acct('acctEmergencyForm').addEventListener('submit', submitEmergencyContact);
     acct('acctEmailForm').addEventListener('submit', (event) => { event.preventDefault(); sendEmailCode(event); });
     acct('acctEmailCodeForm').addEventListener('submit', confirmEmailCode);
@@ -3004,6 +3013,12 @@
     acct('acctVehicleModel').value = user.vehicle_model || '';
     acct('acctVehicleColor').value = user.vehicle_color || '';
     acct('acctPlateNumber').value = user.plate_number || '';
+    const plateStatus = acct('acctPlateStatus');
+    if (plateStatus && !acctPlatePhotoDataUrl) {
+      plateStatus.textContent = user.vehicle_confirmed
+        ? 'بيانات سيارتك مؤكدة، وأي تعديل عليها من هنا بس. لو غيّرت رقم اللوحة لازم تصوّر اللوحة الجديدة.'
+        : 'بعد تأكيد بيانات العربية، أي تعديل عليها من هنا بس. لو غيّرت رقم اللوحة لازم تصوّر اللوحة الجديدة.';
+    }
     acct('acctEmergencyName').value = user.emergency_contact_name || '';
     acct('acctEmergencyPhone').value = user.emergency_contact_phone || '';
 
@@ -3015,6 +3030,7 @@
   }
 
   let drawerAvatarApplying = false;
+  let acctPlatePhotoDataUrl = '';
   function updateDrawerAvatar() {
     const avatarEl = document.getElementById('drawerAvatar');
     const user = accountState.user || window.currentUser || {};
@@ -3234,6 +3250,57 @@
     updateDrawerAvatar();
   }
 
+  async function fileToPlateDataUrl(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('معرفناش نقرا الصورة دي، جرّب صورة تانية.'));
+        img.src = url;
+      });
+      let scale = Math.min(1, 1280 / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+      let quality = 0.82;
+      let dataUrl = '';
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
+        canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const bytes = Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+        if (bytes <= 350 * 1024) break;
+        if (quality > 0.45) quality -= 0.12; else scale *= 0.75;
+      }
+      return dataUrl;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function handleAcctPlatePhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) {
+      setAcctMsg('acctSettingsMsg', 'اختار صورة اللوحة بس.', true);
+      return;
+    }
+    try {
+      acctPlatePhotoDataUrl = await fileToPlateDataUrl(file);
+      const preview = acct('acctPlatePreview');
+      preview.src = acctPlatePhotoDataUrl;
+      preview.hidden = false;
+      acct('acctPlateStatus').textContent = 'صورة اللوحة الجديدة جاهزة، دوس حفظ البيانات.';
+    } catch (error) {
+      setAcctMsg('acctSettingsMsg', error.message, true);
+    }
+  }
+
   async function submitAccountSettings(event) {
     event.preventDefault();
     const name = acct('acctFullName').value.trim();
@@ -3247,12 +3314,15 @@
       body.vehicle_model = acct('acctVehicleModel').value.trim();
       body.vehicle_color = acct('acctVehicleColor').value.trim();
       body.plate_number = acct('acctPlateNumber').value.trim();
+      if (acctPlatePhotoDataUrl) body.plate_photo_data_url = acctPlatePhotoDataUrl;
     }
     const submit = event.currentTarget.querySelector('[type="submit"]');
     await withBusy(submit, async () => {
       try {
         const data = await api('/api/account/settings', { method: 'PATCH', body });
+        acctPlatePhotoDataUrl = '';
         mergeAccountUser(data.user);
+        if (typeof window.refreshDriverVehicleCard === 'function') window.refreshDriverVehicleCard();
         setAcctMsg('acctSettingsMsg', 'بياناتك اتحفظت بنجاح.', false);
         toast('بياناتك اتحفظت.');
         callGlobal('refreshDrawerProfile');

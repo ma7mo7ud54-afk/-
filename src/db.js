@@ -75,10 +75,23 @@ const SCHEMA_SQL = `
     vehicle_model TEXT,
     vehicle_color TEXT,
     plate_number TEXT,
+    plate_photo_data_url TEXT CHECK (plate_photo_data_url IS NULL OR length(plate_photo_data_url) <= 520000),
+    vehicle_confirmed_at TIMESTAMPTZ,
+    driver_online BOOLEAN NOT NULL DEFAULT TRUE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     wallet_balance_cents INTEGER NOT NULL DEFAULT 0 CHECK (wallet_balance_cents >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+
+  CREATE TABLE IF NOT EXISTS user_sessions (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    last_used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
 
   CREATE TABLE IF NOT EXISTS otps (
     id SERIAL PRIMARY KEY,
@@ -173,6 +186,9 @@ const SCHEMA_SQL = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_model TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_color TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_number TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_photo_data_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_confirmed_at TIMESTAMPTZ;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_online BOOLEAN NOT NULL DEFAULT TRUE;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance_cents INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE otps ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();

@@ -68,6 +68,10 @@ async function loadAvailableRides() {
     list.innerHTML = '';
     const av=document.getElementById('driverAvailStat'); if(av) av.textContent=data.rides.length;
     loadDriverEarnings(token);
+    if (data.driver_online === false) {
+      list.innerHTML = '<p class="muted center">انت غير متصل، فعّل استقبال الطلبات من الرئيسية عشان توصلك الطلبات الجاية</p>';
+      return;
+    }
     if (data.rides.length === 0) {
       list.innerHTML = '<p class="muted center">مفيش رحلات متاحة دلوقتي</p>';
       return;
@@ -326,5 +330,299 @@ async function loadDriverEarnings(token){
     set('driverEarningsTotal', total.toLocaleString('ar-EG')+' جنيه');
     set('driverDoneStat', done.length);
     set('driverTodayStat', todayTotal.toLocaleString('ar-EG')+' جنيه');
+    set('captainEarningsTotal', total.toLocaleString('ar-EG')+' جنيه');
+    set('captainDoneStat', done.length);
+    set('captainTodayStat', todayTotal.toLocaleString('ar-EG')+' جنيه');
   }catch{}
 }
+
+// ---------- كارت تأكيد بيانات العربية للكابتن ----------
+// يظهر في الرئيسية وشاشة الكابتن لحد ما الكابتن يملى بيانات العربية
+// ويصوّر اللوحة ويدوس تأكيد؛ بعدها توصله «تم تأكيد بيانات سيارتك»
+// والكارت يختفي نهائيًا، وأي تعديل بعد كده من زر «حسابي» بس.
+let vehicleCardSignature = '';
+let vehicleCardPlatePhoto = '';
+
+function vehicleCardNeeded(user) {
+  return Boolean(user && (user.is_driver || user.role === 'driver') && !user.vehicle_confirmed);
+}
+
+function compressPlatePhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type || '')) {
+      reject(new Error('اختار صورة اللوحة الأول'));
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        let scale = Math.min(1, 1280 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        let quality = 0.82;
+        let dataUrl = '';
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+          canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+          const bytes = Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+          if (bytes <= 350 * 1024) break;
+          if (quality > 0.45) quality -= 0.12; else scale *= 0.75;
+        }
+        resolve(dataUrl);
+      } catch { reject(new Error('معرفناش نجهّز صورة اللوحة، جرّب صورة تانية')); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('معرفناش نقرا الصورة دي، جرّب صورة تانية')); };
+    img.src = url;
+  });
+}
+
+function buildVehicleCard(user) {
+  const card = document.createElement('article');
+  card.className = 'driver-vehicle-card';
+  card.setAttribute('aria-label', 'تأكيد بيانات العربية');
+  card.innerHTML = `
+    <p class="home-kicker">بيانات العربية</p>
+    <h3>أكّد بيانات سيارتك</h3>
+    <p class="muted">املأ بيانات العربية وصوّر اللوحة ودوس تأكيد، والكارت ده هيختفي. أي تعديل بعد كده من زر «حسابي».</p>
+    <form class="driver-vehicle-form">
+      <label>موديل العربية<input name="vehicle_model" type="text" required maxlength="60" placeholder="مثال: هيونداي فيرنا"></label>
+      <label>لون العربية<input name="vehicle_color" type="text" required maxlength="60" placeholder="مثال: أبيض"></label>
+      <label>رقم اللوحة<input name="plate_number" type="text" required maxlength="60" placeholder="مثال: أ ب ج 1234"></label>
+      <div class="driver-plate-photo">
+        <span>صورة لوحة العربية</span>
+        <img class="driver-plate-preview" alt="صورة لوحة العربية" width="420" height="240" decoding="async" hidden>
+        <label class="btn-outline driver-plate-btn">صوّر اللوحة
+          <input name="plate_photo" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <small class="driver-plate-status">${user.has_plate_photo ? 'صورة اللوحة محفوظة، تقدر تستبدلها لو عايز' : 'لازم تصوّر اللوحة واضحة قبل التأكيد'}</small>
+      </div>
+      <p class="error driver-vehicle-error" role="alert"></p>
+      <button type="submit" class="btn-primary full">تأكيد بيانات سيارتك</button>
+    </form>`;
+  const form = card.querySelector('form');
+  form.vehicle_model.value = user.vehicle_model || '';
+  form.vehicle_color.value = user.vehicle_color || '';
+  form.plate_number.value = user.plate_number || '';
+  const fileInput = form.plate_photo;
+  const preview = card.querySelector('.driver-plate-preview');
+  const status = card.querySelector('.driver-plate-status');
+  const errorEl = card.querySelector('.driver-vehicle-error');
+  if (vehicleCardPlatePhoto) {
+    preview.src = vehicleCardPlatePhoto;
+    preview.hidden = false;
+    status.textContent = 'صورة اللوحة جاهزة، دوس تأكيد';
+  }
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    errorEl.textContent = '';
+    status.textContent = 'جاري تجهيز صورة اللوحة...';
+    try {
+      vehicleCardPlatePhoto = await compressPlatePhoto(file);
+      document.querySelectorAll('.driver-plate-preview').forEach((img) => {
+        img.src = vehicleCardPlatePhoto;
+        img.hidden = false;
+      });
+      document.querySelectorAll('.driver-plate-status').forEach((node) => {
+        node.textContent = 'صورة اللوحة جاهزة، دوس تأكيد';
+      });
+    } catch (err) {
+      status.textContent = 'لازم تصوّر اللوحة واضحة قبل التأكيد';
+      errorEl.textContent = err.message;
+    }
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.textContent = '';
+    if (!vehicleCardPlatePhoto && !window.currentUser?.has_plate_photo) {
+      errorEl.textContent = 'صوّر لوحة العربية الأول عشان تأكد بيانات سيارتك';
+      return;
+    }
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.textContent = 'جاري التأكيد...';
+    try {
+      const data = await window.authFetch('/api/account/driver/vehicle/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vehicle_model: form.vehicle_model.value.trim(),
+          vehicle_color: form.vehicle_color.value.trim(),
+          plate_number: form.plate_number.value.trim(),
+          plate_photo_data_url: vehicleCardPlatePhoto || undefined,
+        }),
+      });
+      window.currentUser = Object.assign({}, window.currentUser || {}, data.user || {},
+        { vehicle_confirmed: true, has_plate_photo: true });
+      vehicleCardPlatePhoto = '';
+      vehicleCardSignature = '';
+      renderDriverVehicleCard(true);
+      if (typeof window.showToast === 'function') {
+        window.showToast(data.message || 'تم تأكيد بيانات سيارتك');
+      }
+    } catch (err) {
+      errorEl.textContent = err.message;
+      btn.disabled = false;
+      btn.textContent = 'تأكيد بيانات سيارتك';
+    }
+  });
+  return card;
+}
+
+function renderDriverVehicleCard(force) {
+  const user = window.currentUser || null;
+  const signature = user
+    ? [user.id, user.role, user.is_driver, user.vehicle_confirmed,
+       user.vehicle_model, user.vehicle_color, user.plate_number, user.has_plate_photo].join(':')
+    : '';
+  if (!force && signature === vehicleCardSignature) return;
+  vehicleCardSignature = signature;
+  ['driverVehicleCardHome', 'driverVehicleCardDrivers'].forEach((id) => {
+    const slot = document.getElementById(id);
+    if (!slot) return;
+    slot.replaceChildren();
+    if (vehicleCardNeeded(user)) slot.appendChild(buildVehicleCard(user));
+  });
+}
+window.refreshDriverVehicleCard = () => renderDriverVehicleCard(true);
+
+['home', 'drivers'].forEach((id) => {
+  const screen = document.getElementById(id);
+  if (screen && window.MutationObserver) {
+    new MutationObserver(() => renderDriverVehicleCard(false))
+      .observe(screen, { attributes: true, attributeFilter: ['class'] });
+  }
+});
+renderDriverVehicleCard(true);
+
+// ---------- رئيسية الكابتن: من غير أي كروت راكب ----------
+// وهو سواق ما يظهرش مشوارك المعتاد ولا اطلب مشوار ولا بين المدن ولا
+// وصّل طرد ولا سجل طلبات الراكب؛ رئيسيته: بيانات العربية لحد التأكيد،
+// حالة الاتصال/استقبال الطلبات، أرباحه، والطلبات الجاية بس.
+let captainHomeSignature = '';
+
+async function loadCaptainIncoming() {
+  const box = document.getElementById('captainIncomingList');
+  const count = document.getElementById('captainIncomingCount');
+  if (!box) return;
+  const user = window.currentUser || {};
+  if (user.driver_online === false) {
+    if (count) count.textContent = 'غير متصل';
+    box.innerHTML = '<p class="muted">فعّل استقبال الطلبات عشان توصلك الطلبات الجاية هنا.</p>';
+    return;
+  }
+  try {
+    const data = await window.authFetch('/api/rides/available');
+    const rides = Array.isArray(data.rides) ? data.rides : [];
+    if (count) count.textContent = rides.length ? `${rides.length} طلب جاي` : 'مفيش طلبات دلوقتي';
+    box.replaceChildren();
+    if (!rides.length) {
+      box.innerHTML = '<p class="muted">مفيش طلبات جاية دلوقتي، أول ما ييجي طلب هيظهر هنا.</p>';
+      return;
+    }
+    rides.slice(0, 3).forEach((ride) => {
+      const item = document.createElement('div');
+      item.className = 'captain-incoming-item';
+      const title = document.createElement('strong');
+      title.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`;
+      const meta = document.createElement('span');
+      meta.textContent = `سعر العميل ${ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
+      item.append(title, meta);
+      box.appendChild(item);
+    });
+  } catch {
+    box.innerHTML = '<p class="muted">معرفناش نحمّل الطلبات الجاية دلوقتي.</p>';
+  }
+}
+
+function renderCaptainHome(force) {
+  const user = window.currentUser || null;
+  const isCaptain = Boolean(user && user.role === 'driver');
+  const signature = user ? [user.id, user.role, user.driver_online].join(':') : '';
+  // كروت الراكب تختفي تمامًا وهو سواق، وترجع لو بدّل لوضع الراكب.
+  ['riderHomeServices', 'riderQuickCard', 'riderHistoryCard', 'riderHomeStats'].forEach((id) => {
+    const node = document.getElementById(id);
+    if (node) node.hidden = isCaptain;
+  });
+  const centerLabel = document.querySelector('.sikka-bottom-nav-center .sikka-bottom-nav-label');
+  if (centerLabel) centerLabel.textContent = isCaptain ? 'الطلبات الجاية' : 'اطلب مشوار';
+  const slot = document.getElementById('captainHome');
+  if (!slot) return;
+  if (!isCaptain) {
+    slot.replaceChildren();
+    captainHomeSignature = signature;
+    return;
+  }
+  if (!force && signature === captainHomeSignature && slot.children.length) return;
+  captainHomeSignature = signature;
+  const online = user.driver_online !== false;
+  slot.innerHTML = `
+    <article class="captain-card captain-status-card" aria-label="حالة الاتصال واستقبال الطلبات">
+      <div>
+        <p class="home-kicker">حالة الاتصال</p>
+        <h3>${online ? 'متصل وبتستقبل طلبات' : 'غير متصل'}</h3>
+        <p class="muted">${online ? 'الطلبات الجاية هتوصلك هنا وفي شاشة الطلبات.' : 'مش هيوصلك أي طلب جديد لحد ما تفعّل الاستقبال.'}</p>
+      </div>
+      <button type="button" class="${online ? 'btn-outline' : 'btn-primary'} captain-online-btn" id="captainOnlineBtn">
+        ${online ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}
+      </button>
+    </article>
+    <article class="captain-card" aria-label="أرباح الكابتن">
+      <p class="home-kicker">أرباحك</p>
+      <strong class="captain-earnings-total" id="captainEarningsTotal">— جنيه</strong>
+      <div class="captain-earnings-grid">
+        <span><strong id="captainDoneStat">—</strong><small>مشوار مكتمل</small></span>
+        <span><strong id="captainTodayStat">—</strong><small>أرباح النهاردة</small></span>
+      </div>
+    </article>
+    <article class="captain-card" aria-label="الطلبات الجاية">
+      <div class="home-card-head">
+        <div><p class="home-kicker">طلبات جاية</p><h3 id="captainIncomingCount">جاري التحميل...</h3></div>
+        <button class="home-card-link" type="button" id="captainIncomingAllBtn">كل الطلبات</button>
+      </div>
+      <div id="captainIncomingList"><p class="muted">جاري تحميل الطلبات الجاية...</p></div>
+    </article>`;
+  document.getElementById('captainOnlineBtn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const data = await window.authFetch('/api/account/driver/online', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ online: !online }),
+      });
+      window.currentUser = Object.assign({}, window.currentUser || {}, data.user || {},
+        { driver_online: data.driver_online });
+      captainHomeSignature = '';
+      renderCaptainHome(true);
+      if (typeof window.showToast === 'function') window.showToast(data.message);
+    } catch (err) {
+      btn.disabled = false;
+      if (typeof window.showToast === 'function') window.showToast(err.message);
+    }
+  });
+  document.getElementById('captainIncomingAllBtn')?.addEventListener('click', () => {
+    if (typeof window.showScreen === 'function') window.showScreen('drivers');
+    setTimeout(loadAvailableRides, 50);
+  });
+  loadDriverEarnings(localStorage.getItem('sikka_token'));
+  loadCaptainIncoming();
+}
+window.refreshCaptainHome = () => renderCaptainHome(true);
+
+const captainHomeScreen = document.getElementById('home');
+if (captainHomeScreen && window.MutationObserver) {
+  new MutationObserver(() => {
+    renderCaptainHome(false);
+    if (captainHomeScreen.classList.contains('active') &&
+        window.currentUser?.role === 'driver') loadCaptainIncoming();
+  }).observe(captainHomeScreen, { attributes: true, attributeFilter: ['class'] });
+}
+renderCaptainHome(true);

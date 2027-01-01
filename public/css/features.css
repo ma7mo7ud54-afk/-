@@ -1659,3 +1659,9 @@
   #featuresHub .feat-details,
   #accountPage .acct-card { margin-top: 0; min-width: 0; }
 }
+
+/* صورة لوحة العربية في حسابي */
+.acct-plate-photo{display:grid;gap:8px;font-weight:700}
+.acct-plate-photo img{width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:16px}
+.acct-plate-btn{display:inline-flex;justify-content:center;align-items:center;cursor:pointer}
+.acct-plate-photo small{font-weight:400;opacity:.75}

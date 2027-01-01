@@ -6,6 +6,7 @@ const jwt = require('jsonwebtoken');
 const { query, one, many, tx, initDb, healthCheck } = require('./db');
 const { createOtpService } = require('./otp');
 const { createAuthRouter } = require('./auth');
+const { createSessionService } = require('./session');
 const { createAccountRouter } = require('./account');
 const { createNotifier } = require('./notifications');
 const { verificationState } = require('./verification');
@@ -194,9 +195,6 @@ app.use(express.static(path.join(__dirname, '..', 'public'), {
   },
 }));
 
-function signToken(user) {
-  return jwt.sign({ id: user.id, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
-}
 
 function publicUser(u) {
   return {
@@ -207,6 +205,10 @@ function publicUser(u) {
     vehicle_model: u.vehicle_model || null,
     vehicle_color: u.vehicle_color || null,
     plate_number: u.plate_number || null,
+    has_plate_photo: Boolean(u.plate_photo_data_url),
+    vehicle_confirmed: Boolean(u.vehicle_confirmed_at),
+    vehicle_confirmed_at: u.vehicle_confirmed_at || null,
+    driver_online: u.driver_online !== false,
     is_active: u.is_active !== false,
     is_driver: u.is_driver === true || u.role === 'driver',
     emergency_contact_name: u.emergency_contact_name || null,
@@ -223,6 +225,13 @@ function publicUser(u) {
     driver_types: Array.isArray(u.driver_types) ? u.driver_types : ['city', 'intercity'],
   };
 }
+
+// جلسة محفوظة 90 يوم قابلة للإلغاء + كوكي تحديث HttpOnly.
+const sessionService = createSessionService({
+  query, one, jwt, secret: JWT_SECRET, publicUser, verificationState,
+});
+const signToken = sessionService.signToken;
+const issueAuth = sessionService.issueAuth;
 
 // ---------- إشعارات SSE ----------
 const sseClients = new Set();
@@ -334,7 +343,7 @@ async function requireAuth(req, res, next) {
   let payload;
   try {
     payload = jwt.verify(token, JWT_SECRET);
-    if (payload.type === 'sse') throw new Error('wrong token type');
+    if (payload.type === 'sse' || payload.type === 'refresh') throw new Error('wrong token type');
   } catch {
     return res.status(401).json({ error: 'التوكن غير صالح أو منتهي' });
   }
@@ -345,8 +354,13 @@ async function requireAuth(req, res, next) {
     if (!verificationState(user).verified) {
       return res.status(403).json({ error: 'لازم تأكد الموبايل والإيميل الأول', needs_verification: true, phone: user.phone, email: user.email, verification: verificationState(user) });
     }
+    if (!(await sessionService.verifyAccessSession(payload))) {
+      return res.status(401).json({ error: 'الجلسة اتلغت، سجل دخولك تاني' });
+    }
     req.user = { id: user.id, role: user.role };
     req.dbUser = user;
+    req.sessionId = payload.sid || null;
+    req.tokenExp = payload.exp || null;
     return next();
   } catch (err) {
     return next(err);
@@ -394,11 +408,11 @@ app.get('/api/events', async (req, res, next) => {
 // التسجيل منفصلة عن أكواد استعادة كلمة المرور بـ purpose في قاعدة البيانات.
 const otpService = createOtpService({ query, one, onServiceEvent: recordService });
 
-app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, publicUser, requireAuth }));
-app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken }));
+app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, issueAuth, renewAuth: sessionService.renewAuth, refreshAuth: sessionService.refreshAuth, logoutAuth: sessionService.logoutAuth, publicUser, requireAuth }));
+app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth }));
 app.use('/api', createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, commissionPercent: COMMISSION_PERCENT }));
 app.use('/api', createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
-app.use('/api', createProfileRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, otpService, notifier }));
+app.use('/api', createProfileRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, otpService, notifier }));
 const promoHelpers = createPromoHelpers({ query, one, many, tx, commissionPercent: COMMISSION_PERCENT });
 app.use('/api', createPromosRouter({
   query, one, many, tx, requireAuth, requireAdmin, commissionPercent: COMMISSION_PERCENT,
@@ -942,6 +956,9 @@ app.get('/api/rides/available', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
     return res.status(403).json({ error: 'الصفحة دي للسواقين بس' });
   }
+  if (req.dbUser && req.dbUser.driver_online === false) {
+    return res.json({ rides: [], driver_online: false });
+  }
   // إشعار كسول عند دخول رحلة مجدولة/موجهة نافذة الإتاحة العامة
   const due = await many(
     `SELECT * FROM rides WHERE status = 'requested' AND scheduled_notified_at IS NULL
@@ -1098,6 +1115,9 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
     return res.status(403).json({ error: 'قبول الرحلات للسواقين بس' });
   }
+  if (req.dbUser && req.dbUser.driver_online === false) {
+    return res.status(409).json({ error: 'انت غير متصل، فعّل استقبال الطلبات من الرئيسية الأول' });
+  }
   const rideId = validId(req.params.id);
   if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
 
@@ -1159,6 +1179,9 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
 // السواق يبعت أو يحدّث عرض سعر (تفاوض inDrive)
 app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') return res.status(403).json({ error: 'عروض السعر للسواقين بس' });
+  if (req.dbUser && req.dbUser.driver_online === false) {
+    return res.status(409).json({ error: 'انت غير متصل، فعّل استقبال الطلبات من الرئيسية الأول' });
+  }
   const price = Number(req.body?.price);
   const rideId = validId(req.params.id);
   if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });

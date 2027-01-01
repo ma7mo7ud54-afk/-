@@ -414,3 +414,32 @@ body{
 .wallet-log-side{max-width:96px}
 
 .acct-links{margin:14px 0 4px}.acct-delete-photo{margin-top:10px}
+
+/* كارت تأكيد بيانات العربية للكابتن: يختفي نهائيًا بعد التأكيد */
+.driver-vehicle-card{background:linear-gradient(160deg,#0a1f3d,#12294d);color:#fff;border-radius:30px;padding:22px;box-shadow:0 18px 44px rgba(10,31,61,.28);margin-bottom:16px}
+.driver-vehicle-card h3{margin:2px 0 6px;font-size:1.35rem;color:#fff}
+.driver-vehicle-card .muted{color:rgba(255,255,255,.78)}
+.driver-vehicle-form{display:grid;gap:12px;margin-top:14px}
+.driver-vehicle-form label{display:grid;gap:6px;font-weight:700}
+.driver-vehicle-form input[type="text"]{width:100%;box-sizing:border-box;border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.96);color:#0a1f3d;font:inherit}
+.driver-plate-photo{display:grid;gap:8px;font-weight:700}
+.driver-plate-preview{width:100%;height:auto;max-height:240px;object-fit:cover;border-radius:16px;border:1px solid rgba(255,255,255,.3)}
+.driver-plate-btn{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35)}
+.driver-plate-status{color:rgba(255,255,255,.75);font-weight:400}
+.driver-vehicle-error{margin:0;color:#fecdd3}
+.driver-vehicle-error:empty{display:none}
+
+/* رئيسية الكابتن: حالة اتصال وأرباح وطلبات جاية، من غير كروت راكب */
+#riderHomeServices[hidden],#riderQuickCard[hidden],#riderHistoryCard[hidden],#riderHomeStats[hidden]{display:none!important}
+.captain-card{background:#fff;border-radius:30px;padding:22px;box-shadow:0 14px 36px rgba(10,31,61,.12);margin-bottom:16px}
+.captain-card h3{margin:2px 0 6px}
+.captain-status-card{display:grid;gap:14px;background:linear-gradient(160deg,#0a1f3d,#12294d);color:#fff}
+.captain-status-card .muted{color:rgba(255,255,255,.78)}
+.captain-status-card h3{color:#fff}
+.captain-online-btn{justify-self:start;border-radius:14px;padding:12px 18px;font:inherit;font-weight:800;cursor:pointer}
+.captain-earnings-total{font-size:2rem;color:#d90429}
+.captain-earnings-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.captain-earnings-grid span{background:#f1f5f9;border-radius:16px;padding:12px;display:grid;gap:2px}
+.captain-incoming-item{display:grid;gap:2px;padding:12px 0;border-bottom:1px solid #e2e8f0}
+.captain-incoming-item:last-child{border-bottom:0}
+.captain-incoming-item span{color:#64748b}

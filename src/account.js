@@ -30,8 +30,29 @@ function validId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken }) {
+// صورة لوحة العربية: data URL صورة حقيقية (jpeg/png/webp) بحجم مضغوط،
+// مع فحص بصمة الملف نفسه عشان ما يتخزنش أي محتوى متنكر في صورة.
+const MAX_PLATE_PHOTO_BYTES = 380 * 1024;
+function validPlatePhoto(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+  let buffer;
+  try { buffer = Buffer.from(match[2], 'base64'); } catch { return null; }
+  if (!buffer.length || buffer.length > MAX_PLATE_PHOTO_BYTES) return null;
+  const kind = match[1];
+  const magicOk =
+    (kind === 'jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) ||
+    (kind === 'png' && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (kind === 'webp' && buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP');
+  return magicOk ? value : null;
+}
+
+function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth }) {
   const router = express.Router();
+  const issue = (res, user, sid) =>
+    (typeof issueAuth === 'function' ? issueAuth(res, user, sid) : signToken(user));
 
   // ---------- ملخص الملف والتقييم الحقيقي ----------
   router.get('/account/profile', requireAuth, async (req, res) => {
@@ -256,22 +277,42 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       updates.full_name = name;
     }
     const vehicleFields = ['vehicle_model', 'vehicle_color', 'plate_number'];
-    const wantsVehicle = vehicleFields.some((field) => req.body?.[field] !== undefined);
+    const wantsVehicle = vehicleFields.some((field) => req.body?.[field] !== undefined) ||
+      req.body?.plate_photo_data_url !== undefined;
+    let confirmVehicle = false;
     if (wantsVehicle) {
       if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
         return res.status(403).json({ error: 'بيانات العربية للسواقين بس، فعّل وضع السائق الأول' });
       }
+      // التعديل من «حسابي»: البيانات كاملة دايمًا، ولو رقم اللوحة اتغير
+      // لازم صورة لوحة جديدة مطابقة للرقم الجديد.
+      const next = {};
       for (const field of vehicleFields) {
-        if (req.body[field] === undefined) continue;
-        if (typeof req.body[field] !== 'string' || req.body[field].trim().length > 60) {
-          return res.status(400).json({ error: 'بيانات العربية مش صحيحة' });
+        const value = req.body[field] === undefined ? req.dbUser[field] : req.body[field];
+        if (typeof value !== 'string' || !value.trim() || value.trim().length > 60) {
+          return res.status(400).json({ error: 'بيانات العربية مطلوبة كاملة: الموديل واللون ورقم اللوحة' });
         }
-        updates[field] = req.body[field].trim() || null;
+        next[field] = value.trim();
+        updates[field] = next[field];
       }
+      let platePhoto = null;
+      if (req.body.plate_photo_data_url !== undefined &&
+          req.body.plate_photo_data_url !== null && req.body.plate_photo_data_url !== '') {
+        platePhoto = validPlatePhoto(req.body.plate_photo_data_url);
+        if (!platePhoto) {
+          return res.status(400).json({ error: 'صورة اللوحة مش صالحة، صوّر اللوحة صورة واضحة وحاول تاني' });
+        }
+        updates.plate_photo_data_url = platePhoto;
+      }
+      if (next.plate_number !== (req.dbUser.plate_number || '') && !platePhoto) {
+        return res.status(400).json({ error: 'غيّرت رقم اللوحة، صوّر اللوحة الجديدة من حسابي عشان الصورة تطابق الرقم' });
+      }
+      confirmVehicle = Boolean(platePhoto || req.dbUser.plate_photo_data_url);
     }
     if (!Object.keys(updates).length) return res.status(400).json({ error: 'مفيش بيانات للتحديث' });
     const keys = Object.keys(updates);
-    const sets = keys.map((field, index) => `${field} = $${index + 1}`).join(', ');
+    const sets = keys.map((field, index) => `${field} = $${index + 1}`).join(', ') +
+      (confirmVehicle ? ', vehicle_confirmed_at = COALESCE(vehicle_confirmed_at, NOW())' : '');
     const user = await one(
       `UPDATE users SET ${sets} WHERE id = $${keys.length + 1} RETURNING *`,
       [...Object.values(updates), req.user.id],
@@ -321,8 +362,62 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       [vehicleModel, vehicleColor, plateNumber, req.user.id],
     );
     return res.json({
-      ok: true, token: signToken(user), user: publicUser(user),
+      ok: true, token: issue(res, user, req.sessionId), user: publicUser(user),
       message: 'تم تفعيل وضع السائق على نفس حسابك',
+    });
+  });
+
+  // ---------- تأكيد بيانات العربية + صورة اللوحة (كارت الكابتن) ----------
+  // بعد التأكيد الكارت يختفي نهائيًا من الرئيسية وشاشة الكابتن،
+  // وأي تعديل بعد كده من «حسابي» بس (PATCH /account/settings).
+  router.post('/account/driver/vehicle/confirm', requireAuth, async (req, res) => {
+    if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
+      return res.status(403).json({ error: 'تأكيد بيانات العربية للسواقين بس، فعّل وضع السائق الأول' });
+    }
+    const vehicleModel = cleanText(req.body?.vehicle_model, 60);
+    const vehicleColor = cleanText(req.body?.vehicle_color, 60);
+    const plateNumber = cleanText(req.body?.plate_number, 60);
+    if (!vehicleModel || !vehicleColor || !plateNumber) {
+      return res.status(400).json({ error: 'بيانات العربية مطلوبة كاملة: الموديل واللون ورقم اللوحة' });
+    }
+    let platePhoto = null;
+    if (req.body?.plate_photo_data_url) {
+      platePhoto = validPlatePhoto(req.body.plate_photo_data_url);
+      if (!platePhoto) {
+        return res.status(400).json({ error: 'صورة اللوحة مش صالحة، صوّر اللوحة صورة واضحة وحاول تاني' });
+      }
+    } else if (!req.dbUser.plate_photo_data_url) {
+      return res.status(400).json({ error: 'صوّر لوحة العربية الأول عشان تأكد بيانات سيارتك' });
+    }
+    const user = await one(
+      `UPDATE users
+       SET vehicle_model = $1, vehicle_color = $2, plate_number = $3,
+           plate_photo_data_url = COALESCE($4, plate_photo_data_url),
+           vehicle_confirmed_at = COALESCE(vehicle_confirmed_at, NOW())
+       WHERE id = $5 RETURNING *`,
+      [vehicleModel, vehicleColor, plateNumber, platePhoto, req.user.id],
+    );
+    return res.json({
+      ok: true, user: publicUser(user),
+      message: 'تم تأكيد بيانات سيارتك',
+    });
+  });
+
+  // ---------- حالة اتصال الكابتن / استقبال الطلبات ----------
+  router.post('/account/driver/online', requireAuth, async (req, res) => {
+    if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
+      return res.status(403).json({ error: 'حالة الاتصال للسواقين بس، فعّل وضع السائق الأول' });
+    }
+    if (typeof req.body?.online !== 'boolean') {
+      return res.status(400).json({ error: 'حالة الاتصال مش صحيحة' });
+    }
+    const user = await one(
+      'UPDATE users SET driver_online = $1 WHERE id = $2 RETURNING *',
+      [req.body.online, req.user.id],
+    );
+    return res.json({
+      ok: true, user: publicUser(user), driver_online: req.body.online,
+      message: req.body.online ? 'انت متصل وبتستقبل طلبات' : 'انت غير متصل ومش هتوصلك طلبات جديدة',
     });
   });
 
@@ -347,7 +442,7 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       [mode, req.user.id],
     );
     return res.json({
-      ok: true, token: signToken(user), user: publicUser(user),
+      ok: true, token: issue(res, user, req.sessionId), user: publicUser(user),
       message: mode === 'driver' ? 'أنت دلوقتي في وضع السائق' : 'رجعت لوضع الراكب',
     });
   });
