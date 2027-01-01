@@ -26,7 +26,8 @@ test('destination drag uses gray dotted line then glowing red line on release', 
   assert.match(app, /pointerup/);
   assert.match(css, /\.destination-pin/);
   assert.match(css, /\.pickup-pin/);
-  assert.match(css, /#ride \.map-base-layer \{[\s\S]*hue-rotate\(195deg\)/); // navy map from OSM tiles
+  assert.doesNotMatch(css, /map-base-layer|map-roads-layer|map-labels-layer/); // light original map, no dark filters
+  assert.doesNotMatch(app, /roadsPane|labelsPane/);
   assert.match(app, /tile\.openstreetmap\.org/);
   assert.doesNotMatch(app, /arcgisonline|World_Dark_Gray/); // Esri tiles missing at zoom 17 in Assiut
   assert.match(app, /route-glow-line/);
@@ -42,16 +43,12 @@ test('GPS start pin is always visible and no numbers on the map', () => {
   assert.doesNotMatch(css, /route-time-badge/); // no time/distance badge on the map
   assert.doesNotMatch(app, /showRouteBadge|routeBadge|walkingBadge/);
   assert.match(app, /info\.textContent = `المسافة:/); // time/distance stay in the request card
-  assert.match(css, /#ride \.leaflet-container \{ background: #173763; \}/); // navy background
-  assert.match(app, /createPane\('roadsPane'\)/);
-  assert.match(css, /\.leaflet-roads-pane \{ mix-blend-mode: lighten; \}/); // gray streets over navy
-  assert.match(css, /\.map-roads-layer \{[\s\S]*contrast\(2000%\)/); // streets extracted as gray
+  assert.match(css, /#ride \.leaflet-container \{ background: #eef3f0; \}/); // light map background
 });
 
-test('Arabic place labels stay readable over the dark map', () => {
-  assert.match(app, /createPane\('labelsPane'\)/);
-  assert.match(app, /className: 'map-labels-layer'/);
-  assert.match(app, /opacity: 0\.95/);
-  assert.match(css, /\.leaflet-labels-pane \{ mix-blend-mode: screen; \}/); // labels never dim streets
-  assert.match(css, /\.map-labels-layer \{[\s\S]*brightness\(70%\) contrast\(420%\)/); // names white, building numbers faded
+test('light original OSM map: streets and Arabic labels clear, no dark filters', () => {
+  assert.match(app, /tile\.openstreetmap\.org/);
+  assert.doesNotMatch(css, /hue-rotate\(195deg\)|contrast\(2000%\)|contrast\(420%\)/);
+  assert.match(css, /#ride \.leaflet-control-attribution \{ background: rgba\(255,255,255,\.82\)/);
+  assert.match(app, /destination-pin|setDestination/);
 });

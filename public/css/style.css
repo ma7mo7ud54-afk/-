@@ -497,34 +497,12 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
   border-top-color: #fff; border-bottom: 0;
 }
 .destination-pin.dragging { scale: 1.18; }
-/* توهج المسار الأحمر على الخريطة الداكنة */
-#ride .route-glow-line { filter: drop-shadow(0 0 7px rgba(232,17,45,.85)); }
-#ride .route-main-line { filter: drop-shadow(0 0 4px rgba(232,17,45,.8)); }
-#ride .leaflet-container { background: #173763; }
-/* الأساس الكحلي من بلاطات OSM: قلب ألوان بفلتر عتبة حاد (سطوع
-   منخفض + تباين عالي) بيطفي أرقام المباني والتفاصيل الرمادية، ثم
-   رفع ظلال وتلوين sepia/hue بيخلي الخلفية كحلي غامق واضح.
-   الشوارع والأسماء من طبقتين فوقه. */
-#ride .map-base-layer {
-  filter: grayscale(100%) invert(100%) brightness(62%) contrast(190%) brightness(135%) contrast(80%) sepia(85%) hue-rotate(195deg) saturate(300%);
-}
-/* طبقة الشوارع: فلتر عتبة حاد بيستخرج الشوارع البيضاء والصفراء بس
-   ويرجعها رمادية، ومزج lighten على الـpane بيحطها فوق الأساس
-   الكحلي من غير ما يبهّت الأسماء أو يفتّح الخلفية. */
-#ride .leaflet-roads-pane { mix-blend-mode: lighten; }
-#ride .map-roads-layer {
-  filter: brightness(50.5%) contrast(2000%) grayscale(100%) brightness(50%);
-}
-/* طبقة الأسماء العربية: فلتر عتبة (سطوع منخفض + تباين عالي) بيبرز
-   الأسماء الداكنة أصلًا كأبيض مقروء وبيطفي أرقام المباني الرمادية
-   الصغيرة، ومزج screen على الـpane بيخلي خلفيتها السوداء شفافة فما
-   تطفيش الشوارع الرمادية تحتها. الشفافية من خيار opacity في Leaflet. */
-#ride .leaflet-labels-pane { mix-blend-mode: screen; }
-#ride .map-labels-layer {
-  filter: grayscale(100%) invert(100%) brightness(70%) contrast(420%);
-}
-#ride .leaflet-control-attribution { background: rgba(16,17,20,.72); color: #9aa0a6; }
-#ride .leaflet-control-attribution a { color: #c7ccd1; }
+/* المسار الأحمر واضح فوق الخريطة الفاتحة الأصلية */
+#ride .route-glow-line { filter: drop-shadow(0 1px 3px rgba(232,17,45,.45)); }
+#ride .route-main-line { filter: drop-shadow(0 1px 2px rgba(232,17,45,.4)); }
+#ride .leaflet-container { background: #eef3f0; }
+#ride .leaflet-control-attribution { background: rgba(255,255,255,.82); color: #5f6368; }
+#ride .leaflet-control-attribution a { color: #3c4043; }
 #ride #map { touch-action: none; cursor: crosshair; }
 
 .rider-sheet {
@@ -1346,4 +1324,186 @@ html[data-expansion-theme="dark"] .home-wallet-card #walletBalance { color: #ff8
   .home-dashboard { grid-template-columns: minmax(0, 1fr); }
   .home-card-wide { grid-column: auto; }
   .home-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ===== شريط التنقل السفلي الاحترافي (بعد تسجيل الدخول) =====
+   شريط عائم زجاجي كحلي غامق بهوية سكة، أيقونات خطية راقية،
+   وزر «اطلب مشوار» أحمر متدرج بارز في النص. */
+.sikka-bottom-nav {
+  position: fixed; z-index: 850;
+  left: 50%; transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  width: min(560px, calc(100vw - 20px));
+  display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom) * 0);
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgba(16,28,54,.92), rgba(9,16,34,.94));
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 18px 44px rgba(7,12,28,.42), inset 0 1px 0 rgba(255,255,255,.12);
+  animation: sikka-bottom-nav-in .35s cubic-bezier(.22,.9,.32,1);
+}
+.sikka-bottom-nav[hidden] { display: none; }
+@keyframes sikka-bottom-nav-in {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+/* مؤشر نشط بينزلق ورا الزر المختار (مكانه بيتحسب في app.js) */
+.sikka-bottom-nav-indicator {
+  position: absolute; top: 8px; bottom: 8px; left: 0; width: 0;
+  border-radius: 18px; pointer-events: none; opacity: 0;
+  background: linear-gradient(160deg, rgba(232,17,45,.22), rgba(232,17,45,.1));
+  box-shadow: inset 0 0 0 1px rgba(255,92,122,.28);
+  transition: transform .38s cubic-bezier(.22,.9,.28,1.08), width .38s cubic-bezier(.22,.9,.28,1.08), opacity .25s ease;
+}
+.sikka-bottom-nav-indicator.visible { opacity: 1; }
+.sikka-bottom-nav-item {
+  position: relative; z-index: 1; min-height: 56px; border: 0; background: transparent;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  gap: 3px; padding: 6px 2px 4px; cursor: pointer; font: inherit;
+  color: #9fb0cc; border-radius: 18px;
+  transition: color .28s ease, transform .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.sikka-bottom-nav-item:hover { color: #d7e2f5; }
+.sikka-bottom-nav-item:active { transform: scale(.93); }
+.sikka-bottom-nav-item.nav-pressed .sikka-bottom-nav-icon { animation: sikka-nav-pop .4s cubic-bezier(.22,.9,.28,1.4); }
+@keyframes sikka-nav-pop {
+  0% { transform: scale(.82) translateY(1px); }
+  55% { transform: scale(1.14) translateY(-3px); }
+  100% { transform: scale(1) translateY(-2px); }
+}
+.sikka-bottom-nav-item:focus-visible { outline: 2px solid #ff5c7a; outline-offset: 2px; }
+.sikka-bottom-nav-icon {
+  display: grid; place-items: center; width: 40px; height: 30px; border-radius: 999px;
+  transition: background .28s ease, transform .32s cubic-bezier(.22,.9,.28,1.25);
+}
+.sikka-bottom-nav-label { transition: transform .32s cubic-bezier(.22,.9,.28,1.25), color .28s ease; }
+.sikka-bottom-nav-item.active .sikka-bottom-nav-label { transform: translateY(-1px); }
+.sikka-bottom-nav-icon svg {
+  width: 24px; height: 24px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.sikka-bottom-nav-label { font-size: 11.5px; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.sikka-bottom-nav-item.active { color: #ff4d6d; }
+.sikka-bottom-nav-item.active .sikka-bottom-nav-icon {
+  transform: translateY(-2px) scale(1.06);
+}
+.sikka-bottom-nav-item::after {
+  content: ''; position: absolute; bottom: 0; left: 50%;
+  width: 18px; height: 3px; border-radius: 99px; opacity: 0;
+  transform: translateX(-50%) scaleX(.3);
+  background: linear-gradient(90deg, #ff2d4d, #ff7a5c);
+  transition: opacity .3s ease, transform .34s cubic-bezier(.22,.9,.28,1.25);
+}
+.sikka-bottom-nav-item.active::after { opacity: 1; transform: translateX(-50%) scaleX(1); }
+.sikka-bottom-nav-center { color: #d7e2f5; }
+.sikka-bottom-nav-center-btn {
+  display: grid; place-items: center; width: 58px; height: 58px; margin-top: -30px;
+  border-radius: 50%; color: #fff;
+  background: linear-gradient(145deg, #ff2d4d, #c40e2e 70%);
+  border: 3px solid rgba(255,255,255,.92);
+  box-shadow: 0 12px 28px rgba(232,17,45,.5), inset 0 1px 0 rgba(255,255,255,.45);
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+.sikka-bottom-nav-center-btn img.sikka-car-photo {
+  width: 52px; height: auto; display: block; object-fit: contain;
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,.38));
+  pointer-events: none; user-select: none; -webkit-user-drag: none;
+}
+.sikka-bottom-nav-center:hover .sikka-bottom-nav-center-btn { transform: translateY(-2px) scale(1.04); }
+.sikka-bottom-nav-center:active .sikka-bottom-nav-center-btn { transform: translateY(0) scale(.94); }
+.sikka-bottom-nav-center.nav-pressed .sikka-bottom-nav-center-btn { animation: sikka-nav-center-pop .42s cubic-bezier(.22,.9,.28,1.35); }
+.sikka-bottom-nav-center.nav-pressed img.sikka-car-photo { animation: sikka-car-drive .42s cubic-bezier(.22,.9,.32,1); }
+@keyframes sikka-nav-center-pop {
+  0% { transform: scale(.9); }
+  55% { transform: scale(1.09) translateY(-3px); }
+  100% { transform: scale(1); }
+}
+@keyframes sikka-car-drive {
+  0% { transform: translateX(0); }
+  45% { transform: translateX(-4px) rotate(-1.5deg); }
+  100% { transform: translateX(0); }
+}
+.sikka-bottom-nav-center.active { color: #ff8fa3; }
+.sikka-bottom-nav-center.active .sikka-bottom-nav-center-btn {
+  box-shadow: 0 14px 34px rgba(232,17,45,.68), 0 0 0 6px rgba(232,17,45,.2), inset 0 1px 0 rgba(255,255,255,.45);
+}
+.sikka-bottom-nav-center.active::after { display: none; }
+/* مساحة أمان: المحتوى ما يتغطاش بالشريط */
+body.sikka-has-bottom-nav .app {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}
+/* شاشة الخريطة: اللوحة السفلية فوق الشريط، والخريطة زي ما هي */
+body.sikka-has-bottom-nav .rider-sheet {
+  bottom: calc(102px + env(safe-area-inset-bottom));
+  max-height: min(48dvh, 500px);
+}
+body.sikka-has-bottom-nav #ride.map-pressed .rider-sheet {
+  transform: translateY(calc(100% + 120px));
+}
+@media (min-width: 768px) {
+  .sikka-bottom-nav {
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    width: min(720px, calc(100vw - 40px));
+    padding: 12px 22px;
+    border-radius: 32px;
+    column-gap: 10px;
+  }
+  .sikka-bottom-nav-indicator { top: 12px; bottom: 12px; border-radius: 22px; }
+  .sikka-bottom-nav-item { min-height: 68px; gap: 5px; padding: 8px 6px 6px; border-radius: 22px; }
+  .sikka-bottom-nav-icon { width: 54px; height: 38px; }
+  .sikka-bottom-nav-icon svg { width: 30px; height: 30px; }
+  .sikka-bottom-nav-label { font-size: 14px; }
+  .sikka-bottom-nav-center-btn { width: 76px; height: 76px; margin-top: -42px; border-width: 4px; }
+  .sikka-bottom-nav-center-btn img.sikka-car-photo { width: 68px; }
+  body.sikka-has-bottom-nav .app {
+    padding-bottom: calc(148px + env(safe-area-inset-bottom));
+  }
+  body.sikka-has-bottom-nav #ride.rider-screen.active {
+    padding-bottom: calc(132px + env(safe-area-inset-bottom));
+  }
+  body.sikka-has-bottom-nav .rider-sheet {
+    bottom: auto; max-height: none;
+  }
+}
+@media (min-width: 1280px) {
+  .sikka-bottom-nav {
+    width: min(920px, calc(100vw - 64px));
+    padding: 14px 34px;
+    border-radius: 36px;
+    column-gap: 18px;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  .sikka-bottom-nav-item { min-height: 78px; gap: 6px; }
+  .sikka-bottom-nav-icon { width: 64px; height: 44px; }
+  .sikka-bottom-nav-icon svg { width: 34px; height: 34px; }
+  .sikka-bottom-nav-label { font-size: 15.5px; }
+  .sikka-bottom-nav-center-btn { width: 88px; height: 88px; margin-top: -50px; }
+  .sikka-bottom-nav-center-btn img.sikka-car-photo { width: 80px; }
+  body.sikka-has-bottom-nav .app {
+    padding-bottom: calc(170px + env(safe-area-inset-bottom));
+  }
+}
+.wallet-card-highlight {
+  outline: 3px solid rgba(232,17,45,.65); outline-offset: 3px;
+  transition: outline-color .3s ease;
+}
+/* انتقال ناعم بين الأقسام عند التنقل من الشريط السفلي */
+.screen.screen-enter:not(.rider-screen) { animation: sikka-screen-in .34s cubic-bezier(.22,.9,.32,1); }
+.screen.rider-screen.screen-enter { animation: sikka-screen-fade .3s ease; }
+@keyframes sikka-screen-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sikka-screen-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sikka-bottom-nav, .screen.screen-enter,
+  .sikka-bottom-nav-item.nav-pressed .sikka-bottom-nav-icon,
+  .sikka-bottom-nav-center.nav-pressed .sikka-bottom-nav-center-btn,
+  .sikka-bottom-nav-center.nav-pressed img.sikka-car-photo { animation: none; }
+  .sikka-bottom-nav-item, .sikka-bottom-nav-icon, .sikka-bottom-nav-label,
+  .sikka-bottom-nav-center-btn, .sikka-bottom-nav-indicator,
+  .sikka-bottom-nav-item::after { transition: none; }
 }

@@ -8,14 +8,123 @@ let eventSource = null;
 let eventReconnectTimer = null;
 
 // ---------- التنقل بين الشاشات ----------
+let bottomNavWalletActive = false;
 function showScreen(id) {
   // أي تنقل فعلي ينهي حالة استعادة الجلسة ويخفي شاشة الانتظار
   document.documentElement.classList.remove('sikka-restoring');
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
+  const previous = document.querySelector('.screen.active');
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active', 'screen-enter'));
+  const next = document.getElementById(id);
+  next.classList.add('active');
+  // انتقال ناعم خفيف عند تغيير القسم فعلًا (بيتلغي مع تقليل الحركة في CSS)
+  if (previous && previous !== next) {
+    void next.offsetWidth;
+    next.classList.add('screen-enter');
+  }
   window.scrollTo(0, 0);
+  if (id !== 'home') bottomNavWalletActive = false;
+  updateBottomNav(id);
   if (id === 'ride') setTimeout(initRideMap, 50);
 }
+
+// ---------- شريط التنقل السفلي (بعد تسجيل الدخول فقط) ----------
+const BOTTOM_NAV_HIDDEN_SCREENS = new Set([
+  'landing', 'welcome', 'register', 'login', 'forgotPassword',
+  'resetPassword', 'verify', 'sharedRide',
+]);
+const BOTTOM_NAV_ACTIVE_BY_SCREEN = {
+  home: 'home',
+  rides: 'rides', history: 'rides', driverRides: 'rides', track: 'rides',
+  ride: 'ride', drivers: 'ride',
+  accountPage: 'account', settings: 'account',
+};
+function updateBottomNav(screenId) {
+  const nav = document.getElementById('sikkaBottomNav');
+  if (!nav) return;
+  const id = screenId || document.querySelector('.screen.active')?.id;
+  const visible = Boolean(window.currentUser) && !BOTTOM_NAV_HIDDEN_SCREENS.has(id);
+  nav.hidden = !visible;
+  document.body.classList.toggle('sikka-has-bottom-nav', visible);
+  if (!visible) return;
+  const active = bottomNavWalletActive && id === 'home'
+    ? 'wallet'
+    : BOTTOM_NAV_ACTIVE_BY_SCREEN[id];
+  let activeItem = null;
+  nav.querySelectorAll('[data-bottom-nav]').forEach((item) => {
+    const isActive = item.dataset.bottomNav === active;
+    item.classList.toggle('active', isActive);
+    if (isActive) { item.setAttribute('aria-current', 'page'); activeItem = item; }
+    else item.removeAttribute('aria-current');
+  });
+  moveBottomNavIndicator(nav, activeItem);
+}
+// مؤشر نشط بينزلق بسلاسة ورا الزر المختار بدل ما يظهر ويختفي فجأة
+function moveBottomNavIndicator(nav, item) {
+  const indicator = nav.querySelector('.sikka-bottom-nav-indicator');
+  if (!indicator) return;
+  if (!item || item.classList.contains('sikka-bottom-nav-center')) {
+    indicator.classList.remove('visible');
+    return;
+  }
+  const navRect = nav.getBoundingClientRect();
+  const itemRect = item.getBoundingClientRect();
+  if (!itemRect.width) { indicator.classList.remove('visible'); return; }
+  indicator.style.width = `${itemRect.width}px`;
+  indicator.style.transform = `translateX(${itemRect.left - navRect.left}px)`;
+  indicator.classList.add('visible');
+}
+window.addEventListener('resize', () => {
+  const nav = document.getElementById('sikkaBottomNav');
+  if (nav && !nav.hidden) moveBottomNavIndicator(nav, nav.querySelector('[data-bottom-nav].active'));
+});
+window.updateSikkaBottomNav = updateBottomNav;
+
+document.getElementById('sikkaBottomNav')?.addEventListener('click', (e) => {
+  const item = e.target.closest('[data-bottom-nav]');
+  if (!item || !window.currentUser) return;
+  const target = item.dataset.bottomNav;
+  // نبضة ضغط لطيفة على الزر (والعربية في زر النص بتتحرك حركة خفيفة)
+  item.classList.remove('nav-pressed');
+  void item.offsetWidth;
+  item.classList.add('nav-pressed');
+  setTimeout(() => item.classList.remove('nav-pressed'), 450);
+  bottomNavWalletActive = target === 'wallet';
+  if (typeof window.closeDrawer === 'function') window.closeDrawer();
+  if (target === 'home') {
+    showScreen('home');
+  } else if (target === 'rides') {
+    if (window.currentUser.role === 'driver') {
+      showScreen('driverRides');
+      if (typeof loadDriverRides === 'function') setTimeout(loadDriverRides, 50);
+    } else {
+      showScreen('rides');
+      if (typeof loadRides === 'function') setTimeout(loadRides, 50);
+    }
+  } else if (target === 'ride') {
+    if (window.currentUser.role === 'driver') {
+      showScreen('drivers');
+      if (typeof loadAvailableRides === 'function') setTimeout(loadAvailableRides, 50);
+    } else {
+      showScreen('ride');
+    }
+  } else if (target === 'wallet') {
+    showScreen('home');
+    if (typeof loadWallet === 'function') loadWallet();
+    // المحفظة كارت داخل الرئيسية: ننزل له ونبرزه لحظة بدل ما نخفيه تحت الشريط
+    setTimeout(() => {
+      const card = document.getElementById('walletCard');
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('wallet-card-highlight');
+      void card.offsetWidth;
+      card.classList.add('wallet-card-highlight');
+      setTimeout(() => card.classList.remove('wallet-card-highlight'), 1600);
+    }, 60);
+  } else if (target === 'account') {
+    if (typeof window.openSikkaAccount === 'function') window.openSikkaAccount();
+    else showScreen('settings');
+  }
+});
 
 document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-go]');
@@ -26,6 +135,7 @@ document.addEventListener('click', (e) => {
       const radio = document.querySelector(`#registerForm input[name="role"][value="${target.dataset.registerRole}"]`);
       if (radio) radio.checked = true;
     }
+    bottomNavWalletActive = false;
     showScreen(target.dataset.go);
   }
 });
@@ -979,45 +1089,11 @@ function initRideMap() {
   }
 
   map = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView([27.18, 31.18], 13);
-  // خريطة كحلي بشوارع رمادية وأسماء عربية بيضاء من بلاطات OSM نفسها
-  // بثلاث طبقات فوق بعض (نفس الرابط فالمتصفح بيجيب البلاطة مرة واحدة
-  // من الكاش): بلاطات Esri الداكنة كانت بترجع «Map data not yet
-  // available» عند زوم 17 في أسيوط، وCARTO بقت بعلامة مائية بمفتاح
-  // API، أما OSM فمتاحة ومختبرة عند زوم 12–17 في أسيوط.
-  // 1) الأساس: قلب ألوان بفلتر عتبة حاد ورفع ظلال وتلوين كحلي،
-  //    فالخلفية تبقى كحلي غامق والأرقام الصغيرة تنطفي.
-  const osmTiles = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-  L.tileLayer(osmTiles, {
+  // الخريطة الفاتحة الأصلية: بلاطات OSM العادية من غير أي فلاتر غامقة،
+  // الشوارع وأسماء الأماكن واضحة زي ما هي للعميل.
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    className: 'map-base-layer',
     attribution: '&copy; OpenStreetMap contributors',
-  }).addTo(map);
-  // 2) الشوارع: فلتر عتبة بيستخرج الشوارع البيضاء والصفراء بس كرمادي،
-  //    ومزج lighten بيخليها فوق الأساس الكحلي من غير ما يبهّت الأسماء.
-  if (!map.getPane('roadsPane')) {
-    map.createPane('roadsPane');
-    map.getPane('roadsPane').style.zIndex = 250;
-    map.getPane('roadsPane').style.pointerEvents = 'none';
-  }
-  L.tileLayer(osmTiles, {
-    maxZoom: 19,
-    pane: 'roadsPane',
-    className: 'map-roads-layer',
-    opacity: 0.9,
-  }).addTo(map);
-  // 3) الأسماء العربية: فلتر عتبة أبيض عالي التباين بيبرز أسماء
-  //    الشوارع والأماكن وبيطفي أرقام المباني، ومزج screen بيخلي
-  //    خلفيتها السوداء شفافة. تحت المسار والدبابيس.
-  if (!map.getPane('labelsPane')) {
-    map.createPane('labelsPane');
-    map.getPane('labelsPane').style.zIndex = 260;
-    map.getPane('labelsPane').style.pointerEvents = 'none';
-  }
-  L.tileLayer(osmTiles, {
-    maxZoom: 19,
-    pane: 'labelsPane',
-    className: 'map-labels-layer',
-    opacity: 0.95,
   }).addTo(map);
   observeRideMapSize();
   refreshRideMapSize();
