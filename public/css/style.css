@@ -1567,3 +1567,11 @@ body.sikka-has-bottom-nav #ride.map-pressed .rider-sheet {
   .sikka-bottom-nav-center-btn, .sikka-bottom-nav-indicator,
   .sikka-bottom-nav-item::after { transition: none; }
 }
+
+/* فقاعة التواصل مع الأدمن */
+.admin-contact-bubble{position:fixed;inset-inline-start:14px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:940;border:0;border-radius:999px;padding:11px 16px;background:linear-gradient(135deg,#e11d48,#9f1239);color:#fff;font:inherit;font-weight:700;font-size:14px;box-shadow:0 10px 28px rgba(159,18,57,.45);cursor:pointer}
+.admin-contact-bubble:active{transform:scale(.97)}
+
+/* فصل الواجهات حسب الدور: السائق ما يشوفش حاجات العميل والعكس */
+body[data-sikka-role="rider"] [data-role-only="driver"],
+body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}

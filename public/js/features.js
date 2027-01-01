@@ -2643,7 +2643,7 @@
 
       <div id="acctLoadState"></div>
       <nav class="section-chips acct-links" aria-label="وظائف حسابي">
-        <button type="button" data-drawer-action="saved">أماكن محفوظة</button>
+        <button type="button" data-drawer-action="saved" data-role-only="rider">أماكن محفوظة</button>
         <button type="button" data-drawer-action="notifications">الإشعارات</button>
         <button type="button" data-drawer-action="safety">الأمان</button>
         <button type="button" data-drawer-action="support">الدعم</button>
@@ -2671,7 +2671,7 @@
         <input id="acctCameraInput" type="file" accept="image/*" capture="user" hidden>
       </section>
 
-      <section class="acct-card" aria-label="طريقة الكسب">
+      <section class="acct-card" aria-label="طريقة الكسب" data-role-only="driver">
         <h3>إزاي عايز تكسب معانا؟</h3>
         <p class="feat-note">اختار نوع المشاوير اللي تستقبلها كسواق، تقدر تفعّل الاتنين مع بعض.</p>
         <div class="acct-type-grid">
@@ -2726,7 +2726,7 @@
           <label class="feat-span-2">الاسم بالكامل
             <input id="acctFullName" type="text" maxlength="80" autocomplete="name" required placeholder="اسمك زي ما هيظهر للسواقين والركاب">
           </label>
-          <div class="feat-span-2 acct-vehicle" id="acctVehicleBox">
+          <div class="feat-span-2 acct-vehicle" id="acctVehicleBox" data-role-only="driver">
             <h4>بيانات العربية</h4>
             <div class="feat-form">
               <label>موديل العربية
@@ -2816,8 +2816,13 @@
       </section>
 
       <section class="acct-card" aria-label="تغيير كلمة المرور">
-        <h3>تغيير كلمة المرور</h3>
-        <p class="feat-note">هنبعت كود تأكيد على إيميلك، وبعدها اختار كلمة مرور جديدة.</p>
+        <h3>كلمة المرور</h3>
+        <p class="feat-note">كلمة مرورك الحالية: <bdi dir="ltr">••••••••</bdi> — محفوظة مشفّرة على السيرفر ومحدش يقدر يشوفها، ولا حتى الأدمن.</p>
+        <div class="acct-code-actions">
+          <button class="feat-btn" type="button" id="acctShowPassword">إظهار كلمة المرور الحالية</button>
+          <button class="feat-btn feat-btn-primary" type="button" id="acctChangePasswordByEmail">تغيير كلمة المرور عن طريق كود الإيميل</button>
+        </div>
+        <p class="feat-note">هنبعت كود تأكيد على إيميلك باسم Sikka، وبعدها اختار كلمة مرور جديدة تعرفها.</p>
         <form class="feat-form" id="acctPasswordCodeForm">
           <label class="feat-span-2">إيميل حسابك
             <input id="acctPasswordEmail" type="email" autocomplete="email" placeholder="example@mail.com" dir="ltr">
@@ -2907,6 +2912,16 @@
     acct('acctPasswordCodeForm').addEventListener('submit', (event) => { event.preventDefault(); sendPasswordCode(event); });
     acct('acctPasswordForm').addEventListener('submit', submitNewPassword);
     acct('acctResendPassword').addEventListener('click', () => sendPasswordCode(null, true));
+    acct('acctShowPassword').addEventListener('click', () => {
+      // كلمة المرور محفوظة bcrypt hash: مستحيل إظهارها حتى بعد كود الإيميل.
+      // البديل الآمن: كود إيميل باسم المنصة وتعيين كلمة مرور جديدة معروفة.
+      setAcctMsg('acctPasswordMsg', 'لأمانك كلمة المرور الحالية محفوظة مشفّرة ومش بتتخزن صريحة، فمحدش يقدر يظهرها ولا حتى الأدمن. هنبعتلك كود على إيميلك باسم Sikka عشان تعيّن كلمة مرور جديدة تعرفها.', false);
+      sendPasswordCode(null, false);
+    });
+    acct('acctChangePasswordByEmail').addEventListener('click', () => {
+      acct('acctPasswordEmail').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      sendPasswordCode(null, false);
+    });
 
     // عين كلمة المرور بتشتغل بـdelegation واحدة في app.js لكل الخانات.
     acct('acctLogout').addEventListener('click', accountLogout);
@@ -2984,7 +2999,7 @@
     acct('acctDeletePhoto').hidden = !accountState.avatar;
 
     const meta = [
-      user.role === 'driver' || user.is_driver ? 'سواق على Sikka' : 'راكب على Sikka',
+      user.role === 'driver' ? 'سواق على Sikka' : 'عميل على Sikka',
       accountState.city ? 'مدينتك: ' + accountState.city : '',
       user.email || '',
       user.phone || '',
@@ -2999,7 +3014,8 @@
 
     acct('acctTypeCity').checked = accountState.driverTypes.includes('city');
     acct('acctTypeIntercity').checked = accountState.driverTypes.includes('intercity');
-    const isDriver = Boolean(user.is_driver || user.role === 'driver');
+    const isDriver = user.role === 'driver';
+    document.body.dataset.sikkaRole = isDriver ? 'driver' : user.role === 'admin' ? 'admin' : 'rider';
     acct('acctActivation').hidden = isDriver;
 
     acct('acctCityCurrent').textContent = accountState.city || 'لسه مخترتش مدينة';

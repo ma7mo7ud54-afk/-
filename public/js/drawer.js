@@ -69,14 +69,16 @@
       const starSpan = document.createElement('span');
       starSpan.textContent = stars(profile.rating) + ' ';
       const value = document.createElement('b');
+      const isDriverMode = profile.user.role === 'driver';
       value.textContent = [
-        profile.rating == null ? 'سواق: لا تقييمات' : `سواق ${Number(profile.rating).toFixed(2)} (${profile.ratings_count})`,
-        profile.rider_rating == null ? 'راكب: لا تقييمات' : `راكب ${Number(profile.rider_rating).toFixed(2)} (${profile.rider_ratings_count})`,
-        profile.driver_verified ? '✓ موثّق' : null,
-        profile.loyalty_points ? `${profile.loyalty_points} نقطة` : null,
+        isDriverMode
+          ? (profile.rating == null ? 'سواق: لا تقييمات' : `سواق ${Number(profile.rating).toFixed(2)} (${profile.ratings_count})`)
+          : (profile.rider_rating == null ? 'عميل: لا تقييمات' : `عميل ${Number(profile.rider_rating).toFixed(2)} (${profile.rider_ratings_count})`),
+        isDriverMode && profile.driver_verified ? '✓ موثّق' : null,
+        !isDriverMode && profile.loyalty_points ? `${profile.loyalty_points} نقطة` : null,
       ].filter(Boolean).join(' • ');
       ratingEl.append(starSpan, value);
-      const trips = (profile.rider_trips || 0) + (profile.driver_trips || 0);
+      const trips = profile.user.role === 'driver' ? (profile.driver_trips || 0) : (profile.rider_trips || 0);
       document.getElementById('drawerTrips').textContent =
         `${trips} رحلة مكتملة • ${profile.user.role === 'driver' ? 'وضع السائق' : 'وضع الراكب'}`;
       window.updateNotifBadge(profile.unread_notifications);

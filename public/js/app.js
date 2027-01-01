@@ -715,6 +715,7 @@ function disconnectEvents() {
 
 function showHome(user) {
   window.currentUser = user;
+  document.body.dataset.sikkaRole = user.role === 'driver' ? 'driver' : user.role === 'admin' ? 'admin' : 'rider';
   const welcomeName = document.getElementById('welcomeName');
   if (welcomeName) welcomeName.textContent = `أهلاً يا ${user.full_name || ''}`;
   const roleText = document.getElementById('roleText');
@@ -734,6 +735,7 @@ async function logout() {
   disconnectEvents();
   const token = localStorage.getItem(TOKEN_KEY);
   window.currentUser = null;
+  delete document.body.dataset.sikkaRole;
   localStorage.removeItem(TOKEN_KEY);
   showScreen('landing');
   // إلغاء الجلسة على السيرفر ومسح كوكي التحديث، فالتوكن القديم ما يرجعش.
@@ -818,15 +820,27 @@ document.getElementById('landingInstallBtn')?.addEventListener('click', () => {
   else showToast('لتثبيت Sikka: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
 });
 
+// فقاعة التواصل مع الأدمن: تفتح محادثة الدعم اللي الأدمن بيرد منها.
+document.getElementById('adminContactBubble')?.addEventListener('click', async () => {
+  if (!window.currentUser) {
+    showToast('سجّل دخولك الأول عشان تتواصل مع الأدمن.');
+    showScreen('login');
+    return;
+  }
+  await loadSikkaSecondary();
+  if (typeof window.openSikkaDrawerAction === 'function') window.openSikkaDrawerAction('support');
+  else showScreen('support');
+});
+
 // ---------- تحميل أسرع: الأساسي أولًا والثانوي عند الحاجة/الخمول ----------
 // شاشة الدخول والاستعادة تحتاج app.js فقط. باقي الملفات (~620KB قبل الضغط)
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'js/rides.js?v=52', 'js/driver.js?v=52', 'js/admin.js?v=52', 'js/drawer.js?v=52',
-  'js/features.js?v=52', 'js/pwa.js?v=52', 'js/growth.js?v=52', 'js/expansion.js?v=52',
-  'js/home-dashboard.js?v=52', 'js/simple-ui.js?v=52', 'js/notification-sound.js?v=52',
+  'js/rides.js?v=53', 'js/driver.js?v=53', 'js/admin.js?v=53', 'js/drawer.js?v=53',
+  'js/features.js?v=53', 'js/pwa.js?v=53', 'js/growth.js?v=53', 'js/expansion.js?v=53',
+  'js/home-dashboard.js?v=53', 'js/simple-ui.js?v=53', 'js/notification-sound.js?v=53',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {
