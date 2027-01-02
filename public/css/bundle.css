@@ -1938,6 +1938,12 @@ body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
   .mobile-rating-star span{font-size:36px}
 }
 
+/* أيقونة الحقائب جنب السيارة في زر بين المدن بشاشة طلب المشوار */
+.ride-intercity-icons{display:flex;align-items:center;justify-content:center;gap:2px;width:min(154px,100%);height:54px;flex:0 0 54px;pointer-events:none}
+.ride-intercity-icons .ride-car-slot{width:min(104px,72%);height:54px;flex:0 1 104px}
+.ride-bags-icon{width:42px;height:37px;object-fit:contain;display:block;flex:0 0 auto}
+@media(max-width:767px){.ride-intercity-icons{height:34px;flex-basis:34px}.ride-intercity-icons .ride-car-slot{height:34px;flex-basis:88px}.ride-bags-icon{width:31px;height:27px}}
+
 /* ===== growth.css ===== */
 /* Sikka growth: banners, services hub, empty states, admin growth.
    Identity: black / red, RTL, mobile-first. All classes prefixed growth-. */
@@ -5246,3 +5252,8 @@ body.sikka-drawer-open .sikka-bottom-nav { visibility: hidden; pointer-events: n
 
 /* أيقونة واتساب اللي بعتها المستخدم لأزرار المشاركة/التواصل */
 .drawer-social .whatsapp-share-icon{width:31px;height:31px;object-fit:contain;display:block;filter:drop-shadow(0 2px 5px rgba(37,211,102,.35))}
+
+/* أيقونة الحقائب جنب السيارة في زر بين المدن بالرئيسية */
+.home-service-icon.home-service-icon-intercity{width:78px;display:flex;align-items:center;justify-content:center;gap:2px;padding:0 5px}
+.home-service-icon-intercity .home-service-sedan-icon{width:41px;max-height:30px;flex:0 1 auto}
+.home-service-bags-icon{width:29px;height:26px;object-fit:contain;display:block;flex:0 0 auto}

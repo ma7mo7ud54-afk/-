@@ -7,7 +7,7 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v66';
+var CACHE_VERSION = 'v67';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 /* إصدار واحد بس يتفعّل إجباريًا: الموبايل اللي علق على نسخة قديمة
    وما شافش بانر التحديث يستلم v66 أول ما يفتح أو يرجع للتطبيق، من
@@ -19,6 +19,7 @@ var FORCE_ACTIVATE_VERSION = 'v66';
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'أيقونة الحقائب بقت جنب أيقونة السيارة في زر «بين المدن» في الرئيسية وشاشة طلب المشوار.',
   'العناوين بقت حقيقية بأسماء الشوارع والأحياء والمدن بدل «موقعي الحالي» و«وجهة محددة من الخريطة» في الطلب والرحلات والتفاصيل والأدمن والطباعة.',
   'إصلاح تفعيل الإشعارات على الموبايل: التفعيل يتم مرة واحدة من غير تكرار الرسالة، والاشتراك القديم بيتصلّح تلقائيًا.',
   'إرسال التحديث للموبايل فعليًا: النسخة دي تتفعّل لوحدها على الجهاز العالق على نسخة قديمة، ومدير التحديث بقى يتحمّل مبكرًا بدل انتظار الملفات الثانوية.',
@@ -50,13 +51,13 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=66',
-  '/js/app.js?v=66',
-  '/js/leaflet.js?v=66',
-  '/js/session-bootstrap.js?v=66',
-  '/js/pwa.js?v=66',
-  '/js/notification-sound.js?v=66',
-  '/js/landing-sounds.js?v=66',
+  '/css/bundle.css?v=67',
+  '/js/app.js?v=67',
+  '/js/leaflet.js?v=67',
+  '/js/session-bootstrap.js?v=67',
+  '/js/pwa.js?v=67',
+  '/js/notification-sound.js?v=67',
+  '/js/landing-sounds.js?v=67',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
