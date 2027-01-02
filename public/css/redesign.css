@@ -1167,3 +1167,33 @@ body{background:#f6f8fc}
   .commission-method-logo{height:30px;min-height:30px;padding:2px 4px;border-radius:7px}
   .commission-method-logo img{height:18px}
 }
+
+/* v96: إصلاح تداخل شعارات الدفع الثمانية فوق بعض وتغطيتها عنوان
+   «متاح التحويل من»: المستطيلات ثابتة ومتساوية على سطرين (4+4)،
+   والشعار محبوس جوّه مستطيله مهما كان مقاس صورته الأصلي. */
+#captainCommissionBody .commission-transfer-title{
+  position:relative;z-index:1;clear:both;margin:18px 0 10px;
+}
+#captainCommissionBody .commission-method-logos{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-rows:repeat(2,34px);grid-auto-rows:34px;
+  gap:6px;width:100%;box-sizing:border-box;
+}
+#captainCommissionBody .commission-method-logo{
+  display:flex;align-items:center;justify-content:center;
+  min-width:0;width:100%;height:34px;min-height:34px;max-height:34px;
+  box-sizing:border-box;overflow:hidden;padding:3px 5px;
+}
+#captainCommissionBody .commission-method-logo img{
+  display:block;width:auto;height:auto;
+  max-width:100%;max-height:22px;object-fit:contain;
+}
+@media (max-width:560px){
+  #captainCommissionBody .commission-method-logos{
+    grid-template-rows:repeat(2,30px);grid-auto-rows:30px;gap:5px;
+  }
+  #captainCommissionBody .commission-method-logo{
+    height:30px;min-height:30px;max-height:30px;padding:2px 4px;
+  }
+  #captainCommissionBody .commission-method-logo img{max-height:18px}
+}
