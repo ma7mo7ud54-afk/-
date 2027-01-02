@@ -1967,8 +1967,9 @@ body.sikka-has-bottom-nav #ride.map-pressed .rider-sheet {
 .admin-contact-bubble:active{transform:scale(.97)}
 
 /* فصل الواجهات حسب الدور: السائق ما يشوفش حاجات العميل والعكس */
-body[data-sikka-role="rider"] [data-role-only="driver"],
-body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
+body:not([data-sikka-role="driver"]) [data-role-only="driver"],
+body:not([data-sikka-role="rider"]) [data-role-only="rider"],
+body:not([data-sikka-role="admin"]) [data-role-only="admin"]{display:none!important}
 
 /* تقييم الكابتن: متوسطه قبل قبول العرض + نجوم وتعليق بعد الرحلة */
 .offer-driver-rating{display:inline-block;margin-top:4px;font-weight:800;color:#b45309}

@@ -788,13 +788,25 @@ window.authFetch = authFetch;
 
 
 // صفحة محفظة مستقلة تفتح من زر المحفظة في الشريط السفلي أو القائمة
-function openSikkaWallet() {
+async function openSikkaWallet() {
   // المحفظة مفتوحة لعمليات تحويل الفلوس (عمولة المنصة للسائق)،
   // ودفع المشاوير نفسه لسه كاش والدفع أونلاين قريبًا.
   bottomNavWalletActive = true;
   showScreen('walletPage');
-  if (window.currentUser?.role === 'driver' && typeof window.loadCaptainCommission === 'function') {
+  if (window.currentUser?.role !== 'driver') return;
+  // driver.js بيتحمّل ثانويًا؛ لو المحفظة اتفتحت قبله ما نسيبش
+  // «جاري حساب المستحق...» معلّقة، نستنى التحميل وبعدين نحسب.
+  if (typeof window.loadCaptainCommission !== 'function'
+      && typeof loadSikkaSecondary === 'function') {
+    await loadSikkaSecondary();
+  }
+  if (typeof window.loadCaptainCommission === 'function') {
     window.loadCaptainCommission();
+  } else {
+    const body = document.getElementById('captainCommissionBody');
+    if (body) {
+      body.innerHTML = '<p class="error">معرفناش نحمّل حساب المستحق دلوقتي، اقفل المحفظة وافتحها تاني.</p>';
+    }
   }
 }
 window.openSikkaWallet = openSikkaWallet;
@@ -1176,10 +1188,10 @@ document.getElementById('accountLockLogoutBtn')?.addEventListener('click', logou
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=93',
-  'js/rides.js?v=93', 'js/driver.js?v=93', 'js/admin.js?v=93', 'js/drawer.js?v=93',
-  'js/features.js?v=93', 'js/growth.js?v=93', 'js/expansion.js?v=93',
-  'js/home-dashboard.js?v=93', 'js/simple-ui.js?v=93',
+  'js/leaflet.js?v=94',
+  'js/rides.js?v=94', 'js/driver.js?v=94', 'js/admin.js?v=94', 'js/drawer.js?v=94',
+  'js/features.js?v=94', 'js/growth.js?v=94', 'js/expansion.js?v=94',
+  'js/home-dashboard.js?v=94', 'js/simple-ui.js?v=94',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

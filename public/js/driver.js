@@ -1196,11 +1196,19 @@ async function commissionProofDataUrl(file) {
   return dataUrl;
 }
 
+let captainCommissionSeq = 0;
 async function loadCaptainCommission() {
   const body = document.getElementById('captainCommissionBody');
   if (!body || window.currentUser?.role !== 'driver') return;
+  const seq = ++captainCommissionSeq;
+  body.innerHTML = '<p class="muted">جاري حساب المستحق...</p>';
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), 15000) : null;
   try {
-    const data = await window.authFetch('/api/driver/commission');
+    const data = await window.authFetch('/api/driver/commission',
+      controller ? { signal: controller.signal } : {});
+    if (seq !== captainCommissionSeq) return;
     const destinations = Array.isArray(data.destinations) ? data.destinations : [];
     const payments = Array.isArray(data.payments) ? data.payments : [];
     const statusText = { pending: 'قيد مراجعة الإدارة', approved: 'معتمد ومكتمل', rejected: 'مرفوض' };
@@ -1303,10 +1311,21 @@ async function loadCaptainCommission() {
       }
     });
   } catch (err) {
+    if (seq !== captainCommissionSeq) return;
     body.innerHTML = '';
     const p = document.createElement('p');
-    p.className = 'error'; p.textContent = err.message;
-    body.appendChild(p);
+    p.className = 'error';
+    p.textContent = err?.name === 'AbortError'
+      ? 'حساب المستحق أخد وقت طويل وماوصلش رد من السيرفر، جرّب تاني.'
+      : (err.message || 'معرفناش نحسب المستحق دلوقتي، جرّب تاني.');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-outline small';
+    retry.textContent = 'حاول تاني';
+    retry.addEventListener('click', () => loadCaptainCommission());
+    body.append(p, retry);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 window.loadCaptainCommission = loadCaptainCommission;

@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=93" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=93" />
+  <link rel="preload" as="style" href="css/bundle.css?v=94" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=94" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=93" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=94" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=93"></script>
+  <script src="js/session-bootstrap.js?v=94"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -580,6 +580,12 @@
           <div id="captainCommissionBody"><p class="muted">جاري حساب المستحق...</p></div>
         </article>
 
+        <article class="wallet-panel" data-role-only="admin" aria-label="عمليات التحويل">
+          <p class="home-kicker">عمليات التحويل</p>
+          <h3>انت داخل بحساب الإدارة</h3>
+          <p class="muted">القيمة المستحقة وعمليات تحويل عمولة المنصة بتظهر في محفظة حساب السائق بس، ومراجعة التحويلات واعتمادها من لوحة الإدارة.</p>
+        </article>
+
         <article class="wallet-panel" data-role-only="rider" aria-label="عمليات التحويل">
           <p class="home-kicker">عمليات التحويل</p>
           <h3>مفيش عمليات تحويل عليك</h3>
@@ -1079,9 +1085,9 @@
       <button type="button" id="accountLockLogoutBtn" class="btn-outline full">الخروج من المنصة</button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=93"></script>
-  <script defer src="js/success-check.js?v=93"></script>
-  <script defer src="js/notification-sound.js?v=93"></script>
-  <script defer src="js/app.js?v=93"></script>
+  <script defer src="js/pwa.js?v=94"></script>
+  <script defer src="js/success-check.js?v=94"></script>
+  <script defer src="js/notification-sound.js?v=94"></script>
+  <script defer src="js/app.js?v=94"></script>
 </body>
 </html>
