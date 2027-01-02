@@ -29,19 +29,33 @@
     page.dataset.simpleUi = '1';
     var sections = $all(':scope > .acct-card', page);
     if (sections.length < 4) return;
-    var labels = [
-      'صورتك وبياناتك الأساسية',
-      'اشتغل معانا وطريقة الكسب',
-      'مدينتك',
-      'تعديل بياناتي وجهة الطوارئ',
-      'الإيميل والموبايل',
-      'كلمة المرور'
-    ];
+    /* العنوان مربوط بهوية القسم نفسه، مش بترتيبه: إضافة قسم جديد
+       (زي تقييمات الركاب) ما تزحزحش عناوين باقي الأقسام ولا تكررها. */
+    function labelFor(section) {
+      var byId = {
+        acctDriverRatingCard: 'تقييمات الركاب ليك',
+        acctDataCard: 'تعديل بياناتي وجهة الطوارئ',
+        acctComplaintsCard: 'الشكاوى'
+      };
+      if (byId[section.id]) return byId[section.id];
+      var byAria = {
+        'تقييمات الركاب': 'تقييمات الركاب ليك',
+        'طريقة الكسب': 'اشتغل معانا وطريقة الكسب',
+        'المدينة': 'مدينتك',
+        'تعديل البيانات': 'تعديل بياناتي وجهة الطوارئ',
+        'تغيير الإيميل والموبايل': 'الإيميل والموبايل',
+        'تغيير كلمة المرور': 'كلمة المرور',
+        'الشكاوى': 'الشكاوى'
+      };
+      var aria = section.getAttribute('aria-label');
+      if (byAria[aria]) return byAria[aria];
+      return textOf(section.querySelector('h3')) || aria || 'إعدادات الحساب';
+    }
     sections.forEach(function (section, index) {
       if (index === 0) return; /* profile stays visible */
       var details = document.createElement('details');
       details.className = 'simple-disclosure acct-simple-section';
-      details.innerHTML = '<summary>' + (labels[index] || textOf(section.querySelector('h3')) || 'إعدادات الحساب') + '</summary>' +
+      details.innerHTML = '<summary>' + labelFor(section) + '</summary>' +
         '<div class="simple-disclosure-body"></div>';
       section.parentNode.insertBefore(details, section);
       $('.simple-disclosure-body', details).appendChild(section);
