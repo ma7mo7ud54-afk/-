@@ -1,5 +1,6 @@
 const express = require('express');
 const { fareForKm } = require('./ride-rules');
+const { driverConfirmationError } = require('./profile-completeness');
 
 // ============================================================================
 // Expansion: عروض ترحيبية، مسابقات، إعلانات، محلات، رحلات متكررة،
@@ -2319,7 +2320,9 @@ function createExpansionRouter(deps = {}) {
     });
     const message = cleanText(body.message, { max: 300, label: 'رسالة العرض' });
     const result = await tx(async (client) => {
-      await requireDriver(req.user.id, client);
+      const driverUser = await requireDriver(req.user.id, client);
+      const unconfirmed = driverConfirmationError(driverUser);
+      if (unconfirmed) fail(403, 'driver_unconfirmed', unconfirmed);
       const rental = await mustExist('expansion_rentals', id, client, 'طلب التأجير', { lock: true });
       if (Number(rental.renter_id) === Number(req.user.id)) {
         fail(403, 'forbidden', 'مش هينفع تعرض على طلب التأجير بتاعك');
@@ -2387,6 +2390,8 @@ function createExpansionRouter(deps = {}) {
       if (offer.status !== 'pending') fail(409, 'invalid_status', 'العرض ده مش متاح للقبول');
       const driver = await loadUser(offer.driver_id, client);
       if (!isDriverUser(driver)) fail(409, 'driver_unavailable', 'السواق ده مش متاح دلوقتي');
+      const unconfirmed = driverConfirmationError(driver, { who: 'driver' });
+      if (unconfirmed) fail(403, 'driver_unconfirmed', unconfirmed);
       const quote = expansionQuote({
         kind: 'rental', agreed_cents: Number(offer.price_cents),
         hours: Number(rental.duration_hours), commission_percent: pct(),

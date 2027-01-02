@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { normalizePhone } = require('./auth');
-const { incompleteProfileError } = require('./profile-completeness');
+const { incompleteProfileError, driverAdminConfirmationStatus, driverConfirmationError } = require('./profile-completeness');
 
 // ===== حزمة النمو: بانرات، توصيل طرود، اشتراكات، حسابات شركات،
 // تحويلات يدوية، مستندات سواقين، وحالة نظام للإدارة =====
@@ -1756,6 +1756,13 @@ function createGrowthRouter(deps = {}) {
   router.get('/deliveries/available', authMw, h(async (req, res) => {
     const driver = await requireDriver(req);
     if (!driver) return res.status(403).json({ error: 'طلبات التوصيل المتاحة للسواقين بس' });
+    const confirmationError = driverConfirmationError(driver);
+    if (confirmationError) {
+      return res.json({
+        deliveries: [], driver_confirmation_status: driverAdminConfirmationStatus(driver),
+        driver_confirmation_message: confirmationError,
+      });
+    }
     const rows = await many(
       `/*growth:deliveries_available*/
        SELECT * FROM deliveries
@@ -1790,6 +1797,10 @@ function createGrowthRouter(deps = {}) {
     const driverIncomplete = incompleteProfileError(driver, { asDriver: true });
     if (driverIncomplete) {
       return res.status(403).json({ error: driverIncomplete, profile_incomplete: true });
+    }
+    const driverUnconfirmed = driverConfirmationError(driver);
+    if (driverUnconfirmed) {
+      return res.status(403).json({ error: driverUnconfirmed, driver_unconfirmed: true });
     }
     const message = cleanText(req.body?.message, 300);
     if (message === undefined) return res.status(400).json({ error: 'رسالة العرض طويلة' });
@@ -1891,6 +1902,8 @@ function createGrowthRouter(deps = {}) {
       ]);
       const driverIncomplete = incompleteProfileError(acceptDriver, { who: 'driver', asDriver: true });
       if (driverIncomplete) return errResult(403, driverIncomplete);
+      const driverUnconfirmed = driverConfirmationError(acceptDriver, { who: 'driver' });
+      if (driverUnconfirmed) return errResult(403, driverUnconfirmed);
       const senderIncomplete = incompleteProfileError(acceptSender, { who: 'sender', asRider: true });
       if (senderIncomplete) return errResult(403, senderIncomplete);
       if (delivery.payment_method === 'wallet') {

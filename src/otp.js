@@ -610,10 +610,57 @@ function createOtpService({
     return recordFailure();
   }
 
+  // رسالة إيميل عامة باسم المنصة (تأكيد/رفض حساب السائق مثلًا) عبر
+  // Resend ثم Brevo. ما بترميش خطأ: بترجع حالة الإرسال عشان العملية
+  // الأساسية (التأكيد/الرفض) ما تقعش لو الإيميل اتأخر.
+  async function sendAccountEmail({ to, subject, heading, bodyLines = [] } = {}) {
+    const destination = String(to || '').trim().toLowerCase();
+    if (!destination || !fromAddress || (!resendEnabled && !brevoEnabled)) {
+      return { sent: false, reason: 'not_configured' };
+    }
+    const lines = (Array.isArray(bodyLines) ? bodyLines : [bodyLines])
+      .map((line) => String(line || '')).filter(Boolean);
+    const textContent = [heading, '', ...lines].filter(Boolean).join('\n');
+    const htmlContent = `<!doctype html>
+<html lang="ar" dir="rtl"><body style="margin:0;background:#07131f;font-family:Arial,Tahoma,sans-serif;color:#102a43">
+  <div style="max-width:560px;margin:0 auto;padding:32px 18px">
+    <div style="background:#ffffff;border-radius:20px;padding:32px 28px;text-align:center;box-shadow:0 12px 35px rgba(0,0,0,.18)">
+      <img src="https://sikka.storexia.site/assets/sikka-logo-circle.png" alt="${escapeHtml(fromName)}" width="88" height="88" style="display:block;margin:0 auto 16px;border-radius:50%">
+      <h1 style="margin:0 0 12px;font-size:24px;color:#07131f">${escapeHtml(heading || subject || fromName)}</h1>
+      ${lines.map((line) => `<p style="margin:0 0 12px;font-size:16px;line-height:1.9">${escapeHtml(line)}</p>`).join('')}
+    </div>
+  </div>
+</body></html>`;
+    const provider = resendEnabled ? 'Resend' : 'Brevo';
+    const url = provider === 'Resend' ? resendEmailUrl : brevoEmailUrl;
+    const headers = provider === 'Resend'
+      ? { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' }
+      : { 'api-key': brevoKey, accept: 'application/json', 'Content-Type': 'application/json' };
+    const payload = provider === 'Resend'
+      ? { from: `${fromName} <${fromAddress}>`, to: [destination], subject, html: htmlContent, text: textContent }
+      : { sender: { name: fromName, email: fromAddress }, to: [{ email: destination }], subject, htmlContent, textContent };
+    if (typeof fetchImpl !== 'function') return { sent: false, reason: 'no_fetch' };
+    try {
+      const response = await fetchImpl(url, {
+        method: 'POST', headers, body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10_000),
+      });
+      try { await response.json(); } catch { /* جسم فارغ */ }
+      if (!response.ok) {
+        logProviderFailure(response.status, 'email', 1, provider);
+        return { sent: false, reason: `provider_${response.status}` };
+      }
+      return { sent: true, provider };
+    } catch {
+      logProviderFailure(0, 'email', 1, provider);
+      return { sent: false, reason: 'network' };
+    }
+  }
+
   return {
     enabled, resendEnabled, brevoEnabled,
     whatsappProvider: resolvedWhatsappProvider, whatsappCloudEnabled,
-    send, resend, verify,
+    send, resend, verify, sendAccountEmail,
   };
 }
 

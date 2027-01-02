@@ -221,6 +221,14 @@ async function loadAvailableRides() {
     list.innerHTML = '';
     const av=document.getElementById('driverAvailStat'); if(av) av.textContent=data.rides.length;
     loadDriverEarnings(token);
+    if (data.driver_confirmation_message) {
+      list.innerHTML = '';
+      const note = document.createElement('p');
+      note.className = 'muted center';
+      note.textContent = data.driver_confirmation_message;
+      list.appendChild(note);
+      return;
+    }
     if (data.driver_online === false) {
       list.innerHTML = '<p class="muted center">انت غير متصل، فعّل استقبال الطلبات من الرئيسية عشان توصلك الطلبات الجاية</p>';
       return;
@@ -1037,11 +1045,40 @@ renderDriverVehicleCard(true);
 // حالة الاتصال/استقبال الطلبات، أرباحه، والطلبات الجاية بس.
 let captainHomeSignature = '';
 
+function driverConfirmationState(user) {
+  if (!user || user.role !== 'driver') return null;
+  if (user.driver_admin_confirmation_status) return user.driver_admin_confirmation_status;
+  if (user.driver_admin_confirmed_at) return 'confirmed';
+  if (user.driver_admin_rejected_at) return 'rejected';
+  return 'pending';
+}
+function driverConfirmationMessage(user) {
+  const status = driverConfirmationState(user);
+  if (status === 'rejected') {
+    const reason = String(user.driver_admin_rejection_reason || '').trim();
+    return `تم رفض قبولك في المنصة${reason ? ` للأسباب التالية: ${reason}` : ''}. لو شايف إن فيه غلط، تواصل مع الإدارة من زر «التواصل مع الأدمن».`;
+  }
+  if (status === 'pending') {
+    return 'حسابك قيد المراجعة، سيتم الرد عليك خلال 24 ساعة. مش هتقدر تستقبل طلبات إلا بعد تأكيد الإدارة لحسابك، وهنبعتلك رسالة على الموبايل والإيميل أول ما يتأكد.';
+  }
+  return '';
+}
+
 async function loadCaptainIncoming() {
   const box = document.getElementById('captainIncomingList');
   const count = document.getElementById('captainIncomingCount');
   if (!box) return;
   const user = window.currentUser || {};
+  const confirmationMessage = driverConfirmationMessage(user);
+  if (confirmationMessage) {
+    if (count) count.textContent = driverConfirmationState(user) === 'rejected' ? 'مرفوض' : 'قيد المراجعة';
+    box.innerHTML = '';
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = confirmationMessage;
+    box.appendChild(note);
+    return;
+  }
   if (user.driver_online === false) {
     if (count) count.textContent = 'غير متصل';
     box.innerHTML = '<p class="muted">فعّل استقبال الطلبات عشان توصلك الطلبات الجاية هنا.</p>';
@@ -1074,7 +1111,7 @@ async function loadCaptainIncoming() {
 function renderCaptainHome(force) {
   const user = window.currentUser || null;
   const isCaptain = Boolean(user && user.role === 'driver');
-  const signature = user ? [user.id, user.role, user.driver_online].join(':') : '';
+  const signature = user ? [user.id, user.role, user.driver_online, driverConfirmationState(user), user.driver_admin_rejection_reason || ''].join(':') : '';
   // كروت الراكب لا تظهر لحساب السائق أبدًا؛ نوع الحساب ثابت.
   ['riderHomeServices', 'riderQuickCard', 'riderHistoryCard', 'riderHomeStats'].forEach((id) => {
     const node = document.getElementById(id);
@@ -1091,19 +1128,29 @@ function renderCaptainHome(force) {
   }
   if (!force && signature === captainHomeSignature && slot.children.length) return;
   captainHomeSignature = signature;
-  const online = user.driver_online !== false;
+  const confirmationStatus = driverConfirmationState(user);
+  const unconfirmed = confirmationStatus && confirmationStatus !== 'confirmed';
+  const online = !unconfirmed && user.driver_online !== false;
+  const statusTitle = confirmationStatus === 'rejected' ? 'تم رفض قبولك في المنصة'
+    : unconfirmed ? 'حسابك قيد المراجعة'
+    : online ? 'انت متصل وبتستقبل طلبات' : 'انت غير متصل ومش بتستقبل طلبات';
+  const statusText = unconfirmed ? driverConfirmationMessage(user)
+    : online ? 'استقبال الطلبات شغال دلوقتي. أي طلب جديد هيوصلك هنا وفي شاشة الطلبات الجاية.'
+    : 'استقبال الطلبات مقفول دلوقتي. مش هيوصلك أي طلب جديد لحد ما تدوس «تفعيل استقبال الطلبات».';
+  const pillText = confirmationStatus === 'rejected' ? 'مرفوض'
+    : unconfirmed ? 'قيد المراجعة' : online ? 'متصل الآن' : 'غير متصل';
   slot.innerHTML = `
     <article class="captain-card captain-status-card ${online ? 'is-online' : 'is-offline'}" aria-label="حالة الاتصال واستقبال الطلبات" role="status" aria-live="polite">
       <div class="captain-status-head">
-        <p class="home-kicker">حالة الاتصال</p>
-        <span class="captain-status-pill"><span class="captain-status-dot" aria-hidden="true"></span>${online ? 'متصل الآن' : 'غير متصل'}</span>
+        <p class="home-kicker">حالة الحساب والاتصال</p>
+        <span class="captain-status-pill"><span class="captain-status-dot" aria-hidden="true"></span>${pillText}</span>
       </div>
       <div>
-        <h3>${online ? 'انت متصل وبتستقبل طلبات' : 'انت غير متصل ومش بتستقبل طلبات'}</h3>
-        <p class="muted">${online ? 'استقبال الطلبات شغال دلوقتي. أي طلب جديد هيوصلك هنا وفي شاشة الطلبات الجاية.' : 'استقبال الطلبات مقفول دلوقتي. مش هيوصلك أي طلب جديد لحد ما تدوس «تفعيل استقبال الطلبات».'}</p>
+        <h3>${statusTitle}</h3>
+        <p class="muted"></p>
       </div>
-      <button type="button" class="${online ? 'btn-outline' : 'btn-primary'} captain-online-btn" id="captainOnlineBtn">
-        ${online ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}
+      <button type="button" class="${online ? 'btn-outline' : 'btn-primary'} captain-online-btn" id="captainOnlineBtn" ${unconfirmed ? 'disabled aria-disabled="true"' : ''}>
+        ${unconfirmed ? 'استقبال الطلبات مقفول لحد التأكيد' : online ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}
       </button>
     </article>
     <article class="captain-card" aria-label="أرباح الكابتن">
@@ -1121,6 +1168,8 @@ function renderCaptainHome(force) {
       </div>
       <div id="captainIncomingList"><p class="muted">جاري تحميل الطلبات الجاية...</p></div>
     </article>`;
+  const statusNote = slot.querySelector('.captain-status-card .muted');
+  if (statusNote) statusNote.textContent = statusText;
   document.getElementById('captainOnlineBtn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;

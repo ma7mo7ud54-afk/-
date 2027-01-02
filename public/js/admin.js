@@ -659,7 +659,7 @@ function buildAdminCompletedRideCard(ride) {
     `${window.sikkaRidePlaceLabel(ride, 'pickup')} إلى ${window.sikkaRidePlaceLabel(ride, 'dest')} • ` +
     adminRideDate(ride.completed_at || ride.created_at);
   const actions = document.createElement('div');
-  actions.className = 'admin-completed-ride-actions';
+  actions.className = 'admin-completed-ride-actions admin-account-actions';
   const detailsBtn = document.createElement('button');
   detailsBtn.type = 'button';
   detailsBtn.className = 'btn-outline small';
@@ -904,7 +904,8 @@ async function loadAdminCommissionTransfers() {
   } catch (err) {
     list.innerHTML = '';
     const p = document.createElement('p');
-    p.className = 'error center'; p.textContent = err.message;
+    p.className = 'error center admin-accounts-state'; p.textContent = err.message;
+    if (count) count.textContent = '';
     list.appendChild(p);
   }
 }
@@ -1001,58 +1002,164 @@ async function loadAdminAccounts(kind) {
   adminAccountsKind = kind === 'drivers' ? 'drivers' : 'riders';
   document.querySelectorAll('[data-admin-accounts-kind]').forEach((btn) => {
     const active = btn.dataset.adminAccountsKind === adminAccountsKind;
-    btn.className = (active ? 'btn-primary' : 'btn-outline') + ' small';
+    btn.className = (active ? 'btn-primary' : 'btn-outline') +
+      ' small admin-account-tab' + (active ? ' is-active' : '');
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
   const hint = document.getElementById('adminAccountsHint');
   if (hint) hint.textContent = adminAccountsKind === 'drivers'
     ? 'حسابات السائقين: أكّد حساب السائق من الإدارة خلال 24 ساعة من تسجيله، بعد التواصل معاه على واتساب الأول.'
     : 'حسابات الركاب المسجلين في المنصة.';
+  const count = document.getElementById('adminAccountsCount');
   const list = document.getElementById('adminAccountsList');
   if (!list) return;
-  list.innerHTML = '<p class="muted center">جاري تحميل الحسابات...</p>';
+  if (count) count.textContent = '';
+  list.innerHTML = '<p class="muted center admin-accounts-state">جاري تحميل الحسابات...</p>';
   try {
     const q = document.getElementById('adminAccountsSearch')?.value.trim() || '';
     const data = await adminFetch('/api/admin/accounts?kind=' + adminAccountsKind +
       '&q=' + encodeURIComponent(q));
     const accounts = Array.isArray(data.accounts) ? data.accounts : [];
     list.replaceChildren();
+    if (count) {
+      count.textContent = accounts.length
+        ? `${accounts.length} ${adminAccountsKind === 'drivers' ? 'حساب سائق' : 'حساب راكب'}`
+        : '';
+    }
     if (!accounts.length) {
-      list.innerHTML = '<p class="muted center">مفيش حسابات مطابقة.</p>';
+      list.innerHTML = '<p class="muted center admin-accounts-state">مفيش حسابات مطابقة.</p>';
       return;
     }
     accounts.forEach((account) => {
+      const isDriver = adminAccountsKind === 'drivers';
       const card = document.createElement('article');
-      card.className = 'card admin-account-card';
+      card.className = 'card admin-account-card' + (isDriver ? ' is-driver' : ' is-rider');
+
+      const head = document.createElement('div');
+      head.className = 'admin-account-head';
+      const avatar = document.createElement('span');
+      avatar.className = 'admin-account-avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      if (account.avatar_data_url) {
+        const photo = document.createElement('img');
+        photo.className = 'admin-account-photo';
+        photo.src = account.avatar_data_url;
+        photo.alt = `صورة ${account.full_name || 'الحساب'}`;
+        avatar.appendChild(photo);
+        avatar.classList.add('has-photo');
+      } else {
+        avatar.textContent = String(account.full_name || '؟').trim().split(/\s+/).slice(0, 2)
+          .map((part) => part[0]).join('') || '؟';
+      }
+      const identity = document.createElement('div');
+      identity.className = 'admin-account-identity';
       const title = document.createElement('h3');
-      title.textContent = `${account.full_name} — ${account.phone}`;
-      const meta = document.createElement('p');
-      meta.className = 'muted';
-      meta.textContent = [
-        account.email || 'من غير إيميل',
-        account.is_active ? 'حساب شغال' : 'حساب متوقف',
-        `مسجل ${adminRideDate(account.created_at)}`,
-        adminAccountsKind === 'drivers'
-          ? `مشاوير مكتملة ${account.completed_driver_rides || 0} • مستحق عمولة ${Number(account.commission_due || 0).toFixed(2)} جنيه`
-          : `رحلات ${account.rider_rides || 0}`,
-        adminAccountsKind === 'drivers'
-          ? [account.vehicle_model, account.vehicle_color, account.plate_number].filter(Boolean).join(' • ')
-          : '',
-        adminAccountsKind === 'drivers'
-          ? (account.national_id ? `الرقم القومي ${account.national_id}` : 'الرقم القومي لسه ما اتملاش')
-          : '',
-        adminAccountsKind === 'drivers'
-          ? (account.driver_admin_confirmed_at
-            ? `مؤكد يدويًا من الإدارة ${adminRideDate(account.driver_admin_confirmed_at)}`
-            : `لازم يتأكد من الإدارة خلال 24 ساعة — آخر موعد ${adminRideDate(account.driver_confirmation_deadline)}${account.driver_confirmation_overdue ? ' • المهلة عدّت' : ''}`)
-          : '',
-        adminAccountsKind === 'drivers' && account.commission_enforcement?.status !== 'active'
-          ? `حالة العمولة: ${account.commission_enforcement.status} • إنذارات عمولة ${account.commission_enforcement.warning_count || 0}/3 • إغلاقات ${account.commission_enforcement.closure_count || 0}/3`
-          : '',
-        adminAccountsKind === 'drivers'
-          ? `إنذارات إلغاء ${account.cancellation_warning_count || 0}/6 • صورة رخصة القيادة ${account.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'}${account.cancellation_permanent_banned_at ? ' • محظور نهائيًا' : ''}`
-          : '',
-      ].filter(Boolean).join(' • ');
-      card.append(title, meta);
+      title.textContent = account.full_name || 'من غير اسم';
+      const phone = document.createElement('p');
+      phone.className = 'admin-account-phone';
+      phone.dir = 'ltr';
+      phone.textContent = account.phone || 'من غير موبايل';
+      identity.append(title, phone);
+
+      const badges = document.createElement('div');
+      badges.className = 'admin-account-badges';
+      const addBadge = (text, tone) => {
+        const badge = document.createElement('span');
+        badge.className = `admin-account-badge is-${tone}`;
+        badge.textContent = text;
+        badges.appendChild(badge);
+      };
+      addBadge(isDriver ? 'سائق' : 'راكب', 'type');
+      addBadge(account.is_active ? 'حساب شغال' : 'حساب متوقف',
+        account.is_active ? 'success' : 'danger');
+      if (isDriver) {
+        addBadge(account.driver_admin_confirmed_at ? 'مؤكد من الإدارة'
+          : account.driver_admin_rejected_at ? 'مرفوض من الإدارة' : 'قيد المراجعة — مستني تأكيد الإدارة',
+          account.driver_admin_confirmed_at ? 'success'
+            : account.driver_admin_rejected_at ? 'danger' : 'warning');
+        if (account.cancellation_permanent_banned_at) addBadge('محظور نهائيًا', 'danger');
+      }
+      head.append(avatar, identity, badges);
+
+      const details = document.createElement('dl');
+      details.className = 'admin-account-details';
+      const addDetail = (label, value, options = {}) => {
+        if (value === '' || value == null) return;
+        const item = document.createElement('div');
+        item.className = 'admin-account-detail' + (options.wide ? ' is-wide' : '') +
+          (options.tone ? ` is-${options.tone}` : '');
+        const term = document.createElement('dt');
+        term.textContent = label;
+        const description = document.createElement('dd');
+        description.textContent = value;
+        if (options.ltr) description.dir = 'ltr';
+        item.append(term, description);
+        details.appendChild(item);
+      };
+      addDetail('رقم الموبايل', account.phone || 'من غير موبايل', { ltr: Boolean(account.phone) });
+      addDetail('الإيميل', account.email || 'من غير إيميل', { wide: true, ltr: Boolean(account.email) });
+      addDetail('تاريخ التسجيل', adminRideDate(account.created_at));
+      addDetail('المدينة', account.city || 'لسه ما اتملتش');
+      addDetail('تأكيد الموبايل', account.phone_verified ? 'مؤكد' : 'مش مؤكد',
+        { tone: account.phone_verified ? 'success' : 'warning' });
+      addDetail('تأكيد الإيميل', account.email_verified ? 'مؤكد' : 'مش مؤكد',
+        { tone: account.email_verified ? 'success' : 'warning' });
+      addDetail('جهة الطوارئ',
+        [account.emergency_contact_name, account.emergency_contact_phone].filter(Boolean).join(' • ') ||
+          'لسه ما اتملتش', { wide: true });
+      if (isDriver) {
+        addDetail('مشاوير مكتملة', String(account.completed_driver_rides || 0));
+        addDetail('مستحق عمولة', `${Number(account.commission_due || 0).toFixed(2)} جنيه`,
+          { tone: Number(account.commission_due || 0) > 0 ? 'warning' : 'success' });
+        addDetail('الرقم القومي', account.national_id || 'لسه ما اتملاش',
+          { ltr: Boolean(account.national_id) });
+        addDetail('العربية واللوحة',
+          [account.vehicle_model, account.vehicle_color, account.plate_number].filter(Boolean).join(' • ') ||
+            'بيانات العربية لسه ما اتملتش', { wide: true });
+        addDetail('تأكيد الإدارة', account.driver_admin_confirmed_at
+          ? `مؤكد من الإدارة ${adminRideDate(account.driver_admin_confirmed_at)} — يقدر يستقبل طلبات`
+          : account.driver_admin_rejected_at
+            ? `مرفوض من الإدارة ${adminRideDate(account.driver_admin_rejected_at)} — مش بيستقبل طلبات`
+            : `حسابه قيد المراجعة ومش بيستقبل طلبات — لازم يتأكد أو يترفض خلال 24 ساعة، آخر موعد ${adminRideDate(account.driver_confirmation_deadline)}${account.driver_confirmation_overdue ? ' • المهلة عدّت' : ''}`,
+        { wide: true, tone: account.driver_admin_confirmed_at ? 'success'
+          : account.driver_admin_rejected_at ? 'danger' : 'warning' });
+        if (account.driver_admin_rejected_at && account.driver_admin_rejection_reason) {
+          addDetail('أسباب الرفض', account.driver_admin_rejection_reason,
+            { wide: true, tone: 'danger' });
+        }
+        if (account.commission_enforcement?.status !== 'active') {
+          addDetail('حالة العمولة',
+            `${account.commission_enforcement.status} • إنذارات عمولة ${account.commission_enforcement.warning_count || 0}/3 • إغلاقات ${account.commission_enforcement.closure_count || 0}/3`,
+            { wide: true, tone: 'danger' });
+        }
+        addDetail('إنذارات إلغاء', `${account.cancellation_warning_count || 0}/6`);
+        addDetail('صورة رخصة القيادة', account.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش',
+          { tone: account.has_driving_license_photo ? 'success' : 'warning' });
+        addDetail('الصورة الشخصية', account.avatar_data_url ? 'موجودة في الكارت' : 'لسه ما اترفعتش',
+          { tone: account.avatar_data_url ? 'success' : 'warning' });
+        addDetail('صورة اللوحة', account.has_plate_photo ? 'محفوظة' : 'لسه ما اتصوّرتش',
+          { tone: account.has_plate_photo ? 'success' : 'warning' });
+        addDetail('تأكيد بيانات العربية', account.vehicle_confirmed_at
+          ? `مؤكدة ${adminRideDate(account.vehicle_confirmed_at)}` : 'لسه ما اتأكدتش',
+          { tone: account.vehicle_confirmed_at ? 'success' : 'warning' });
+        addDetail('طريقة الكسب', (Array.isArray(account.driver_types) ? account.driver_types : [])
+          .map((t) => t === 'intercity' ? 'بين المدن' : 'داخل المدينة').join(' • ') || 'لسه ما اتحددتش');
+        addDetail('حالة التوثيق', account.driver_verification_status === 'verified' ? 'موثّق'
+          : account.driver_verification_status === 'under_review' ? 'قيد المراجعة' : 'غير موثّق',
+          { tone: account.driver_verification_status === 'verified' ? 'success' : 'warning' });
+        addDetail('استقبال الطلبات', account.driver_admin_confirmed_at
+          ? (account.driver_online === false ? 'مؤكد بس غير متصل' : 'مؤكد ومتصل وبيستقبل طلبات')
+          : 'مقفول لحد تأكيد الإدارة',
+          { tone: account.driver_admin_confirmed_at && account.driver_online !== false ? 'success' : 'warning' });
+        addDetail('الموافقة على شروط السائق', account.driver_terms_accepted_at
+          ? `وافق ${adminRideDate(account.driver_terms_accepted_at)}` : 'لسه ما وافقش',
+          { tone: account.driver_terms_accepted_at ? 'success' : 'warning' });
+        addDetail('عمولة مدفوعة ومعتمدة',
+          `${(Number(account.commission_paid_cents || 0) / 100).toFixed(2)} جنيه`);
+      } else {
+        addDetail('رحلات', String(account.rider_rides || 0));
+      }
+      card.append(head, details);
       {
         const actions = document.createElement('div');
         actions.className = 'admin-completed-ride-actions';
@@ -1068,7 +1175,7 @@ async function loadAdminAccounts(kind) {
         pdfBtn.addEventListener('click', () => printAdminAccount(account, adminAccountsKind, true));
         actions.append(printBtn, pdfBtn);
         const whatsapp = document.createElement('a');
-        whatsapp.className = 'btn-outline small';
+        whatsapp.className = 'btn-outline small admin-account-whatsapp';
         whatsapp.href = account.whatsapp_url;
         whatsapp.target = '_blank'; whatsapp.rel = 'noopener';
         whatsapp.textContent = 'التواصل على واتساب';
@@ -1076,7 +1183,7 @@ async function loadAdminAccounts(kind) {
         confirmBtn.type = 'button';
         confirmBtn.className = (account.driver_admin_confirmed_at ? 'btn-outline' : 'btn-primary') + ' small';
         confirmBtn.textContent = account.driver_admin_confirmed_at
-          ? 'إلغاء التأكيد اليدوي' : 'تأكيد يدوي بعد واتساب';
+          ? 'إلغاء التأكيد' : 'تأكيد الحساب';
         confirmBtn.addEventListener('click', async () => {
           const confirmed = !account.driver_admin_confirmed_at;
           if (!confirm(confirmed
@@ -1084,20 +1191,49 @@ async function loadAdminAccounts(kind) {
             : `إلغاء التأكيد اليدوي لحساب ${account.full_name}؟`)) return;
           confirmBtn.disabled = true;
           try {
-            await adminSend('PATCH', `/api/admin/accounts/drivers/${account.id}/confirm`, {
+            const data = await adminSend('PATCH', `/api/admin/accounts/drivers/${account.id}/confirm`, {
               confirmed,
-              note: confirmed ? 'تم التأكيد يدويًا بعد التواصل على واتساب' : null,
+              note: confirmed ? 'تم التأكيد من الإدارة' : null,
             });
+            if (confirmed) {
+              alert(data.email_sent
+                ? 'اتأكد الحساب ووصلته رسالة على الموبايل والإيميل، ودلوقتي يقدر يستقبل طلبات'
+                : 'اتأكد الحساب ووصلته رسالة على الموبايل، والإيميل ما اتبعتش');
+            }
             await loadAdminAccounts('drivers');
           } catch (err) {
             alert(err.message);
             confirmBtn.disabled = false;
           }
         });
+        const rejectBtn = document.createElement('button');
+        rejectBtn.type = 'button';
+        rejectBtn.className = 'btn-outline small admin-account-reject';
+        rejectBtn.textContent = account.driver_admin_rejected_at
+          ? 'تعديل أسباب الرفض' : 'رفض قبول السائق';
+        rejectBtn.addEventListener('click', async () => {
+          const reason = prompt(
+            `اكتب أسباب رفض قبول ${account.full_name} في المنصة. الأسباب هتوصل للسائق في إشعار على الموبايل وعلى إيميله زي ما هتكتبها:`,
+            account.driver_admin_rejection_reason || '');
+          if (reason == null) return;
+          if (reason.trim().length < 3) { alert('اكتب أسباب الرفض الأول'); return; }
+          rejectBtn.disabled = true;
+          try {
+            const data = await adminSend('PATCH',
+              `/api/admin/accounts/drivers/${account.id}/reject`, { reason: reason.trim() });
+            alert(data.email_sent
+              ? 'اترفض الحساب ووصلته رسالة على الموبايل والإيميل بالأسباب'
+              : 'اترفض الحساب ووصلته رسالة على الموبايل بالأسباب، والإيميل ما اتبعتش');
+            await loadAdminAccounts('drivers');
+          } catch (err) {
+            alert(err.message);
+            rejectBtn.disabled = false;
+          }
+        });
         if (adminAccountsKind === 'drivers') {
           const licenseBtn = document.createElement('button');
           licenseBtn.type = 'button';
-          licenseBtn.className = 'btn-outline small';
+          licenseBtn.className = 'btn-outline small admin-account-license';
           licenseBtn.textContent = account.has_driving_license_photo
             ? 'عرض صورة رخصة القيادة' : 'صورة الرخصة لسه ناقصة';
           licenseBtn.disabled = !account.has_driving_license_photo;
@@ -1116,11 +1252,11 @@ async function loadAdminAccounts(kind) {
               licenseBtn.disabled = false;
             }
           });
-          actions.append(whatsapp, confirmBtn, licenseBtn);
+          actions.append(whatsapp, confirmBtn, rejectBtn, licenseBtn);
           if (account.commission_enforcement?.status === 'closed') {
             const reopenBtn = document.createElement('button');
             reopenBtn.type = 'button';
-            reopenBtn.className = 'btn-primary small';
+            reopenBtn.className = 'btn-primary small admin-account-reopen';
             reopenBtn.textContent = 'فتح الحساب بعد التسوية';
             reopenBtn.addEventListener('click', async () => {
               if (!confirm(`السائق ${account.full_name} تواصل مع الإدارة وسوّى الغرامة والقيمة المستحقة؟ هيتفتح حسابه المقفول.`)) return;

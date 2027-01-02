@@ -117,7 +117,34 @@ function incompleteProfileError(user, { who = 'self', ...options } = {}) {
   return `كمّل كل بياناتك المطلوبة الأول من كارت البيانات في الصفحة الرئيسية (ناقص: ${list})، وبعدها تقدر تطلب أو تقبل.`;
 }
 
+// تأكيد الإدارة لحساب السائق: من غيره ما يستقبلش أي طلبات.
+// pending: لسه قيد المراجعة (الرد خلال 24 ساعة). rejected: الإدارة رفضت
+// وكتبت الأسباب. confirmed: يقدر يستقبل طلبات.
+function driverAdminConfirmationStatus(user) {
+  if (!user || user.role !== 'driver') return null;
+  if (user.driver_admin_confirmed_at) return 'confirmed';
+  if (user.driver_admin_rejected_at) return 'rejected';
+  return 'pending';
+}
+
+function driverConfirmationError(user, { who = 'self' } = {}) {
+  const status = driverAdminConfirmationStatus(user);
+  if (!status || status === 'confirmed') return null;
+  if (who === 'driver') {
+    return status === 'rejected'
+      ? 'السائق ده الإدارة رفضت قبوله في المنصة، فمش هينفع قبول الطلب معاه.'
+      : 'السائق ده حسابه لسه قيد مراجعة الإدارة ولسه ما اتأكدش، فمش هينفع قبول الطلب معاه دلوقتي.';
+  }
+  if (status === 'rejected') {
+    const reason = clean(user.driver_admin_rejection_reason);
+    return `تم رفض قبولك في المنصة${reason ? ` للأسباب التالية: ${reason}` : ''}. لو شايف إن فيه غلط، تواصل مع الإدارة من زر «التواصل مع الأدمن».`;
+  }
+  return 'حسابك قيد المراجعة، سيتم الرد عليك خلال 24 ساعة. مش هتقدر تستقبل طلبات إلا بعد تأكيد الإدارة لحسابك.';
+}
+
 module.exports = {
+  driverAdminConfirmationStatus,
+  driverConfirmationError,
   normalizeNationalId,
   validNationalId,
   validCompressedPhoto,

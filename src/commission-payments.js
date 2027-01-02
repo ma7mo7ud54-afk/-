@@ -139,6 +139,10 @@ const SCHEMA_SQL = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_confirmed_by INTEGER
     REFERENCES users(id) ON DELETE SET NULL;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_confirmation_note TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_rejected_at TIMESTAMPTZ;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_rejected_by INTEGER
+    REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_rejection_reason TEXT;
   CREATE TABLE IF NOT EXISTS commission_enforcement (
     driver_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     cycle_key TEXT,
@@ -674,6 +678,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
          FROM users
         WHERE role <> 'admin' AND role = 'driver'
           AND driver_admin_confirmed_at IS NULL
+          AND driver_admin_rejected_at IS NULL
           AND created_at <= $1::timestamptz - INTERVAL '20 hours'`,
       [now.toISOString()],
     ).catch(() => []);
@@ -706,7 +711,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
   };
 }
 
-function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }) {
+function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, sendAccountEmail }) {
   const router = express.Router();
   const runTx = typeof tx === 'function' ? tx : async (fn) => fn(null);
   const service = createCommissionService({ query, one, many, tx, notifier });
@@ -880,11 +885,16 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
     const rows = await many(
       `SELECT u.id, u.full_name, u.phone, u.email, u.role, u.is_driver, u.is_active,
               u.verified, u.phone_verified, u.email_verified, u.created_at,
+              u.avatar_data_url, u.city, u.emergency_contact_name,
+              u.emergency_contact_phone, u.driver_types, u.driver_online,
+              u.driver_terms_accepted_at,
+              (u.plate_photo_data_url IS NOT NULL) AS has_plate_photo,
               u.vehicle_model, u.vehicle_color, u.plate_number, u.vehicle_confirmed_at,
               CASE WHEN u.role = 'driver'
                    THEN u.national_id ELSE NULL END AS national_id,
               u.driver_verification_status, u.driver_admin_confirmed_at,
-              u.driver_admin_confirmation_note,
+              u.driver_admin_confirmation_note, u.driver_admin_rejected_at,
+              u.driver_admin_rejection_reason,
               (u.driving_license_photo_data_url IS NOT NULL) AS has_driving_license_photo,
               COALESCE(u.cancellation_warning_count, 0) AS cancellation_warning_count,
               u.cancellation_permanent_banned_at,
@@ -926,7 +936,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
         driver_confirmation_deadline: kind === 'drivers'
           ? new Date(new Date(u.created_at).getTime() + 24 * 60 * 60 * 1000).toISOString()
           : null,
-        driver_confirmation_overdue: kind === 'drivers' && !u.driver_admin_confirmed_at
+        driver_confirmation_overdue: kind === 'drivers' && !u.driver_admin_confirmed_at && !u.driver_admin_rejected_at
           && Date.now() >= new Date(u.created_at).getTime() + 24 * 60 * 60 * 1000,
         cancellation_warning_limit: 6,
         commission_enforcement: {
@@ -980,7 +990,39 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
       });
     });
 
-  // تأكيد يدوي لحساب السائق بعد التواصل معاه على واتساب.
+  // تأكيد/رفض حساب السائق من الإدارة: من غير التأكيد ما يستقبلش طلبات.
+  // التأكيد والرفض بيوصلوا للسائق إشعارًا على الموبايل (Push + إشعارات
+  // المنصة) وإيميلًا باسم المنصة، والرفض لازم يكون بأسباب مكتوبة من الإدارة.
+  async function notifyDriverConfirmation(user, decision, reason) {
+    const confirmed = decision === 'confirmed';
+    const message = confirmed
+      ? 'تم تأكيد حسابك كسائق في منصة سكة ✅ دلوقتي تقدر تفعّل استقبال الطلبات وتبدأ الشغل.'
+      : `تم رفض قبولك في المنصة للأسباب التالية: ${reason}. لو شايف إن فيه غلط، تواصل مع الإدارة من زر «التواصل مع الأدمن».`;
+    await safeNotify(user.id, {
+      type: confirmed ? 'driver_admin_confirmed' : 'driver_admin_rejected',
+      message,
+      dedupeKey: `driver_admin_${decision}:${user.id}:${user.decision_at}`,
+    });
+    let email = { sent: false, reason: 'not_configured' };
+    if (typeof sendAccountEmail === 'function' && user.email) {
+      try {
+        email = await sendAccountEmail({
+          to: user.email,
+          subject: confirmed
+            ? 'تم تأكيد حسابك كسائق في Sikka Safe Speed'
+            : 'تم رفض قبولك في منصة Sikka Safe Speed',
+          heading: confirmed ? 'تم تأكيد حسابك ✅' : 'تم رفض قبولك في المنصة',
+          bodyLines: confirmed
+            ? [`أهلًا ${user.full_name || ''}،`, 'تم تأكيد حسابك كسائق في منصة سكة.',
+               'دلوقتي تقدر تفعّل استقبال الطلبات من الصفحة الرئيسية وتبدأ الشغل.']
+            : [`أهلًا ${user.full_name || ''}،`, 'تم رفض قبولك في المنصة للأسباب التالية:',
+               reason, 'لو شايف إن فيه غلط، تواصل مع الإدارة من زر «التواصل مع الأدمن» داخل المنصة.'],
+        });
+      } catch { email = { sent: false, reason: 'error' }; }
+    }
+    return email;
+  }
+
   router.patch('/admin/accounts/drivers/:id/confirm', requireAuth, requireAdmin, async (req, res) => {
     const id = validId(req.params.id);
     if (!id || typeof req.body?.confirmed !== 'boolean') {
@@ -993,22 +1035,49 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
           SET driver_admin_confirmed_at = CASE WHEN $1 THEN NOW() ELSE NULL END,
               driver_admin_confirmed_by = CASE WHEN $1 THEN $2 ELSE NULL END,
               driver_admin_confirmation_note = CASE WHEN $1 THEN $3 ELSE NULL END,
+              driver_admin_rejected_at = NULL,
+              driver_admin_rejected_by = NULL,
+              driver_admin_rejection_reason = NULL,
+              driver_online = CASE WHEN $1 THEN driver_online ELSE FALSE END,
               driver_verification_status = CASE WHEN $1 THEN 'verified'
                                                 ELSE driver_verification_status END
         WHERE id = $4 AND role = 'driver'
-        RETURNING id, full_name, phone, driver_admin_confirmed_at,
-                  driver_admin_confirmation_note, driver_verification_status`,
+        RETURNING id, full_name, phone, email, driver_admin_confirmed_at,
+                  driver_admin_confirmation_note, driver_verification_status,
+                  driver_admin_confirmed_at AS decision_at`,
       [req.body.confirmed, req.user.id, note, id],
     );
     if (!user) return res.status(404).json({ error: 'حساب السائق مش موجود' });
-    if (req.body.confirmed) {
-      await safeNotify(id, {
-        type: 'driver_admin_confirmed',
-        message: 'الإدارة أكدت حسابك كسائق يدويًا بعد التواصل معاك على واتساب ✅',
-        dedupeKey: `driver_admin_confirmed:${id}:${user.driver_admin_confirmed_at}`,
-      });
+    let email = null;
+    if (req.body.confirmed) email = await notifyDriverConfirmation(user, 'confirmed');
+    return res.json({ ok: true, account: user, email_sent: email ? email.sent : null });
+  });
+
+  router.patch('/admin/accounts/drivers/:id/reject', requireAuth, requireAdmin, async (req, res) => {
+    const id = validId(req.params.id);
+    const reason = String(req.body?.reason || '').trim().slice(0, 1000);
+    if (!id) return res.status(404).json({ error: 'حساب السائق مش موجود' });
+    if (reason.length < 3) {
+      return res.status(400).json({ error: 'اكتب أسباب الرفض الأول، هتوصل للسائق زي ما هي' });
     }
-    return res.json({ ok: true, account: user });
+    const user = await one(
+      `UPDATE users
+          SET driver_admin_rejected_at = NOW(),
+              driver_admin_rejected_by = $1,
+              driver_admin_rejection_reason = $2,
+              driver_admin_confirmed_at = NULL,
+              driver_admin_confirmed_by = NULL,
+              driver_admin_confirmation_note = NULL,
+              driver_online = FALSE
+        WHERE id = $3 AND role = 'driver'
+        RETURNING id, full_name, phone, email, driver_admin_rejected_at,
+                  driver_admin_rejection_reason,
+                  driver_admin_rejected_at AS decision_at`,
+      [req.user.id, reason, id],
+    );
+    if (!user) return res.status(404).json({ error: 'حساب السائق مش موجود' });
+    const email = await notifyDriverConfirmation(user, 'rejected', reason);
+    return res.json({ ok: true, account: user, email_sent: email.sent });
   });
 
   return router;

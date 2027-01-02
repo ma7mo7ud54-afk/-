@@ -56,7 +56,7 @@ function createNotifier({ one, many, emitToUser, onNotify = null, logger = conso
     try {
       drivers = await many(
         `SELECT id FROM users
-         WHERE role = 'driver' AND is_active = TRUE AND verified = TRUE AND COALESCE(driver_online, TRUE) = TRUE`,
+         WHERE role = 'driver' AND is_active = TRUE AND verified = TRUE AND COALESCE(driver_online, TRUE) = TRUE AND driver_admin_confirmed_at IS NOT NULL`,
       );
     } catch (err) {
       if (typeof logger.error === 'function') logger.error('Notify drivers failed:', err.message);

@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=108" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=108" />
+  <link rel="preload" as="style" href="css/bundle.css?v=111" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=111" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=108" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=111" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=108"></script>
+  <script src="js/session-bootstrap.js?v=111"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -872,18 +872,29 @@
     </section>
 
     <!-- حسابات الركاب والسائقين -->
-    <section id="adminAccounts" class="screen admin-screen">
-      <header class="top-bar">
+    <section id="adminAccounts" class="screen admin-screen admin-accounts-screen">
+      <header class="top-bar admin-accounts-topbar">
         <button class="back" type="button" data-go="admin" aria-label="رجوع للوحة الإدارة">→</button>
-        <h2>حسابات الركاب والسائقين</h2>
+        <div class="admin-accounts-heading">
+          <h2>حسابات الركاب والسائقين</h2>
+          <p>راجع الحسابات وابحث فيها وأكّد السائقين من مكان واحد.</p>
+        </div>
       </header>
-      <div class="admin-accounts-tabs" role="tablist" aria-label="نوع الحسابات">
-        <button type="button" class="btn-primary small" data-admin-accounts-kind="riders">حسابات الركاب</button>
-        <button type="button" class="btn-outline small" data-admin-accounts-kind="drivers">حسابات السائقين</button>
+      <div class="admin-accounts-toolbar">
+        <div class="admin-accounts-tabs" role="tablist" aria-label="نوع الحسابات">
+          <button type="button" class="btn-primary small admin-account-tab is-active" role="tab" aria-selected="true" data-admin-accounts-kind="riders">حسابات الركاب</button>
+          <button type="button" class="btn-outline small admin-account-tab" role="tab" aria-selected="false" data-admin-accounts-kind="drivers">حسابات السائقين</button>
+        </div>
+        <label class="admin-accounts-search" for="adminAccountsSearch">
+          <span aria-hidden="true">⌕</span>
+          <input id="adminAccountsSearch" type="search" placeholder="ابحث بالاسم أو الموبايل أو الإيميل" autocomplete="off" />
+        </label>
+        <div class="admin-accounts-toolbar-meta">
+          <p class="muted" id="adminAccountsHint">حسابات الركاب المسجلين في المنصة.</p>
+          <strong id="adminAccountsCount" aria-live="polite"></strong>
+        </div>
       </div>
-      <input id="adminAccountsSearch" type="text" placeholder="ابحث بالاسم أو الموبايل أو الإيميل" style="margin:12px 0;" />
-      <p class="muted" id="adminAccountsHint">حسابات الركاب المسجلين في المنصة.</p>
-      <div id="adminAccountsList"><p class="muted center">جاري التحميل...</p></div>
+      <div id="adminAccountsList" class="admin-accounts-list"><p class="muted center admin-accounts-state">جاري التحميل...</p></div>
     </section>
 
     <!-- سجل الطلبات -->
@@ -1094,9 +1105,9 @@
       <button type="button" id="accountLockLogoutBtn" class="btn-outline full logout-action"><span class="logout-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span>الخروج من المنصة</span></button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=108"></script>
-  <script defer src="js/success-check.js?v=108"></script>
-  <script defer src="js/notification-sound.js?v=108"></script>
-  <script defer src="js/app.js?v=108"></script>
+  <script defer src="js/pwa.js?v=111"></script>
+  <script defer src="js/success-check.js?v=111"></script>
+  <script defer src="js/notification-sound.js?v=111"></script>
+  <script defer src="js/app.js?v=111"></script>
 </body>
 </html>

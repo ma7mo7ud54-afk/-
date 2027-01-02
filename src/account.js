@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { normalizePhone } = require('./auth');
 const { findCommissionBan } = require('./commission-payments');
-const { validNationalId, validCompressedPhoto } = require('./profile-completeness');
+const { validNationalId, validCompressedPhoto, driverAdminConfirmationStatus, driverConfirmationError } = require('./profile-completeness');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 
@@ -479,6 +479,15 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     }
     if (typeof req.body?.online !== 'boolean') {
       return res.status(400).json({ error: 'حالة الاتصال مش صحيحة' });
+    }
+    if (req.body.online) {
+      const confirmationError = driverConfirmationError(req.dbUser);
+      if (confirmationError) {
+        return res.status(403).json({
+          error: confirmationError, driver_unconfirmed: true,
+          driver_confirmation_status: driverAdminConfirmationStatus(req.dbUser),
+        });
+      }
     }
     const user = await one(
       'UPDATE users SET driver_online = $1 WHERE id = $2 RETURNING *',

@@ -22,7 +22,7 @@ const { createPushService, createPushNotificationHook } = require('./push');
 const { createPlatformUpdateAnnouncer } = require('./platform-update');
 const { NOTIFICATION_BADGE_PNG } = require('./notification-badge');
 const { WARNING_ICON_PNG, WARNING_BADGE_PNG } = require('./warning-icon');
-const { incompleteProfileError } = require('./profile-completeness');
+const { incompleteProfileError, driverAdminConfirmationStatus, driverConfirmationError } = require('./profile-completeness');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
@@ -295,6 +295,10 @@ function publicUser(u) {
     loyalty_points: Number(u.loyalty_points || 0),
     referral_code: u.referral_code || null,
     driver_verification_status: u.driver_verification_status || 'unverified',
+    driver_admin_confirmation_status: driverAdminConfirmationStatus(u),
+    driver_admin_confirmed_at: u.role === 'driver' ? (u.driver_admin_confirmed_at || null) : null,
+    driver_admin_rejected_at: u.role === 'driver' ? (u.driver_admin_rejected_at || null) : null,
+    driver_admin_rejection_reason: u.role === 'driver' ? (u.driver_admin_rejection_reason || null) : null,
     driver_verified: u.driver_verification_status === 'verified',
     avatar_data_url: u.avatar_data_url || null,
     has_avatar: Boolean(u.avatar_data_url),
@@ -599,7 +603,7 @@ const otpService = createOtpService({ query, one, onServiceEvent: recordService 
 app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, issueAuth, renewAuth: sessionService.renewAuth, refreshAuth: sessionService.refreshAuth, logoutAuth: sessionService.logoutAuth, publicUser, requireAuth }));
 app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, notifier }));
 app.use('/api', createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, commissionPercent: COMMISSION_PERCENT }));
-app.use('/api', createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
+app.use('/api', createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, sendAccountEmail: otpService.sendAccountEmail }));
 app.use('/api', createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
 app.use('/api', createProfileRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, otpService, notifier }));
 const promoHelpers = createPromoHelpers({ query, one, many, tx, commissionPercent: COMMISSION_PERCENT });
@@ -1414,6 +1418,14 @@ app.get('/api/rides/available', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
     return res.status(403).json({ error: 'الصفحة دي للسواقين بس' });
   }
+  const confirmationError = driverConfirmationError(req.dbUser);
+  if (confirmationError) {
+    return res.json({
+      rides: [], driver_online: false,
+      driver_confirmation_status: driverAdminConfirmationStatus(req.dbUser),
+      driver_confirmation_message: confirmationError,
+    });
+  }
   if (req.dbUser && req.dbUser.driver_online === false) {
     return res.json({ rides: [], driver_online: false });
   }
@@ -1599,6 +1611,13 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
   if (driverIncomplete) {
     return res.status(403).json({ error: driverIncomplete, profile_incomplete: true });
   }
+  const driverUnconfirmed = driverConfirmationError(req.dbUser);
+  if (driverUnconfirmed) {
+    return res.status(403).json({
+      error: driverUnconfirmed, driver_unconfirmed: true,
+      driver_confirmation_status: driverAdminConfirmationStatus(req.dbUser),
+    });
+  }
   if (req.dbUser && req.dbUser.driver_online === false) {
     return res.status(409).json({ error: 'انت غير متصل، فعّل استقبال الطلبات من الرئيسية الأول' });
   }
@@ -1670,6 +1689,13 @@ app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
   const driverIncomplete = incompleteProfileError(req.dbUser, { asDriver: true });
   if (driverIncomplete) {
     return res.status(403).json({ error: driverIncomplete, profile_incomplete: true });
+  }
+  const driverUnconfirmed = driverConfirmationError(req.dbUser);
+  if (driverUnconfirmed) {
+    return res.status(403).json({
+      error: driverUnconfirmed, driver_unconfirmed: true,
+      driver_confirmation_status: driverAdminConfirmationStatus(req.dbUser),
+    });
   }
   if (req.dbUser && req.dbUser.driver_online === false) {
     return res.status(409).json({ error: 'انت غير متصل، فعّل استقبال الطلبات من الرئيسية الأول' });
@@ -1766,6 +1792,8 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
     }
     const driverIncomplete = incompleteProfileError(offerDriver, { who: 'driver', asDriver: true });
     if (driverIncomplete) return { status: 403, error: driverIncomplete, profile_incomplete: true };
+    const driverUnconfirmed = driverConfirmationError(offerDriver, { who: 'driver' });
+    if (driverUnconfirmed) return { status: 403, error: driverUnconfirmed, driver_unconfirmed: true };
     const rematch = await pairRematchError(ride.rider_id, offer.driver_id, client);
     if (rematch) return { status: 409, error: rematch };
     const subscription = await repriceSubscription(ride, offer.price, client);
