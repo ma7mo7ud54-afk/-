@@ -704,7 +704,7 @@ async function loadDriverEarnings(token){
 }
 
 // ---------- كارت تأكيد بيانات العربية للكابتن ----------
-// يظهر في الرئيسية وشاشة الكابتن لحد ما الكابتن يملى بيانات العربية
+// يظهر في شاشة الكابتن لحد ما الكابتن يملى بيانات العربية (الرئيسية فيها كارت بيانات السائق الكامل)
 // ويصوّر اللوحة ويدوس تأكيد؛ بعدها توصله «تم تأكيد بيانات سيارتك»
 // والكارت يختفي نهائيًا، وأي تعديل بعد كده من زر «حسابي» بس.
 let vehicleCardSignature = '';
@@ -851,7 +851,7 @@ function renderDriverVehicleCard(force) {
     : '';
   if (!force && signature === vehicleCardSignature) return;
   vehicleCardSignature = signature;
-  ['driverVehicleCardHome', 'driverVehicleCardDrivers'].forEach((id) => {
+  ['driverVehicleCardDrivers'].forEach((id) => {
     const slot = document.getElementById(id);
     if (!slot) return;
     slot.replaceChildren();

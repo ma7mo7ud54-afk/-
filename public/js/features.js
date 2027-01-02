@@ -2663,6 +2663,331 @@
     node.hidden = !message;
   }
 
+
+  /* ---------- بيانات الراكب والسائق بتتملي من الصفحة الرئيسية ----------
+     كل بيانات الحساب (شخصية + طوارئ + مدينة + صورة، وللسائق طريقة
+     الكسب والعربية واللوحة وبيانات التوثيق) بتتملي هنا في الرئيسية،
+     وتتحفظ وتظهر في «حسابي» تحت «بياناتي المحفوظة»، وأي تغيير بعد
+     كده من زر «تغيير البيانات» في حسابي. */
+  let homeProfileSignature = '';
+  let homePlatePhotoDataUrl = '';
+  let homeProfileLoadedFor = '';
+
+  function homeProfileMissing(user) {
+    const missing = [];
+    if (!user.full_name) missing.push('الاسم');
+    if (!accountState.avatar) missing.push('الصورة الشخصية');
+    if (!(accountState.city || user.city)) missing.push('المدينة');
+    if (!user.emergency_contact_name || !user.emergency_contact_phone) missing.push('جهة الطوارئ');
+    if (user.is_driver || user.role === 'driver') {
+      if (!user.vehicle_model || !user.vehicle_color || !user.plate_number) missing.push('بيانات العربية');
+      if (!user.has_plate_photo) missing.push('صورة اللوحة');
+      if (!user.vehicle_confirmed) missing.push('تأكيد بيانات العربية');
+    }
+    return missing;
+  }
+
+  function buildHomeProfileData(force) {
+    const slot = document.getElementById('homeProfileData');
+    if (!slot) return;
+    if (!isAuthed()) { slot.replaceChildren(); homeProfileSignature = ''; return; }
+    const user = accountState.user || window.currentUser || {};
+    const isDriver = Boolean(user.is_driver || user.role === 'driver');
+    const signature = [user.id, user.role, user.is_driver, user.full_name,
+      accountState.city || user.city, accountState.avatar ? 'avatar' : '',
+      user.emergency_contact_name, user.emergency_contact_phone,
+      accountState.driverTypes.join(','), user.vehicle_model, user.vehicle_color,
+      user.plate_number, user.has_plate_photo, user.vehicle_confirmed].join(':');
+    if (!force && signature === homeProfileSignature && slot.children.length) return;
+    // ما نعيدش بناء الفورم وهو بيكتب فيه إلا لو البيانات اتغيرت فعلًا.
+    if (!force && slot.contains(document.activeElement) &&
+        document.activeElement !== document.body) return;
+    homeProfileSignature = signature;
+    const missing = homeProfileMissing(user);
+    const complete = missing.length === 0;
+    const cityOptions = EGYPT_CITIES.map((city) =>
+      `<option value="${city}"${city === (accountState.city || user.city) ? ' selected' : ''}>${city}</option>`).join('');
+    const driverFields = `
+          <div class="feat-span-2 acct-vehicle">
+            <h4>بيانات السائق والعربية</h4>
+            <div class="feat-form">
+              <label>طريقة الكسب
+                <span class="home-profile-types">
+                  <label><input type="checkbox" id="homeTypeCity" value="city"${accountState.driverTypes.includes('city') ? ' checked' : ''}> داخل المدينة</label>
+                  <label><input type="checkbox" id="homeTypeIntercity" value="intercity"${accountState.driverTypes.includes('intercity') ? ' checked' : ''}> بين المدن</label>
+                </span>
+              </label>
+              <label>موديل العربية
+                <input id="homeVehicleModel" type="text" maxlength="60" placeholder="مثال: هيونداي فيرنا">
+              </label>
+              <label>لون العربية
+                <input id="homeVehicleColor" type="text" maxlength="60" placeholder="مثال: أبيض">
+              </label>
+              <label>رقم اللوحة
+                <input id="homePlateNumber" type="text" maxlength="60" placeholder="مثال: أ ب ج 1234">
+              </label>
+              <div class="acct-plate-photo">
+                <span>صورة لوحة العربية</span>
+                <img id="homePlatePreview" alt="صورة لوحة العربية" width="420" height="240" decoding="async" hidden>
+                <label class="feat-btn acct-plate-btn">صوّر اللوحة
+                  <input id="homePlatePhotoInput" type="file" accept="image/*" capture="environment" hidden>
+                </label>
+                <small id="homePlateStatus">${user.has_plate_photo ? 'صورة اللوحة محفوظة في حسابك، تقدر تستبدلها لو غيّرت الرقم.' : 'لازم تصوّر اللوحة واضحة عشان بيانات عربيتك تتأكد.'}</small>
+              </div>
+            </div>
+            <details class="home-profile-verify">
+              <summary>بيانات توثيق السائق</summary>
+              <div class="feat-form">
+                <label>رقم رخصة القيادة
+                  <input id="homeLicenseNumber" type="text" maxlength="40" autocomplete="off" placeholder="رقم الرخصة">
+                </label>
+                <label>تاريخ انتهاء الرخصة
+                  <input id="homeLicenseExpiry" type="date">
+                </label>
+                <label>آخر 4 أرقام من الرقم القومي
+                  <input id="homeNationalIdLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="1234">
+                </label>
+                <label>سنوات الخبرة
+                  <input id="homeVerifyExperience" type="number" min="0" max="70" step="1" inputmode="numeric" placeholder="مثال: 5">
+                </label>
+                <label class="feat-span-2">ملاحظات للمراجعة (اختياري)
+                  <textarea id="homeVerifyNotes" rows="2" maxlength="500" placeholder="معلومة وصفية تساعد المراجعة، من غير صور أو أرقام مستندات كاملة"></textarea>
+                </label>
+                <button class="feat-btn" type="button" id="homeVerifySubmit">إرسال بيانات التوثيق</button>
+              </div>
+            </details>
+          </div>`;
+    slot.innerHTML = `
+      <details class="home-card home-card-wide home-profile-card" id="homeProfileCard"${complete ? '' : ' open'}>
+        <summary>
+          <span>
+            <small class="home-kicker">${isDriver ? 'بيانات السائق' : 'بيانات الراكب'}</small>
+            <strong>${complete ? 'بياناتك كاملة ومحفوظة في حسابي' : 'كمّل بياناتك من هنا'}</strong>
+            <small>${complete
+              ? 'كل بياناتك محفوظة في قسم حسابي، والتغيير من زر «تغيير البيانات» هناك.'
+              : 'ناقص: ' + missing.join('، ') + '. املأها هنا وهتتحفظ في حسابي.'}</small>
+          </span>
+        </summary>
+        <form class="feat-form home-profile-form" id="homeProfileForm">
+          <div class="feat-span-2 home-profile-photo">
+            <span id="homeAvatarInitials">${accountInitials(user.full_name)}</span>
+            <img id="homeAvatarImg" alt="صورتك الشخصية" width="84" height="84" decoding="async" hidden>
+            <label class="feat-btn">الصورة الشخصية
+              <input id="homeAvatarInput" type="file" accept="image/*" hidden>
+            </label>
+            <small>${accountState.avatar ? 'صورتك محفوظة في حسابك.' : 'حط صورة واضحة عشان الطرف التاني يعرفك.'}</small>
+          </div>
+          <label class="feat-span-2">الاسم بالكامل
+            <input id="homeFullName" type="text" maxlength="80" autocomplete="name" required placeholder="اسمك زي ما هيظهر للسواقين والركاب">
+          </label>
+          <label>مدينتك
+            <select id="homeCity">
+              <option value="">اختار مدينتك</option>
+              ${cityOptions}
+            </select>
+          </label>
+          <label>اسم جهة الطوارئ
+            <input id="homeEmergencyName" type="text" maxlength="80" autocomplete="off" placeholder="اسم شخص قريب منك">
+          </label>
+          <label>رقم موبايل جهة الطوارئ
+            <input id="homeEmergencyPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="01xxxxxxxxx">
+          </label>
+          ${isDriver ? driverFields : `
+          <details class="feat-span-2 home-profile-driver" id="homeDriverDataDetails">
+            <summary>عايز تشتغل سواق؟ املأ بيانات السائق هنا</summary>
+            ${driverFields}
+          </details>`}
+          <p class="acct-msg feat-span-2" id="homeProfileMsg" aria-live="polite" hidden></p>
+          <button class="feat-btn feat-btn-primary feat-span-2" type="submit" id="homeProfileSave">حفظ البيانات في حسابي</button>
+        </form>
+      </details>`;
+    const set = (id, value) => { const node = document.getElementById(id); if (node) node.value = value || ''; };
+    set('homeFullName', user.full_name);
+    set('homeEmergencyName', user.emergency_contact_name);
+    set('homeEmergencyPhone', user.emergency_contact_phone);
+    set('homeVehicleModel', user.vehicle_model);
+    set('homeVehicleColor', user.vehicle_color);
+    set('homePlateNumber', user.plate_number);
+    const avatarImg = document.getElementById('homeAvatarImg');
+    if (avatarImg && accountState.avatar) {
+      avatarImg.src = accountState.avatar;
+      avatarImg.hidden = false;
+      document.getElementById('homeAvatarInitials').hidden = true;
+    }
+    if (homePlatePhotoDataUrl) {
+      const preview = document.getElementById('homePlatePreview');
+      if (preview) { preview.src = homePlatePhotoDataUrl; preview.hidden = false; }
+    }
+    document.getElementById('homeAvatarInput')?.addEventListener('change', async (event) => {
+      await handleAvatarFile(event.currentTarget);
+      homeProfileSignature = '';
+      buildHomeProfileData(true);
+    });
+    document.getElementById('homePlatePhotoInput')?.addEventListener('change', async (event) => {
+      const input = event.currentTarget;
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        homePlatePhotoDataUrl = await fileToPlateDataUrl(file);
+        const preview = document.getElementById('homePlatePreview');
+        preview.src = homePlatePhotoDataUrl;
+        preview.hidden = false;
+        document.getElementById('homePlateStatus').textContent = 'صورة اللوحة جاهزة، دوس حفظ البيانات.';
+      } catch (error) {
+        setAcctMsg('homeProfileMsg', error.message, true);
+      }
+    });
+    document.getElementById('homeVerifySubmit')?.addEventListener('click', submitHomeVerification);
+    document.getElementById('homeProfileForm')?.addEventListener('submit', submitHomeProfileData);
+    // أول مرة بس لكل حساب: هات البيانات المحفوظة عشان الفورم يتملي بيها.
+    const identity = String(user.id || '') + ':' + (user.role || '');
+    if (identity !== homeProfileLoadedFor) {
+      homeProfileLoadedFor = identity;
+      loadAccountProfile();
+    }
+  }
+
+  async function submitHomeVerification(event) {
+    const value = (id) => (document.getElementById(id)?.value || '').trim();
+    const last4 = normalizeDigits(value('homeNationalIdLast4'));
+    if (last4 && !/^\d{4}$/.test(last4)) {
+      setAcctMsg('homeProfileMsg', 'اكتب آخر 4 أرقام بس من الرقم القومي، مش الرقم كله.', true);
+      return;
+    }
+    const user = accountState.user || window.currentUser || {};
+    const payload = {
+      license_number: value('homeLicenseNumber') || undefined,
+      license_expiry: value('homeLicenseExpiry') || undefined,
+      national_id_last4: last4 || undefined,
+      vehicle_model: value('homeVehicleModel') || user.vehicle_model || undefined,
+      vehicle_color: value('homeVehicleColor') || user.vehicle_color || undefined,
+      plate_number: value('homePlateNumber') || user.plate_number || undefined,
+      years_experience: num(value('homeVerifyExperience')) ?? undefined,
+      notes: value('homeVerifyNotes') || undefined,
+    };
+    if (!Object.values(payload).some((item) => item !== undefined)) {
+      setAcctMsg('homeProfileMsg', 'اكتب بيانات توثيق واحدة على الأقل قبل الإرسال.', true);
+      return;
+    }
+    await withBusy(event.currentTarget, async () => {
+      try {
+        await api('/api/features/driver-verification', { method: 'POST', body: payload });
+        setAcctMsg('homeProfileMsg', 'بيانات التوثيق اتبعتت للمراجعة واتحفظت في حسابك.', false);
+        toast('بيانات التوثيق اتبعتت للمراجعة.');
+      } catch (error) {
+        setAcctMsg('homeProfileMsg', friendlyError(error, 'معرفناش نبعت بيانات التوثيق.'), true);
+      }
+    }, 'جاري الإرسال...');
+  }
+
+  async function submitHomeProfileData(event) {
+    event.preventDefault();
+    const value = (id) => (document.getElementById(id)?.value || '').trim();
+    const name = value('homeFullName');
+    if (!name) {
+      setAcctMsg('homeProfileMsg', 'اكتب اسمك بالكامل قبل الحفظ.', true);
+      return;
+    }
+    const emergencyName = value('homeEmergencyName');
+    const emergencyPhone = cleanPhone(value('homeEmergencyPhone'));
+    if ((emergencyName && !emergencyPhone) || (!emergencyName && emergencyPhone)) {
+      setAcctMsg('homeProfileMsg', 'دخّل اسم ورقم جهة الطوارئ مع بعض، أو سيبهم فاضيين.', true);
+      return;
+    }
+    if (emergencyPhone && !isEgyptianMobile(emergencyPhone)) {
+      setAcctMsg('homeProfileMsg', 'رقم جهة الطوارئ لازم يكون موبايل مصري صحيح من 11 رقم.', true);
+      return;
+    }
+    const user = accountState.user || window.currentUser || {};
+    const wasDriver = Boolean(user.is_driver || user.role === 'driver');
+    const vehicle = {
+      vehicle_model: value('homeVehicleModel'),
+      vehicle_color: value('homeVehicleColor'),
+      plate_number: value('homePlateNumber'),
+    };
+    const wantsDriver = wasDriver || Object.values(vehicle).some(Boolean) || Boolean(homePlatePhotoDataUrl);
+    if (wantsDriver && !Object.values(vehicle).every(Boolean)) {
+      setAcctMsg('homeProfileMsg', 'بيانات العربية مطلوبة كاملة: الموديل واللون ورقم اللوحة.', true);
+      return;
+    }
+    if (wantsDriver && !homePlatePhotoDataUrl && !user.has_plate_photo) {
+      setAcctMsg('homeProfileMsg', 'صوّر لوحة العربية الأول عشان بيانات السائق تتأكد.', true);
+      return;
+    }
+    const types = [];
+    if (document.getElementById('homeTypeCity')?.checked) types.push('city');
+    if (document.getElementById('homeTypeIntercity')?.checked) types.push('intercity');
+    if (wantsDriver && !types.length) {
+      setAcctMsg('homeProfileMsg', 'اختار طريقة كسب واحدة على الأقل: داخل المدينة أو بين المدن.', true);
+      return;
+    }
+    const submit = document.getElementById('homeProfileSave');
+    await withBusy(submit, async () => {
+      try {
+        let current = user;
+        if (wantsDriver && !wasDriver) {
+          const enabled = await api('/api/account/driver/enable', { method: 'POST', body: vehicle });
+          if (enabled.token) {
+            try { localStorage.setItem('sikka_token', enabled.token); } catch (_) { /* ignore */ }
+          }
+          current = enabled.user || current;
+          window.currentUser = Object.assign({}, window.currentUser || {}, current);
+          if (typeof window.disconnectEvents === 'function') window.disconnectEvents();
+          if (typeof window.connectEvents === 'function') window.connectEvents();
+        }
+        const settingsBody = { full_name: name };
+        if (wantsDriver) {
+          Object.assign(settingsBody, vehicle);
+          if (homePlatePhotoDataUrl) settingsBody.plate_photo_data_url = homePlatePhotoDataUrl;
+        }
+        const settings = await api('/api/account/settings', { method: 'PATCH', body: settingsBody });
+        current = settings.user || current;
+        if (wantsDriver && !current.vehicle_confirmed) {
+          const confirmed = await api('/api/account/driver/vehicle/confirm', {
+            method: 'POST',
+            body: Object.assign({}, vehicle, {
+              plate_photo_data_url: homePlatePhotoDataUrl || undefined,
+            }),
+          });
+          current = confirmed.user || current;
+        }
+        if (wantsDriver) {
+          await api('/api/features/profile/driver-types', { method: 'POST', body: { types } });
+          accountState.driverTypes = types;
+        }
+        const city = value('homeCity');
+        if (city && city !== (accountState.city || current.city)) {
+          const cityData = await api('/api/features/profile/city', { method: 'POST', body: { city } });
+          const root = (cityData && (cityData.profile || cityData.data)) || cityData || {};
+          accountState.city = firstValue(root, ['city']) || city;
+          if (root.user) current = root.user;
+        }
+        if (emergencyName !== (current.emergency_contact_name || '') ||
+            emergencyPhone !== (current.emergency_contact_phone || '')) {
+          const emergency = await api('/api/account/emergency-contact', {
+            method: 'PATCH',
+            body: { name: emergencyName, phone: emergencyPhone },
+          });
+          current = emergency.user || current;
+        }
+        homePlatePhotoDataUrl = '';
+        mergeAccountUser(current);
+        if (typeof window.refreshDriverVehicleCard === 'function') window.refreshDriverVehicleCard();
+        if (typeof window.showHome === 'function') window.showHome(window.currentUser);
+        homeProfileSignature = '';
+        buildHomeProfileData(true);
+        setAcctMsg('homeProfileMsg', 'بياناتك اتحفظت في حسابي بنجاح.', false);
+        toast(wantsDriver && !wasDriver
+          ? 'تم تفعيل وضع السائق وحفظ بياناتك في حسابي.'
+          : 'بياناتك اتحفظت في حسابي.');
+        callGlobal('refreshDrawerProfile');
+      } catch (error) {
+        setAcctMsg('homeProfileMsg', friendlyError(error, 'معرفناش نحفظ بياناتك، حاول تاني.'), true);
+      }
+    }, 'جاري الحفظ...');
+  }
+
   function buildAccountPage() {
     const existing = acct('accountPage');
     if (existing) return existing;
@@ -2677,7 +3002,7 @@
         <div class="feat-hero-text">
           <span class="feat-eyebrow">Sikka Safe Speed</span>
           <h2>حسابي</h2>
-          <p>صورتك ومدينتك وبياناتك وطريقة كسبك — كلها في مكان واحد.</p>
+          <p>بياناتك المحفوظة هنا، ولو عايز تغيّر أي حاجة دوس «تغيير البيانات».</p>
         </div>
         <span id="acctVerifyPill"></span>
       </header>
@@ -2712,6 +3037,13 @@
         <input id="acctCameraInput" type="file" accept="image/*" capture="user" hidden>
       </section>
 
+      <section class="acct-card" id="acctSavedDataCard" aria-label="بياناتي المحفوظة">
+        <h3>بياناتي المحفوظة</h3>
+        <p class="feat-note">دي البيانات اللي مليتها من الصفحة الرئيسية ومحفوظة في حسابك. التغيير من الزر اللي تحت بس.</p>
+        <dl class="acct-saved-list" id="acctSavedDataList"></dl>
+        <button class="feat-btn feat-btn-primary" id="acctChangeDataBtn" type="button" aria-expanded="false">تغيير البيانات</button>
+      </section>
+
       <section class="acct-card" id="acctDriverRatingCard" aria-label="تقييمات الركاب" data-role-only="driver">
         <h3 class="acct-card-title"><img class="acct-card-icon" src="data:image/webp;base64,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" alt="" width="44" height="44" loading="lazy" decoding="async">تقييمات الركاب ليك</h3>
         <div class="acct-driver-rating-summary">
@@ -2726,7 +3058,7 @@
         </div>
       </section>
 
-      <section class="acct-card" aria-label="طريقة الكسب" data-role-only="driver">
+      <section class="acct-card" aria-label="طريقة الكسب" data-role-only="driver" data-acct-edit="1">
         <h3>إزاي عايز تكسب معانا؟</h3>
         <p class="feat-note">اختار نوع المشاوير اللي تستقبلها كسواق، تقدر تفعّل الاتنين مع بعض.</p>
         <div class="acct-type-grid">
@@ -2758,7 +3090,7 @@
         </div>
       </section>
 
-      <section class="acct-card" aria-label="المدينة">
+      <section class="acct-card" aria-label="المدينة" data-acct-edit="1">
         <div class="feat-row-between">
           <div>
             <h3>مدينتك الحالية</h3>
@@ -2775,7 +3107,7 @@
         <p class="acct-msg" id="acctCityMsg" aria-live="polite" hidden></p>
       </section>
 
-      <section class="acct-card" id="acctDataCard" aria-label="تعديل البيانات">
+      <section class="acct-card" id="acctDataCard" aria-label="تعديل البيانات" data-acct-edit="1">
         <h3>تعديل بياناتي</h3>
         <form class="feat-form" id="acctSettingsForm">
           <label class="feat-span-2">الاسم بالكامل
@@ -2824,7 +3156,7 @@
         </div>
       </section>
 
-      <section class="acct-card" aria-label="تغيير الإيميل والموبايل">
+      <section class="acct-card" aria-label="تغيير الإيميل والموبايل" data-acct-edit="1">
         <h3>الإيميل والموبايل</h3>
 
         <div class="acct-subform">
@@ -2870,7 +3202,7 @@
         </div>
       </section>
 
-      <section class="acct-card" aria-label="تغيير كلمة المرور">
+      <section class="acct-card" aria-label="تغيير كلمة المرور" data-acct-edit="1">
         <h3>كلمة المرور</h3>
         <p class="feat-note">كلمة مرورك الحالية: <bdi dir="ltr">••••••••</bdi> — محفوظة مشفّرة على السيرفر ومحدش يقدر يشوفها، ولا حتى الأدمن.</p>
         <div class="acct-code-actions">
@@ -2956,17 +3288,52 @@
   function bindAccountPage(page) {
     acct('acctBack').addEventListener('click', () => goScreen('home'));
 
+    acct('acctChangeDataBtn').addEventListener('click', () => {
+      const pageEl = acct('accountPage');
+      const editing = !pageEl.classList.contains('acct-editing');
+      pageEl.classList.toggle('acct-editing', editing);
+      acct('acctChangeDataBtn').setAttribute('aria-expanded', String(editing));
+      acct('acctChangeDataBtn').textContent = editing ? 'إخفاء تغيير البيانات' : 'تغيير البيانات';
+      syncAcctEditVisibility();
+      if (editing) {
+        const first = pageEl.querySelector('[data-acct-edit="1"]');
+        const wrapper = first && (first.closest('details.acct-simple-section') || first);
+        if (wrapper) wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    syncAcctEditVisibility();
+    setTimeout(syncAcctEditVisibility, 0);
+
     const galleryInput = acct('acctGalleryInput');
     const cameraInput = acct('acctCameraInput');
-    const openGallery = () => galleryInput.click();
+    const openGallery = () => {
+      if (!acct('accountPage').classList.contains('acct-editing')) {
+        toast('دوس «تغيير البيانات» الأول عشان تغيّر صورتك.');
+        return;
+      }
+      galleryInput.click();
+    };
     acct('acctAvatarBtn').addEventListener('click', openGallery);
-    acct('acctCameraBtn').addEventListener('click', () => cameraInput.click());
+    acct('acctCameraBtn').addEventListener('click', () => {
+      if (!acct('accountPage').classList.contains('acct-editing')) {
+        toast('دوس «تغيير البيانات» الأول عشان تغيّر صورتك.');
+        return;
+      }
+      cameraInput.click();
+    });
     galleryInput.addEventListener('change', () => handleAvatarFile(galleryInput));
     cameraInput.addEventListener('change', () => handleAvatarFile(cameraInput));
     acct('acctDeletePhoto').addEventListener('click', deleteAvatar);
 
     acct('acctSaveTypes').addEventListener('click', saveDriverTypes);
-    acct('acctActivateBtn').addEventListener('click', () => goScreen('driverActivate'));
+    acct('acctActivateBtn').addEventListener('click', () => {
+      goScreen('home');
+      buildHomeProfileData(true);
+      const details = document.getElementById('homeDriverDataDetails');
+      if (details) details.open = true;
+      const card = document.getElementById('homeProfileCard');
+      if (card) { card.open = true; setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
+    });
     acct('acctVerifyLink').addEventListener('click', () => {
       openHub('safety');
       const details = document.getElementById('featVerificationDetails');
@@ -3248,6 +3615,61 @@
     if (user.email && !acct('acctPasswordEmail').value) {
       acct('acctPasswordEmail').value = user.email;
     }
+    renderSavedAccountData(user);
+    syncAcctEditVisibility();
+    buildHomeProfileData(false);
+  }
+
+  function syncAcctEditVisibility() {
+    const page = acct('accountPage');
+    if (!page) return;
+    const editing = page.classList.contains('acct-editing');
+    page.querySelectorAll('[data-acct-edit="1"]').forEach((card) => {
+      const wrapper = card.closest('details.acct-simple-section') || card;
+      wrapper.hidden = !editing;
+    });
+    const deletePhoto = acct('acctDeletePhoto');
+    if (deletePhoto) deletePhoto.hidden = !editing || !accountState.avatar;
+    const cameraBtn = acct('acctCameraBtn');
+    if (cameraBtn) cameraBtn.hidden = !editing;
+  }
+
+  function savedDataRows(user) {
+    const isDriver = Boolean(user.is_driver || user.role === 'driver');
+    const typeText = accountState.driverTypes.map((type) =>
+      type === 'city' ? 'داخل المدينة' : 'بين المدن').join(' + ');
+    const rows = [
+      ['الاسم بالكامل', user.full_name],
+      ['نوع الحساب', user.role === 'driver' ? 'سائق' : user.role === 'admin' ? 'أدمن' : 'راكب'],
+      ['الصورة الشخصية', accountState.avatar ? 'محفوظة' : 'لسه ما اتحطتش'],
+      ['المدينة', accountState.city || user.city],
+      ['الإيميل', user.email],
+      ['رقم الموبايل', user.phone],
+      ['جهة الطوارئ', [user.emergency_contact_name, user.emergency_contact_phone].filter(Boolean).join(' — ')],
+    ];
+    if (isDriver) {
+      rows.push(
+        ['طريقة الكسب', typeText],
+        ['موديل العربية', user.vehicle_model],
+        ['لون العربية', user.vehicle_color],
+        ['رقم اللوحة', user.plate_number],
+        ['صورة اللوحة', user.has_plate_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'],
+        ['تأكيد بيانات العربية', user.vehicle_confirmed ? 'مؤكدة' : 'لسه ما اتأكدتش'],
+        ['حالة التوثيق', accountState.verificationStatus || user.driver_verification_status],
+      );
+    }
+    return rows;
+  }
+
+  function renderSavedAccountData(user) {
+    const list = acct('acctSavedDataList');
+    if (!list) return;
+    list.replaceChildren();
+    savedDataRows(user || {}).forEach(([label, value]) => {
+      const row = el('div', 'acct-saved-row');
+      row.append(el('dt', '', label), el('dd', '', value || 'لسه ما اتملاش'));
+      list.appendChild(row);
+    });
   }
 
   let drawerAvatarApplying = false;
@@ -3340,7 +3762,7 @@
       toast('اختار ملف صورة بس.');
       return;
     }
-    const btn = acct('acctChangePhoto');
+    const btn = acct('acctAvatarBtn') || document.getElementById('homeProfileSave');
     await withBusy(btn, async () => {
       try {
         const imageDataUrl = await fileToAvatarDataUrl(file);
@@ -5099,6 +5521,7 @@
     buildDrawerItems();
     buildHub();
     buildAccountPage();
+    buildHomeProfileData(false);
     buildRiderPanel();
     buildDriverDemandButton();
     enhanceSikkaCards();

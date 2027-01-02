@@ -127,10 +127,12 @@ app.get('/health', async (req, res) => {
   }
 });
 
-app.get('/assets/sikka-notification-badge.png', (req, res) => {
+// اسم ملف جديد في v75: كاش أيقونات إشعارات أندرويد/Chrome ممكن يفضل
+// ماسك النقطة البيضاء القديمة لو الاسم نفسه اتكرر، حتى مع ?v= جديد.
+app.get(['/assets/sikka-notification-badge-v75.png', '/assets/sikka-notification-badge.png'], (req, res) => {
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Content-Length', NOTIFICATION_BADGE_PNG.length);
-  res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   res.end(NOTIFICATION_BADGE_PNG);
 });
 
