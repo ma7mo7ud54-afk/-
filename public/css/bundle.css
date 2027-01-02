@@ -6111,3 +6111,92 @@ html[data-expansion-theme="dark"] .landing-card-icon{
   .landing-card-wave-path{animation:none}
   .landing-card-wave-dot{display:none}
 }
+
+/* v104: شريط تنقل سفلي حديث — كبسولة عائمة فاتحة بدل الشريط
+   الغامق الملزوق في الحواف، مؤشر نشط منزلق ناعم، وزر أوسط
+   بارز. الأقسام وزر اطلب مشوار/الطلبات الجاية وشارة قريبًا
+   للمحفظة عند الراكب زي ما هي. */
+.sikka-bottom-nav{
+  left:50%;right:auto;transform:translateX(-50%);
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  width:min(560px,calc(100vw - 20px));max-width:none;
+  padding:6px;column-gap:2px;border-radius:30px;overflow:visible;
+  background:linear-gradient(165deg,rgba(255,255,255,.92),rgba(238,243,251,.86));
+  -webkit-backdrop-filter:blur(22px) saturate(170%);
+  backdrop-filter:blur(22px) saturate(170%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 20px 44px rgba(10,31,61,.22),0 4px 14px rgba(10,31,61,.10),inset 0 1px 0 #fff;
+  animation:sikka-bottom-nav-in .4s cubic-bezier(.22,.9,.32,1);
+}
+.sikka-bottom-nav::before{display:none}
+.sikka-bottom-nav-indicator{
+  top:6px;bottom:6px;border-radius:24px;
+  background:linear-gradient(160deg,rgba(217,4,41,.13),rgba(217,4,41,.07));
+  border:1px solid rgba(217,4,41,.16);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+  transition:transform .42s cubic-bezier(.22,.9,.28,1.05),width .42s cubic-bezier(.22,.9,.28,1.05),opacity .25s ease;
+}
+.sikka-bottom-nav-item{
+  min-height:58px;padding:6px 2px 5px;gap:2px;border-radius:24px;
+  color:#5b6b87;text-shadow:none;
+  transition:color .25s ease,transform .16s ease;
+}
+.sikka-bottom-nav-item:hover{color:#173a6b}
+.sikka-bottom-nav-item:active{transform:scale(.94)}
+.sikka-bottom-nav-item.active{color:var(--red-dark)}
+.sikka-bottom-nav-item::after{display:none}
+.sikka-bottom-nav-icon{width:42px;height:30px}
+.sikka-bottom-nav-icon svg{width:24px;height:24px;stroke-width:1.9}
+.sikka-bottom-nav-item.active .sikka-bottom-nav-icon{
+  transform:translateY(-1px) scale(1.07);filter:none;
+}
+.sikka-bottom-nav-label{font-size:11.5px;font-weight:700}
+.sikka-bottom-nav-item.active .sikka-bottom-nav-label{transform:none;font-weight:800}
+.sikka-bottom-nav-center{color:#5b6b87}
+.sikka-bottom-nav-center.active{color:var(--red-dark)}
+.sikka-bottom-nav-center-btn{
+  width:60px;height:60px;margin-top:-32px;border-radius:22px;
+  background:linear-gradient(150deg,#ff3355,#c40e2e 72%);
+  border:3px solid #fff;
+  box-shadow:0 14px 30px rgba(217,4,41,.42),inset 0 2px 0 rgba(255,255,255,.55),inset 0 -8px 16px rgba(120,0,25,.30);
+}
+.sikka-bottom-nav-center-btn img.sikka-car-photo{width:54px}
+.sikka-bottom-nav-center.active .sikka-bottom-nav-center-btn{
+  box-shadow:0 16px 34px rgba(217,4,41,.55),0 0 0 6px rgba(217,4,41,.16),inset 0 2px 0 rgba(255,255,255,.55);
+}
+[data-bottom-nav="wallet"] .sikka-soon-badge{
+  top:2px;inset-inline-end:3px;padding:1px 6px;font-size:9px;
+  box-shadow:0 4px 10px rgba(225,29,72,.4);z-index:2;
+}
+.sikka-bottom-nav-item:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
+@media(max-width:767px){
+  .sikka-bottom-nav{
+    left:50%;right:auto;bottom:calc(10px + env(safe-area-inset-bottom));
+    width:calc(100vw - 20px);transform:translateX(-50%);
+    padding:6px;border-radius:28px;
+    box-shadow:0 18px 40px rgba(10,31,61,.24),0 4px 14px rgba(10,31,61,.10),inset 0 1px 0 #fff;
+    animation:sikka-bottom-nav-in .4s cubic-bezier(.22,.9,.32,1);
+  }
+  .sikka-bottom-nav-item{min-height:56px;padding:5px 1px 4px}
+  .sikka-bottom-nav-label{font-size:11px}
+  .sikka-bottom-nav-center-btn{width:58px;height:58px;margin-top:-30px}
+  .sikka-bottom-nav-indicator{top:6px;bottom:6px}
+  body.sikka-has-bottom-nav .app{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  body.sikka-has-bottom-nav .rider-sheet{bottom:calc(92px + env(safe-area-inset-bottom))}
+  .admin-contact-bubble{bottom:calc(92px + env(safe-area-inset-bottom))}
+}
+@media(min-width:768px){
+  .sikka-bottom-nav{width:min(640px,calc(100vw - 48px));padding:8px;border-radius:34px;column-gap:6px}
+  .sikka-bottom-nav-item{min-height:64px;border-radius:26px}
+  .sikka-bottom-nav-icon{width:50px;height:34px}
+  .sikka-bottom-nav-icon svg{width:27px;height:27px}
+  .sikka-bottom-nav-label{font-size:13px}
+  .sikka-bottom-nav-center-btn{width:70px;height:70px;margin-top:-38px;border-radius:25px}
+  .sikka-bottom-nav-center-btn img.sikka-car-photo{width:62px}
+  .sikka-bottom-nav-indicator{top:8px;bottom:8px;border-radius:26px}
+}
+@media(prefers-reduced-motion:reduce){
+  .sikka-bottom-nav{animation:none}
+  .sikka-bottom-nav-indicator,.sikka-bottom-nav-item,
+  .sikka-bottom-nav-icon,.sikka-bottom-nav-center-btn{transition:none}
+}
