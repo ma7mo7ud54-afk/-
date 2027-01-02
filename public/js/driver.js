@@ -1240,6 +1240,7 @@ async function loadCaptainCommission() {
             <button type="button" class="btn-outline small" data-copy-wallet="${commissionEsc(d.phone)}">نسخ الرقم</button>
           </div>`).join('')}
       </div>
+      ${payable > 0 ? '<p class="muted commission-policy"><b>تذكير بالمستحق:</b> هنفكّرك 4 مرات في اليوم (9 صباحًا، 1 ظهرًا، 5 مساءً، 9 مساءً بتوقيت مصر) طول ما فيه قيمة مستحقة عليك للمنصة، والتذكير بيقف أول ما تدفع أو تبعت تحويل يغطي المستحق.</p>' : ''}
       <p class="muted commission-policy">لو عدّى 48 ساعة من استحقاق العمولة من غير تحويل، هيوصلك 3 إنذارات خلال 6 ساعات تلقائيًا على جهازك حتى لو التطبيق مغلق. بعد الإنذار الثالث مباشرة هيتغلق حسابك، وتشغيله يكون بدفع غرامة 50 جنيه + الأموال اللي لم يتم تحويلها. ولو تكرر الأمر 3 مرات هيتغلق حسابك نهائيًا وتتحظر لوحة سيارتك واسمك وبياناتك تمامًا من المنصة.</p>
       ${payable > 0 ? `
       <form id="commissionPaymentForm" class="form commission-form">

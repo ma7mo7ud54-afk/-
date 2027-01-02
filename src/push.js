@@ -279,6 +279,7 @@ const PUSH_TEXT_BY_TYPE = {
   commission_payment_pending: 'وصل تحويل عمولة جديد محتاج مراجعة الإدارة',
   commission_payment_approved: 'اتعتمد تحويل عمولة المنصة بتاعك',
   commission_payment_rejected: 'اترفض تحويل عمولة المنصة، راجع الإدارة',
+  commission_due_reminder: 'تذكير: عليك قيمة مستحقة للمنصة، افتح المحفظة وحوّلها',
   commission_overdue_warning: 'إنذار: حوّل عمولة المنصة المستحقة فورًا قبل إغلاق حسابك',
   commission_account_closed: 'اتغلق حسابك لعدم تحويل عمولة المنصة، ادفع الغرامة والمستحق لتشغيله',
   commission_permanent_ban: 'اتغلق حسابك نهائيًا واتحظرت بياناتك ولوحة سيارتك من المنصة',

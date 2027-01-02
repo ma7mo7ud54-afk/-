@@ -16,6 +16,40 @@ const OVERDUE_AFTER_MS = 48 * 60 * 60 * 1000;
 const WARNING_OFFSETS_MS = [0, 3 * 60 * 60 * 1000, 6 * 60 * 60 * 1000];
 const REOPEN_FINE_CENTS = 50 * 100;
 const MAX_CLOSURES_BEFORE_PERMANENT_BAN = 3;
+// تذكير ودي بالقيمة المستحقة 4 مرات في اليوم بتوقيت مصر، في مواعيد
+// نهارية/مسائية معقولة من غير إزعاج ليلي. التذكير غير الإنذار: ما
+// بيتحسبش في إنذارات الـ48 ساعة ولا يقفل الحساب.
+const COMMISSION_REMINDER_TIME_ZONE = 'Africa/Cairo';
+const COMMISSION_REMINDER_HOURS = [9, 13, 17, 21];
+function egyptDateTimeParts(date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: COMMISSION_REMINDER_TIME_ZONE,
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type) => Number(parts.find((part) => part.type === type)?.value || 0);
+  return {
+    dateKey: `${get('year')}-${String(get('month')).padStart(2, '0')}-${String(get('day')).padStart(2, '0')}`,
+    hour: get('hour') % 24,
+    minute: get('minute'),
+  };
+}
+// آخر موعد تذكير عدّى النهاردة بتوقيت مصر، أو null قبل أول موعد (9 صباحًا).
+// الجدولة بتشتغل كل 5 دقائق، ومفتاح عدم التكرار لكل موعد يمنع أي ازدواج
+// لو السيرفر اشتغل أو الجدولة اتكررت في نفس الموعد.
+function commissionReminderSlot(nowInput = new Date()) {
+  const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+  if (Number.isNaN(now.getTime())) return null;
+  const { dateKey, hour, minute } = egyptDateTimeParts(now);
+  const minutes = hour * 60 + minute;
+  let slot = null;
+  COMMISSION_REMINDER_HOURS.forEach((reminderHour, index) => {
+    if (minutes >= reminderHour * 60) {
+      slot = { dateKey, index: index + 1, hour: reminderHour };
+    }
+  });
+  return slot;
+}
 // بعد الإنذار الثالث حساب السائق بيتقفل عن المنصة كلها: الرسالة اللي
 // بتظهر له فيها زرارين بس، التواصل مع الإدارة والخروج من المنصة.
 // نفس القفل في الإغلاق النهائي بعد تكرار تأخير الدفع 3 مرات.
@@ -243,7 +277,7 @@ function payload(row, { admin = false } = {}) {
 function createCommissionService({ query, one, many, tx, notifier }) {
   const runTx = typeof tx === 'function' ? tx : async (fn) => fn(null);
   async function safeNotify(userId, body) {
-    try { await notifier?.notifyUser?.(userId, body); } catch { /* اختياري */ }
+    try { return await notifier?.notifyUser?.(userId, body); } catch { return null; /* اختياري */ }
   }
   async function dueFor(driverId, client) {
     const row = await one(
@@ -591,6 +625,48 @@ function createCommissionService({ query, one, many, tx, notifier }) {
     return { ok: true, payment: payment ? payload(payment, { admin: true }) : null };
   }
 
+  // 4 تذكيرات يوميًا (9 صباحًا، 1 ظهرًا، 5 مساءً، 9 مساءً بتوقيت مصر)
+  // للسائق اللي عليه قيمة مستحقة للمنصة. من غير إزعاج: مفيش تذكير لو
+  // المستحق صفر، أو دفع واعتمد، أو بعت تحويلًا قيد المراجعة يغطي
+  // المستحق كله، أو الحساب محظور نهائيًا. الإشعار بيتحفظ في المنصة
+  // ويوصل Push حتى لو التطبيق مغلق لو السائق مفعّل الإشعارات.
+  async function runCommissionDueReminders(nowInput = new Date()) {
+    const slot = commissionReminderSlot(nowInput);
+    if (!slot) return { checked: 0, reminded: 0, slot: null };
+    const drivers = await many(
+      `SELECT id, full_name FROM users
+        WHERE role <> 'admin' AND role = 'driver'`,
+    );
+    let reminded = 0;
+    for (const driver of drivers) {
+      const summary = await dueFor(driver.id);
+      if (summary.enforcement.status === 'permanent') continue;
+      const remainingCents = summary.payable_cents - summary.pending_cents;
+      if (summary.payable_cents <= 0 || remainingCents <= 0) continue;
+      const pendingNote = summary.pending_cents > 0
+        ? ` وفيه تحويل ${egp(summary.pending_cents).toFixed(2)} جنيه قيد مراجعة الإدارة، فالباقي المطلوب دلوقتي ${egp(remainingCents).toFixed(2)} جنيه.`
+        : '';
+      const fineNote = summary.fine_cents > 0
+        ? ` منها غرامة إعادة تشغيل ${egp(summary.fine_cents).toFixed(2)} جنيه.`
+        : '';
+      const row = await safeNotify(driver.id, {
+        type: 'commission_due_reminder',
+        message: `تذكير (${slot.index} من 4 النهاردة): القيمة المستحقة عليك للمنصة ${summary.payable.toFixed(2)} جنيه.${fineNote}${pendingNote} حوّلها من المحفظة على e& money ‏01107440327 أو Orange Cash ‏01206180169 وابعت الرقم اللي حوّلت منه والرقم المرجعي وصورة التحويل. التذكير هيقف أول ما تدفع أو تبعت تحويل يغطي المستحق.`,
+        dedupeKey: `commission_due_reminder:${driver.id}:${slot.dateKey}:${slot.hour}`,
+        awaitPush: true,
+        extra: {
+          reminder_number: slot.index,
+          reminder_hour_egypt: slot.hour,
+          due_cents: summary.due_cents,
+          payable_cents: summary.payable_cents,
+          remaining_cents: remainingCents,
+        },
+      });
+      if (row) reminded += 1;
+    }
+    return { checked: drivers.length, reminded, slot };
+  }
+
   async function runDriverConfirmationReminders(nowInput = new Date()) {
     const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
     const drivers = await many(
@@ -625,7 +701,8 @@ function createCommissionService({ query, one, many, tx, notifier }) {
 
   return {
     dueFor, safeNotify, reopenIfSettled, reopenClosedDriverByAdmin,
-    runCommissionEnforcement, runDriverConfirmationReminders,
+    runCommissionEnforcement, runCommissionDueReminders,
+    runDriverConfirmationReminders,
   };
 }
 
@@ -945,6 +1022,7 @@ function startCommissionEnforcementScheduler(deps, { intervalMs = 5 * 60 * 1000 
     running = true;
     try {
       await service.runCommissionEnforcement();
+      await service.runCommissionDueReminders();
       await service.runDriverConfirmationReminders();
     } catch (err) {
       console.error('Commission enforcement failed:', err.message);
@@ -961,6 +1039,8 @@ module.exports = {
   COMMISSION_PERCENT, DESTINATIONS, TRANSFER_METHODS,
   OVERDUE_AFTER_MS, WARNING_OFFSETS_MS, REOPEN_FINE_CENTS,
   MAX_CLOSURES_BEFORE_PERMANENT_BAN,
+  COMMISSION_REMINDER_TIME_ZONE, COMMISSION_REMINDER_HOURS,
+  commissionReminderSlot,
   ACCOUNT_LOCK_STATUSES, ACCOUNT_LOCK_ALLOWED_PATHS,
   isAccountLockedStatus, accountLockPayload, attachAccountLock,
   getAccountLock, accountLockAllows,
