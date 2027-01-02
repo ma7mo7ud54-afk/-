@@ -5599,13 +5599,14 @@ html.sikka-success-check-open body{overflow:hidden!important}
 .cancel-reason-line{margin-top:8px}
 
 /* صور كارت الترحيب حسب نوع الحساب: العربية للسائق فقط،
-   والشخص مع الحقائب للراكب فقط. الإدارة أو قبل معرفة النوع: لا صورة. */
+   ورسم مسار المشوار ونقطة الوصول للراكب فقط. الإدارة أو قبل معرفة النوع: لا صورة. */
 .home-hero-car,.home-hero-rider{display:none}
 body[data-sikka-role="driver"] .home-hero-car{display:block}
 body[data-sikka-role="rider"] .home-hero-rider{
-  display:block;width:min(270px,66%);height:auto;margin:4px auto -2px;
-  object-fit:contain;filter:drop-shadow(0 22px 24px rgba(0,0,0,.42));
+  display:block;width:min(370px,92%);margin:2px auto -4px;
+  filter:drop-shadow(0 18px 22px rgba(0,0,0,.28));
 }
+.home-hero-rider svg{display:block;width:100%;height:auto;overflow:visible}
 @media (max-width:767px){
-  body[data-sikka-role="rider"] .home-hero-rider{width:min(225px,60%)}
+  body[data-sikka-role="rider"] .home-hero-rider{width:min(330px,94%)}
 }
