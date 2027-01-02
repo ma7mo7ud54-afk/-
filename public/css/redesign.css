@@ -1149,3 +1149,21 @@ body{background:#f6f8fc}
 .home-service-primary:hover{box-shadow:0 24px 46px rgba(217,4,41,.44),inset 0 1px 0 rgba(255,255,255,.45)}
 .home-service-primary .home-service-label{color:#fff}
 .home-service-primary small{color:#ffd9e1}
+
+/* v95: شعارات الدفع الثمانية كلها في مستطيلات بنفس الحجم تمامًا،
+   الأربعة اللي فوق زي الأربعة اللي تحت، على سطرين (4+4)،
+   والشعارات نفسها أصغر من قبل. */
+.commission-method-logos{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:34px;gap:6px;
+}
+.commission-method-logo{
+  height:34px;min-height:34px;box-sizing:border-box;
+  padding:3px 5px;border-radius:8px;
+}
+.commission-method-logo img{width:100%;height:22px;object-fit:contain}
+@media (max-width:560px){
+  .commission-method-logos{grid-auto-rows:30px;gap:5px}
+  .commission-method-logo{height:30px;min-height:30px;padding:2px 4px;border-radius:7px}
+  .commission-method-logo img{height:18px}
+}

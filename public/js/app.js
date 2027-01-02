@@ -1188,10 +1188,10 @@ document.getElementById('accountLockLogoutBtn')?.addEventListener('click', logou
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=94',
-  'js/rides.js?v=94', 'js/driver.js?v=94', 'js/admin.js?v=94', 'js/drawer.js?v=94',
-  'js/features.js?v=94', 'js/growth.js?v=94', 'js/expansion.js?v=94',
-  'js/home-dashboard.js?v=94', 'js/simple-ui.js?v=94',
+  'js/leaflet.js?v=95',
+  'js/rides.js?v=95', 'js/driver.js?v=95', 'js/admin.js?v=95', 'js/drawer.js?v=95',
+  'js/features.js?v=95', 'js/growth.js?v=95', 'js/expansion.js?v=95',
+  'js/home-dashboard.js?v=95', 'js/simple-ui.js?v=95',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {
