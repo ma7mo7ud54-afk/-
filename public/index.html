@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=80" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=80" />
+  <link rel="preload" as="style" href="css/bundle.css?v=82" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=82" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=80" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=82" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=80"></script>
+  <script src="js/session-bootstrap.js?v=82"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -478,6 +478,7 @@
             <button class="btn-outline full" type="button" data-go="adminCompletedRides" style="margin-top:10px;">الرحلات المكتملة</button>
             <button class="btn-outline full" type="button" data-go="adminCommissionTransfers" style="margin-top:10px;">عمليات التحويل المكتملة</button>
             <button class="btn-outline full" type="button" data-go="adminAccounts" style="margin-top:10px;">حسابات الركاب والسائقين</button>
+            <button class="btn-outline full" type="button" data-go="adminCancelledRides" style="margin-top:10px;">المشاوير الملغية ومراجعة العمولة</button>
           </div>
 
         </div>
@@ -687,6 +688,7 @@
         <button class="btn-primary admin-completed-rides-btn" type="button" data-go="adminCompletedRides">الرحلات المكتملة</button>
         <button class="btn-outline" type="button" data-go="adminCommissionTransfers">عمليات التحويل المكتملة</button>
         <button class="btn-outline" type="button" data-go="adminAccounts">حسابات الركاب والسائقين</button>
+        <button class="btn-outline" type="button" data-go="adminCancelledRides">المشاوير الملغية ومراجعة العمولة</button>
       </div>
       <div id="adminDashboard" class="admin-dashboard" aria-label="مؤشرات لوحة الإدارة"></div>
       <div id="adminStats" class="admin-stats"></div>
@@ -793,6 +795,18 @@
       <p class="muted">تحويلات عمولة المنصة 10% من السائقين لمحافظ e& money وOrange Cash.
       التحويلات الجديدة بتظهر للمراجعة، والمعتمدة هي العمليات المكتملة، ولكل عملية إظهار بيانات وطباعة حرارية وPDF.</p>
       <div id="adminCommissionTransfersList"><p class="muted center">جاري التحميل...</p></div>
+    </section>
+
+
+    <!-- المشاوير الملغية بعد قبول الكابتن: مراجعة منع التحايل على العمولة -->
+    <section id="adminCancelledRides" class="screen admin-screen">
+      <header class="top-bar">
+        <button class="back" type="button" data-go="admin" aria-label="رجوع للوحة الإدارة">→</button>
+        <h2>المشاوير الملغية ومراجعة العمولة</h2>
+      </header>
+      <p class="muted">مشاوير اتلغت بعد ما الكابتن قبلها خلال آخر 30 يوم، مرتبة بالمشبوه الأول.
+      راجع سبب الإلغاء ورد الطرف التاني، وافرض عمولة المنصة على الكابتن لو المشوار تم بره المنصة أو اعفيه لو الإلغاء حقيقي.</p>
+      <div id="adminCancelledRidesList"><p class="muted center">جاري التحميل...</p></div>
     </section>
 
     <!-- حسابات الركاب والسائقين -->
@@ -1017,8 +1031,8 @@
        ولو استنى الملفات الثانوية على الموبايل النسخة الجديدة تفضل
        waiting من غير بانر. باقي الثانوي والخريطة عند الخمول/الحاجة. -->
   <button type="button" id="adminContactBubble" class="admin-contact-bubble" aria-label="التواصل مع الأدمن">💬 التواصل مع الأدمن</button>
-  <script defer src="js/pwa.js?v=80"></script>
-  <script defer src="js/success-check.js?v=80"></script>
-  <script defer src="js/app.js?v=80"></script>
+  <script defer src="js/pwa.js?v=82"></script>
+  <script defer src="js/success-check.js?v=82"></script>
+  <script defer src="js/app.js?v=82"></script>
 </body>
 </html>

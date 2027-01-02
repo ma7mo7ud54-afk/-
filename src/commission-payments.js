@@ -189,9 +189,12 @@ function createCommissionService({ query, one, many, tx, notifier }) {
   async function dueFor(driverId, client) {
     const row = await one(
       `SELECT
-         COALESCE((SELECT SUM(commission_cents) FROM rides
-                   WHERE driver_id = $1 AND status = 'completed'
-                     AND payment_method = 'cash'), 0)::bigint AS commission_cents,
+         (COALESCE((SELECT SUM(commission_cents) FROM rides
+                    WHERE driver_id = $1 AND status = 'completed'
+                      AND payment_method = 'cash'), 0)
+           + COALESCE((SELECT SUM(cancel_commission_cents) FROM rides
+                    WHERE driver_id = $1 AND status = 'cancelled'
+                      AND cancel_review_status = 'commission_charged'), 0))::bigint AS commission_cents,
          COALESCE((SELECT SUM(commission_cents) FROM deliveries
                    WHERE driver_id = $1 AND status = 'delivered'
                      AND payment_method = 'cash'), 0)::bigint AS delivery_commission_cents,
@@ -207,9 +210,12 @@ function createCommissionService({ query, one, many, tx, notifier }) {
       if (!/deliveries/.test(String(err.message))) throw err;
       return one(
         `SELECT
-           COALESCE((SELECT SUM(commission_cents) FROM rides
-                     WHERE driver_id = $1 AND status = 'completed'
-                       AND payment_method = 'cash'), 0)::bigint AS commission_cents,
+           (COALESCE((SELECT SUM(commission_cents) FROM rides
+                      WHERE driver_id = $1 AND status = 'completed'
+                        AND payment_method = 'cash'), 0)
+             + COALESCE((SELECT SUM(cancel_commission_cents) FROM rides
+                      WHERE driver_id = $1 AND status = 'cancelled'
+                        AND cancel_review_status = 'commission_charged'), 0))::bigint AS commission_cents,
            0::bigint AS delivery_commission_cents,
            COALESCE((SELECT SUM(amount_cents) FROM commission_payments
                      WHERE driver_id = $1 AND status = 'approved'), 0)::bigint AS paid_cents,
@@ -233,6 +239,11 @@ function createCommissionService({ query, one, many, tx, notifier }) {
              FROM rides WHERE driver_id = $1 AND status = 'completed'
               AND payment_method = 'cash' AND commission_cents > 0
            UNION ALL
+           SELECT 'cancelled_ride' AS kind, id, cancel_commission_cents AS commission_cents,
+                  COALESCE(cancel_reviewed_at, cancelled_at, created_at) AS occurred_at
+             FROM rides WHERE driver_id = $1 AND status = 'cancelled'
+              AND cancel_review_status = 'commission_charged' AND cancel_commission_cents > 0
+           UNION ALL
            SELECT 'delivery' AS kind, id, commission_cents,
                   COALESCE(delivered_at, created_at) AS occurred_at
              FROM deliveries WHERE driver_id = $1 AND status = 'delivered'
@@ -247,6 +258,11 @@ function createCommissionService({ query, one, many, tx, notifier }) {
                 COALESCE(completed_at, created_at) AS occurred_at
            FROM rides WHERE driver_id = $1 AND status = 'completed'
             AND payment_method = 'cash' AND commission_cents > 0
+           UNION ALL
+           SELECT 'cancelled_ride' AS kind, id, cancel_commission_cents AS commission_cents,
+                  COALESCE(cancel_reviewed_at, cancelled_at, created_at) AS occurred_at
+             FROM rides WHERE driver_id = $1 AND status = 'cancelled'
+              AND cancel_review_status = 'commission_charged' AND cancel_commission_cents > 0
           ORDER BY occurred_at ASC, id ASC`,
         [driverId], client,
       );
@@ -687,9 +703,12 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
               (SELECT COUNT(*)::int FROM rides r WHERE r.rider_id = u.id) AS rider_rides,
               (SELECT COUNT(*)::int FROM rides r
                 WHERE r.driver_id = u.id AND r.status = 'completed') AS completed_driver_rides,
-              COALESCE((SELECT SUM(commission_cents) FROM rides r
-                WHERE r.driver_id = u.id AND r.status = 'completed'
-                  AND r.payment_method = 'cash'), 0)::bigint AS commission_cents,
+              (COALESCE((SELECT SUM(commission_cents) FROM rides r
+                  WHERE r.driver_id = u.id AND r.status = 'completed'
+                    AND r.payment_method = 'cash'), 0)
+               + COALESCE((SELECT SUM(cancel_commission_cents) FROM rides r
+                  WHERE r.driver_id = u.id AND r.status = 'cancelled'
+                    AND r.cancel_review_status = 'commission_charged'), 0))::bigint AS commission_cents,
               COALESCE((SELECT SUM(amount_cents) FROM commission_payments p
                 WHERE p.driver_id = u.id AND p.status = 'approved'), 0)::bigint AS commission_paid_cents
          FROM users u

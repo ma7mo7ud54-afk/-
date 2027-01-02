@@ -1,52 +1,205 @@
-// ---------- مشاركة موقع السواق ----------
-let watchId = null;
+// ---------- تتبع السائق الحقيقي طول المشوار ----------
+// محرك واحد للتتبع والإرسال: مراقب GPS واحد بيحدّث مكان السائق،
+// ولو فيه مشوار نشط (accepted/arrived/started) بيبعت الموقع للسيرفر
+// كل 5 ثواني طول المشوار، وبيفضل شغال مهما السائق اتنقل بين الشاشات.
+// بيبدأ فور قبول المشوار أو قبول عرض السائق، وبيقف بس لما المشوار
+// يخلص أو يتلغي. وفيه مراقب دوري بيتأكد إن أي مشوار نشط بيتبعت له
+// الموقع فعلًا حتى لو السائق فتح التطبيق والمشوار شغال من قبل.
 let sharingRideId = null;
-let lastSentAt = 0;
+let driverTrackingWatchId = null;
+let driverTrackingPos = null;
+let driverTrackingTimer = null;
+let driverTrackingWatchdog = null;
+let lastLocationSentAt = 0;
+let driverTrackingError = '';
+let driverLocationSeq = 0;
 
-function startSharing(rideId) {
-  if (!navigator.geolocation) {
-    alert('المتصفح مش بيدعم تحديد الموقع');
-    return;
+function driverTrackingOn() {
+  return driverTrackingWatchId !== null && Boolean(driverTrackingPos)
+    && Date.now() - driverTrackingPos.at < 60000;
+}
+
+function onDriverTrackingPosition(pos) {
+  driverTrackingPos = {
+    lat: pos.coords.latitude,
+    lng: pos.coords.longitude,
+    heading: pos.coords.heading,
+    speed: pos.coords.speed,
+    accuracy: pos.coords.accuracy,
+    at: Date.now(),
+  };
+  window.sikkaDriverTrackingPos = driverTrackingPos;
+  driverTrackingError = '';
+  if (sharingRideId && Date.now() - lastLocationSentAt >= 4500) {
+    sendDriverLocation(sharingRideId);
   }
-  stopSharing();
-  sharingRideId = rideId;
-
-  watchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      // نبعت كل 5 ثواني بس عشان ما نضغطش السيرفر
-      const now = Date.now();
-      if (now - lastSentAt < 5000) return;
-      lastSentAt = now;
-      sendLocation(rideId, pos.coords.latitude, pos.coords.longitude);
-    },
-    () => alert('مقدرناش نحدد موقعك، اتأكد إنك سامح للموقع'),
-    { enableHighAccuracy: true, maximumAge: 2000 }
-  );
-
-  loadDriverRides();
 }
 
-function stopSharing() {
-  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-  watchId = null;
-  sharingRideId = null;
+function ensureDriverTracking() {
+  if (driverTrackingOn()) return Promise.resolve(true);
+  if (!navigator.geolocation) {
+    alert('جهازك مش بيدعم تحديد الموقع، فمش هتقدر تقبل طلبات من غير تتبع.');
+    return Promise.resolve(false);
+  }
+  if (driverTrackingWatchId !== null && driverTrackingPos) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+    if (driverTrackingWatchId === null) {
+      driverTrackingWatchId = navigator.geolocation.watchPosition(
+        (pos) => { onDriverTrackingPosition(pos); done(true); },
+        (err) => {
+          driverTrackingError = err && err.code === 1
+            ? 'إذن الموقع مقفول. اسمح لـSikka بالموقع عشان التتبع يشتغل.'
+            : 'مش قادرين نحدد موقعك دلوقتي، هنفضل نحاول.';
+          // ما نقفلش المراقب على خطأ مؤقت: GPS ممكن يرجع لوحده.
+          // بنقفله بس لو الإذن اترفض، عشان إعادة المحاولة تطلب الإذن تاني.
+          if (err && err.code === 1) {
+            if (driverTrackingWatchId !== null) navigator.geolocation.clearWatch(driverTrackingWatchId);
+            driverTrackingWatchId = null;
+            driverTrackingPos = null;
+            alert('لازم تشغّل التتبع وتسمح بموقعك على جهازك الأول عشان تقدر تقبل أي طلب.');
+          }
+          done(false);
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }
+      );
+    }
+    // موقع سريع فوري جنب المراقب عشان أول إرسال ما يستناش.
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { onDriverTrackingPosition(pos); done(true); },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+    );
+    setTimeout(() => done(driverTrackingOn()), 16000);
+  });
 }
+window.ensureDriverTracking = ensureDriverTracking;
 
-async function sendLocation(rideId, lat, lng) {
-  const token = localStorage.getItem('sikka_token');
+async function sendDriverLocation(rideId) {
+  if (!driverTrackingPos || String(sharingRideId) !== String(rideId)) return false;
+  lastLocationSentAt = Date.now();
+  const pos = driverTrackingPos;
+  driverLocationSeq = Math.max(Date.now() * 1000, driverLocationSeq + 1);
+  const locationSeq = driverLocationSeq;
   try {
-    await fetch(`/api/rides/${rideId}/location`, {
+    const res = await fetch(`/api/rides/${rideId}/location`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + token,
+        Authorization: 'Bearer ' + localStorage.getItem('sikka_token'),
       },
-      body: JSON.stringify({ lat, lng }),
+      body: JSON.stringify({
+        lat: pos.lat,
+        lng: pos.lng,
+        // تسلسل متزايد + وقت نقطة GPS نفسه: السيرفر يرفض إعادة
+        // تشغيل موقع قديم أو قفزة مستحيلة بدل ما يكتب فوق السليم.
+        seq: locationSeq,
+        recorded_at: new Date(pos.at).toISOString(),
+        heading: pos.heading == null || Number.isNaN(pos.heading) ? null : Math.round(pos.heading),
+        speed: pos.speed == null || Number.isNaN(pos.speed) ? null : Number(pos.speed.toFixed(2)),
+        accuracy: pos.accuracy == null || Number.isNaN(pos.accuracy) ? null : Math.round(pos.accuracy),
+      }),
     });
+    if (res.status === 409) {
+      const data = await res.json().catch(() => ({}));
+      if (data.code === 'location_replay') return false;
+      // المشوار ما بقاش نشط (خلص أو اتلغى): وقف الإرسال له.
+      if (String(sharingRideId) === String(rideId)) stopSharing();
+      return false;
+    }
+    if (res.status === 422) {
+      // موقع مرفوض (قفزة/بره مصر/دقة ضعيفة): اطلب GPS جديد فورًا
+      // بدل إعادة إرسال نفس النقطة المرفوضة كل 5 ثواني.
+      driverTrackingPos = null;
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          onDriverTrackingPosition, () => {},
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 },
+        );
+      }
+      return false;
+    }
+    return res.ok;
   } catch {
-    // لو فشل الإرسال مرة، هنحاول تاني في التحديث الجاي
+    // النت وقع لحظة: المؤقّت هيعيد الإرسال بعد 5 ثواني.
+    return false;
   }
 }
+
+function startSharing(rideId) {
+  if (!rideId) return Promise.resolve(false);
+  const changed = String(sharingRideId) !== String(rideId);
+  sharingRideId = rideId;
+  if (!driverTrackingTimer) {
+    driverTrackingTimer = setInterval(() => {
+      if (!sharingRideId) return;
+      if (driverTrackingPos && Date.now() - driverTrackingPos.at < 30000) {
+        if (Date.now() - lastLocationSentAt >= 4500) sendDriverLocation(sharingRideId);
+      } else if (navigator.geolocation) {
+        // المراقب سكت: اطلب موقع جديد بدل ما التتبع يقف.
+        navigator.geolocation.getCurrentPosition(
+          onDriverTrackingPosition, () => {},
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+        );
+      }
+    }, 5000);
+  }
+  return ensureDriverTracking().then((ok) => {
+    if (ok && driverTrackingPos) {
+      lastLocationSentAt = 0;
+      sendDriverLocation(rideId);
+    }
+    return ok;
+  });
+}
+
+function stopSharing() {
+  sharingRideId = null;
+  if (driverTrackingTimer) clearInterval(driverTrackingTimer);
+  driverTrackingTimer = null;
+}
+window.sikkaStartDriverTracking = startSharing;
+window.sikkaStopDriverTracking = stopSharing;
+window.sikkaDriverTrackingState = () => ({
+  rideId: sharingRideId,
+  on: driverTrackingOn(),
+  lastSentAt: lastLocationSentAt,
+  error: driverTrackingError,
+});
+
+// مراقب دوري: لو السائق عنده مشوار نشط والتتبع مش شغال له، شغّله.
+// ده بيغطي قبول عرض السائق من العميل وفتح التطبيق والمشوار شغال.
+async function driverTrackingWatchdogTick() {
+  const token = localStorage.getItem('sikka_token');
+  const user = window.currentUser;
+  if (!token || !user || !(user.role === 'driver' || user.is_driver)) return;
+  try {
+    const res = await fetch('/api/rides/driver/mine', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json();
+    if (!res.ok || !Array.isArray(data.rides)) return;
+    const active = data.rides.find((r) => ['accepted', 'arrived', 'started'].includes(r.status));
+    if (active) {
+      if (String(sharingRideId) !== String(active.id) || !driverTrackingOn()) {
+        startSharing(active.id);
+      }
+    } else if (sharingRideId) {
+      stopSharing();
+    }
+  } catch { /* هنحاول في الدورة الجاية */ }
+}
+function startDriverTrackingWatchdog() {
+  if (driverTrackingWatchdog) return;
+  driverTrackingWatchdog = setInterval(driverTrackingWatchdogTick, 20000);
+  setTimeout(driverTrackingWatchdogTick, 3000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) driverTrackingWatchdogTick();
+  });
+  window.addEventListener('online', driverTrackingWatchdogTick);
+}
+startDriverTrackingWatchdog();
 
 // ---------- الرحلات المتاحة ----------
 document.addEventListener('click', (e) => {
@@ -138,49 +291,6 @@ function buildAvailableCard(ride) {
   offerRow.append(input, offerBtn); card.appendChild(offerRow);
   return card;
 }
-
-// ---------- بوابة التتبع قبل قبول أي طلب ----------
-// السائق ما يقدرش يقبل طلب ولا يعرض سعر غير لما يشغّل التتبع على
-// جهازه: إذن الموقع شغال وموقعه بيتحدد فعلًا وبيتابع لحظة بلحظة.
-let driverTrackingWatchId = null;
-let driverTrackingPos = null;
-
-function driverTrackingOn() {
-  return driverTrackingWatchId !== null && Boolean(driverTrackingPos);
-}
-
-function ensureDriverTracking() {
-  if (driverTrackingOn()) return Promise.resolve(true);
-  if (!navigator.geolocation) {
-    alert('جهازك مش بيدعم تحديد الموقع، فمش هتقدر تقبل طلبات من غير تتبع.');
-    return Promise.resolve(false);
-  }
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (ok) => { if (!settled) { settled = true; resolve(ok); } };
-    driverTrackingWatchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        driverTrackingPos = {
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          at: Date.now(),
-        };
-        window.sikkaDriverTrackingPos = driverTrackingPos;
-        done(true);
-      },
-      () => {
-        if (driverTrackingWatchId !== null) navigator.geolocation.clearWatch(driverTrackingWatchId);
-        driverTrackingWatchId = null;
-        driverTrackingPos = null;
-        alert('لازم تشغّل التتبع وتسمح بموقعك على جهازك الأول عشان تقدر تقبل أي طلب.');
-        done(false);
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
-    );
-    setTimeout(() => done(driverTrackingOn()), 16000);
-  });
-}
-window.ensureDriverTracking = ensureDriverTracking;
 
 // ---------- خريطة الكابتن: مكانه -> العميل -> الوجهة ----------
 let driverRouteMap = null;
@@ -437,8 +547,10 @@ async function acceptRide(id, btn) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
-    alert('تم قبول الرحلة ✅');
+    startSharing(id);
+    alert('تم قبول الرحلة ✅ والتتبع شغال، العميل شايف مكانك لحظة بلحظة.');
     loadAvailableRides();
+    loadDriverRides();
   } catch (err) {
     alert(err.message);
     btn.disabled = false;
@@ -483,6 +595,7 @@ async function loadDriverRides() {
     }
     data.rides.forEach((ride) => list.appendChild(buildDriverRideCard(ride)));
     const activeRide = data.rides.find((ride) => ['accepted', 'arrived', 'started'].includes(ride.status));
+    if (activeRide) startSharing(activeRide.id);
     if (activeRide) renderDriverRouteMap(activeRide, { fit: driverRouteRide?.id !== activeRide.id });
     else hideDriverRouteMap();
   } catch (err) {
@@ -555,6 +668,10 @@ function buildDriverRideCard(ride) {
     cancelBtn.addEventListener('click', () => cancelDriverRide(ride.id, cancelBtn));
     if (ride.status !== 'started') card.appendChild(cancelBtn);
   }
+  const cancelLine = window.cancelReasonLine?.(ride);
+  if (cancelLine) card.appendChild(cancelLine);
+  const cancelResponse = window.buildCancelResponseBlock?.(ride, loadDriverRides);
+  if (cancelResponse) card.appendChild(cancelResponse);
 
   return card;
 }
@@ -633,6 +750,7 @@ async function rideAction(id, action, btn, body) {
     });
     const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
     if (action === 'start') window.showSikkaSuccessCheck?.({ title: 'بدأ المشوار', subtitle: 'رحلة سعيدة وآمنة' });
+    startSharing(id);
     loadDriverRides();
   } catch (err) { alert(err.message); btn.disabled = false; }
 }
@@ -661,7 +779,8 @@ async function completeRide(id, btn) {
 }
 
 async function cancelDriverRide(id, btn) {
-  if (!confirm('متأكد إنك عايز تلغي الرحلة؟')) return;
+  const choice = await window.askCancelReason('driver');
+  if (!choice) return;
 
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
@@ -670,7 +789,8 @@ async function cancelDriverRide(id, btn) {
   try {
     const res = await fetch(`/api/rides/${id}/cancel`, {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + token },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(choice),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');

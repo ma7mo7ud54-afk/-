@@ -128,6 +128,24 @@ const COMMS_SCHEMA_SQL = `
     recorded_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  ALTER TABLE ride_locations ADD COLUMN IF NOT EXISTS seq BIGINT;
+  ALTER TABLE ride_locations ADD COLUMN IF NOT EXISTS rejected_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE ride_locations ADD COLUMN IF NOT EXISTS last_rejected_at TIMESTAMPTZ;
+  ALTER TABLE ride_locations ADD COLUMN IF NOT EXISTS last_rejected_reason TEXT;
+
+  -- أثر موقع مختصر كدليل عند نزاع الإلغاء/العمولة: نقطة كل 30 ثانية
+  -- تقريبًا، للإدارة فقط، وتتحذف بعد 30 يوم عند كتابة نقطة جديدة.
+  CREATE TABLE IF NOT EXISTS ride_location_points (
+    id BIGSERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+    driver_id INTEGER NOT NULL REFERENCES users(id),
+    lat DOUBLE PRECISION NOT NULL,
+    lng DOUBLE PRECISION NOT NULL,
+    accuracy_m DOUBLE PRECISION,
+    recorded_at TIMESTAMPTZ NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ride_location_points_ride_time
+    ON ride_location_points(ride_id, recorded_at DESC);
 ${PUSH_SCHEMA_SQL}`;
 
 // المنسق يدمجها في db.js (داخل SCHEMA_SQL أو استدعاء بعد initDb).
@@ -225,6 +243,27 @@ function publicShareLocation(ride, location, nowMs = Date.now()) {
       : null,
     computed_at: new Date(nowMs).toISOString(),
   };
+}
+
+// إخفاء وسائل التواصل بره المنصة من الشات قبل بدء المشوار على
+// السيرفر نفسه، مش الواجهة بس: الرقم ممكن يتبعت بأرقام عربية أو
+// مفصول بمسافات/شرط، أو رابط واتساب/تليجرام. النص الأصلي يفضل
+// محفوظًا كدليل للإدارة، والمستلم يشوف النسخة المخفية.
+function maskContactInfo(value) {
+  let text = String(value || '');
+  text = text.replace(/\b(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com|t\.me|telegram\.me)\/\S+/gi,
+    '••• وسيلة تواصل مخفية •••');
+  const digitClass = '[0-9\u0660-\u0669\u06F0-\u06F9]';
+  const sep = '[\\s().\u00A0-]*';
+  const phoneRe = new RegExp(
+    `(?:\\+?${digitClass}{2}${sep})?0${sep}1${sep}[0125](?:${sep}${digitClass}){8}`,
+    'g',
+  );
+  text = text.replace(phoneRe, '••• رقم مخفي •••');
+  // أي سلسلة أرقام طويلة مفصولة ممكن تكون رقمًا متنكرًا.
+  text = text.replace(new RegExp(`(?:${digitClass}${sep}){10,}${digitClass}`, 'g'),
+    '••• رقم مخفي •••');
+  return text;
 }
 
 function validId(value) {
@@ -354,12 +393,14 @@ function createCommsRouter({
   // ================= الشات =================
 
   function publicMessage(row, ride, viewerId) {
+    const contactVisible = ['started', 'completed'].includes(ride?.status)
+      || viewerId === row.sender_id;
     return {
       id: Number(row.id),
       ride_id: row.ride_id,
       sender_id: row.sender_id,
       sender_role: ride && row.sender_id === ride.driver_id ? 'driver' : 'rider',
-      body: row.body,
+      body: contactVisible ? row.body : maskContactInfo(row.body),
       read_at: toIso(row.read_at),
       created_at: toIso(row.created_at),
       is_mine: row.sender_id === viewerId,
@@ -446,7 +487,8 @@ function createCommsRouter({
     const message = publicMessage(row, ride, req.user.id);
     // بث للطرف الآخر فقط، وبلا أسماء أو أرقام — الدور يكفي للعرض.
     safeEmit(otherId, 'ride_message', {
-      type: 'ride_message', ride_id: ride.id, message: { ...message, is_mine: false },
+      type: 'ride_message', ride_id: ride.id,
+      message: { ...publicMessage(row, ride, otherId), is_mine: false },
     });
     safePush(otherId, { type: 'ride_message', rideId: ride.id });
     return res.status(201).json({ ok: true, message });
@@ -1019,6 +1061,16 @@ function createCommsRouter({
     if (lat === null || lng === null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
       return res.status(400).json({ error: 'إحداثيات مش صحيحة' });
     }
+    // المنصة داخل مصر بس: موقع بره مصر إما GPS مزيف أو جهاز غلط،
+    // وما ينفعش يبقى دليل وصول/إلغاء.
+    if (lat < 21.5 || lat > 32.1 || lng < 24.5 || lng > 37.1) {
+      return res.status(422).json({ error: 'موقع السائق بره مصر، شغّل GPS الحقيقي وحاول تاني', code: 'location_outside_egypt' });
+    }
+    const seq = req.body?.seq === undefined || req.body?.seq === null
+      ? null : Number(req.body.seq);
+    if (seq !== null && (!Number.isSafeInteger(seq) || seq <= 0)) {
+      return res.status(400).json({ error: 'تسلسل الموقع مش صحيح' });
+    }
     const heading = req.body?.heading === undefined ? null : numberOrNull(req.body.heading);
     if (req.body?.heading !== undefined && req.body?.heading !== null
       && (heading === null || heading < 0 || heading > 360)) {
@@ -1040,13 +1092,19 @@ function createCommsRouter({
       && (accuracyM === null || accuracyM < 0 || accuracyM > 10000)) {
       return res.status(400).json({ error: 'دقة الموقع مش صحيحة' });
     }
+    if (accuracyM !== null && accuracyM > 1000) {
+      return res.status(422).json({
+        error: 'دقة GPS ضعيفة جدًا، اقف في مكان مفتوح وشغّل الموقع الدقيق',
+        code: 'location_accuracy_too_poor',
+      });
+    }
 
     let recordedMs = now();
     if (req.body?.recorded_at !== undefined && req.body?.recorded_at !== null) {
       recordedMs = new Date(req.body.recorded_at).getTime();
       if (!Number.isFinite(recordedMs)
-        || recordedMs > now() + 2 * 60 * 1000
-        || recordedMs < now() - 10 * 60 * 1000) {
+        || recordedMs > now() + 30 * 1000
+        || recordedMs < now() - 2 * 60 * 1000) {
         return res.status(400).json({ error: 'وقت الموقع مش صحيح أو قديم زيادة' });
       }
     }
@@ -1064,7 +1122,53 @@ function createCommsRouter({
     const recordedAt = stamp(recordedMs);
     const updatedAt = stamp();
     const result = await runTx(async (client) => {
-      // شرط الحالة والسائق في UPDATE نفسه يغلق سباق انتهاء الرحلة أثناء الطلب.
+      // قفل صف الرحلة الأول يسرّع فحوص التسلسل/التنقل ويغلق سباق
+      // انتهاء الرحلة أو إرسال موقعين متزامنين من جهازين.
+      const lockedRide = await one(
+        'SELECT * FROM rides WHERE id = $1 FOR UPDATE', [ride.id], client,
+      );
+      if (!lockedRide || lockedRide.driver_id !== req.user.id
+        || !ACTIVE_RIDE_STATUSES.includes(lockedRide.status)) {
+        return { status: 409, error: 'الموقع بيتبعت للرحلات الجارية بس' };
+      }
+      const previous = await one(
+        'SELECT * FROM ride_locations WHERE ride_id = $1 FOR UPDATE',
+        [ride.id], client,
+      );
+      const rejectLocation = async (status, error, code) => {
+        if (previous) {
+          await query(
+            `UPDATE ride_locations
+                SET rejected_count = COALESCE(rejected_count, 0) + 1,
+                    last_rejected_at = $2, last_rejected_reason = $3
+              WHERE ride_id = $1`,
+            [ride.id, updatedAt, code], client,
+          ).catch(() => {});
+        }
+        return { status, error, code };
+      };
+      // منع إعادة تشغيل نقطة قديمة أو جهاز تاني بيبعت بتسلسل أقدم.
+      if (seq !== null && previous?.seq != null && seq <= Number(previous.seq)) {
+        return rejectLocation(409, 'وصل موقع أحدث من ده بالفعل، هنكمل بأحدث موقع', 'location_replay');
+      }
+      if (previous) {
+        const previousMs = new Date(previous.recorded_at || previous.updated_at).getTime();
+        const elapsedSeconds = Math.max(1, (recordedMs - previousMs) / 1000);
+        const jumpKm = haversineKm(
+          { lat: Number(previous.lat), lng: Number(previous.lng) },
+          { lat, lng },
+        );
+        const impliedKmh = (jumpKm / elapsedSeconds) * 3600;
+        // قفزة مستحيلة = GPS مزيف/متنقل. ما نكتبش فوق آخر موقع
+        // سليم، عشان الموقع المزيف ما يبقاش دليل وصول أو إلغاء.
+        if (jumpKm > 0.5 && impliedKmh > 200) {
+          return rejectLocation(
+            422,
+            'الموقع اتنقل فجأة بشكل مستحيل، شغّل GPS الحقيقي وحاول تاني',
+            'location_teleport',
+          );
+        }
+      }
       const updatedRide = await one(
         `UPDATE rides SET driver_lat = $1, driver_lng = $2, location_at = $3
          WHERE id = $4 AND driver_id = $5 AND status = ANY($6::text[])
@@ -1074,8 +1178,8 @@ function createCommsRouter({
       if (!updatedRide) return { status: 409, error: 'الموقع بيتبعت للرحلات الجارية بس' };
       const location = await one(
         `INSERT INTO ride_locations
-           (ride_id, driver_id, lat, lng, heading, speed_mps, accuracy_m, recorded_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           (ride_id, driver_id, lat, lng, heading, speed_mps, accuracy_m, recorded_at, updated_at, seq)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (ride_id) DO UPDATE SET
            driver_id = EXCLUDED.driver_id,
            lat = EXCLUDED.lat,
@@ -1084,14 +1188,45 @@ function createCommsRouter({
            speed_mps = EXCLUDED.speed_mps,
            accuracy_m = EXCLUDED.accuracy_m,
            recorded_at = EXCLUDED.recorded_at,
-           updated_at = EXCLUDED.updated_at
+           updated_at = EXCLUDED.updated_at,
+           seq = COALESCE(EXCLUDED.seq, ride_locations.seq)
          RETURNING *`,
-        [ride.id, req.user.id, lat, lng, heading, speedMps, accuracyM, recordedAt, updatedAt],
+        [ride.id, req.user.id, lat, lng, heading, speedMps, accuracyM,
+          recordedAt, updatedAt, seq],
         client,
       );
+      // أثر دليل مختصر: أول نقطة، وبعدها كل 30 ثانية أو حركة
+      // واضحة. فشل الأثر ما يوقفش التتبع الحي نفسه.
+      try {
+        const lastPoint = await one(
+          `SELECT * FROM ride_location_points
+            WHERE ride_id = $1 ORDER BY recorded_at DESC LIMIT 1`,
+          [ride.id], client,
+        );
+        const lastPointMs = lastPoint
+          ? new Date(lastPoint.recorded_at).getTime() : 0;
+        const movedKm = lastPoint ? haversineKm(
+          { lat: Number(lastPoint.lat), lng: Number(lastPoint.lng) }, { lat, lng },
+        ) : 0;
+        if (!lastPoint || recordedMs - lastPointMs >= 30000 || movedKm >= 0.1) {
+          await query(
+            `INSERT INTO ride_location_points
+               (ride_id, driver_id, lat, lng, accuracy_m, recorded_at)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [ride.id, req.user.id, lat, lng, accuracyM, recordedAt], client,
+          );
+          await query(
+            `DELETE FROM ride_location_points
+              WHERE ride_id = $1 AND recorded_at < $2`,
+            [ride.id, stamp(now() - 30 * 24 * 60 * 60 * 1000)], client,
+          );
+        }
+      } catch { /* التتبع الحي أهم من أثر الدليل */ }
       return { location };
     });
-    if (result.error) return res.status(result.status).json({ error: result.error });
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error, code: result.code || null });
+    }
 
     lastLocationAt.set(rateKey, now());
     if (lastLocationAt.size > 10000) {
@@ -1192,4 +1327,5 @@ module.exports = {
   haversineKm,
   estimateEta,
   publicShareLocation,
+  maskContactInfo,
 };

@@ -1102,3 +1102,158 @@ async function loadAdminAccounts(kind) {
   }
 }
 window.loadAdminAccounts = loadAdminAccounts;
+
+
+// ---------- المشاوير الملغية: مراجعة منع التحايل على العمولة ----------
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-go="adminCancelledRides"]')) {
+    setTimeout(loadAdminCancelledRides, 50);
+  }
+});
+
+const ADMIN_CANCEL_FLAG_LABELS = {
+  cancelled_after_arrival: 'الإلغاء بعد ما الكابتن وصل',
+  driver_near_pickup: 'الكابتن كان جنب نقطة الانطلاق (أقل من 300م)',
+  driver_close_to_pickup: 'الكابتن كان قريب من نقطة الانطلاق (أقل من 1كم)',
+  cancelled_right_after_accept: 'الإلغاء بعد القبول بدقيقتين أو أقل',
+  same_pair_repeated_cancels: 'نفس العميل والكابتن لغوا قبل كده أكتر من مرة',
+  same_pair_cancelled_before: 'نفس العميل والكابتن لغوا قبل كده',
+  driver_many_suspicious_cancels: 'الكابتن عنده إلغاءات مشبوهة كتير',
+  driver_repeated_suspicious_cancels: 'الكابتن عنده إلغاءات مشبوهة متكررة',
+  chat_off_platform: 'كلام في الشات عن الاتفاق بره المنصة',
+  other_party_rode_anyway: 'الطرف التاني أكد إنه ركب ودفع بره المنصة',
+  tracking_missing_before_cancel: 'مفيش موقع تتبع للسائق قبل الإلغاء',
+  tracking_stale_before_cancel: 'تتبع السائق وقف أو قدم قبل الإلغاء',
+  tracking_poor_accuracy: 'دقة موقع السائق كانت ضعيفة قبل الإلغاء',
+  automatic_commission_hold: 'عمولة تلقائية بعد الوصول/القرب من العميل',
+};
+
+function adminCancelledRideDetails(ride) {
+  const reason = (window.SIKKA_CANCEL_REASON_LABELS || {})[ride.cancel_reason] || ride.cancel_reason || '—';
+  const review = {
+    pending: 'مستنية مراجعة الإدارة',
+    commission_charged: 'اتفرضت العمولة على الكابتن',
+    waived: 'اتعفى من العمولة',
+    none: 'إلغاء عادي، مفيش اشتباه',
+  }[ride.cancel_review_status] || ride.cancel_review_status;
+  const flags = (Array.isArray(ride.cancel_suspicion_flags) ? ride.cancel_suspicion_flags : [])
+    .map((f) => ADMIN_CANCEL_FLAG_LABELS[f] || f).join(' • ') || 'مفيش علامات اشتباه';
+  return [
+    ['رقم المشوار', '#' + ride.id],
+    ['حالة المراجعة', review],
+    ['درجة الاشتباه', `${Number(ride.cancel_suspicion_score || 0)}/100`],
+    ['علامات الاشتباه', flags],
+    ['مين لغى', `${ride.cancelled_by_name || '—'} (${ride.cancelled_by_role === 'driver' ? 'الكابتن' : 'العميل'})`],
+    ['سبب الإلغاء', reason + (ride.cancel_note ? ' — ' + ride.cancel_note : '')],
+    ['الإلغاء حصل إمتى', adminRideDate(ride.cancelled_at || ride.created_at)],
+    ['حالة المشوار وقت الإلغاء', ride.cancel_status === 'arrived' ? 'الكابتن كان وصل' : 'الكابتن كان قبل ولسه في الطريق'],
+    ['بُعد الكابتن عن العميل وقت الإلغاء', ride.cancel_driver_distance_m == null ? 'مش معروف' : `${ride.cancel_driver_distance_m} متر`],
+    ['عمر آخر موقع تتبع وقت الإلغاء', ride.cancel_location_age_seconds == null ? 'مفيش تتبع' : `${ride.cancel_location_age_seconds} ثانية`],
+    ['دقة آخر موقع تتبع', ride.cancel_location_accuracy_m == null ? 'مش معروفة' : `${ride.cancel_location_accuracy_m} متر`],
+    ['عمولة تلقائية', ride.cancel_commission_auto ? 'أيوه، وتقدر تعفي الكابتن لو الإلغاء حقيقي' : 'لا'],
+    ['رد الطرف التاني', ride.cancel_other_response === 'rode_anyway'
+      ? 'أكد إنه ركب ودفع بره المنصة'
+      : ride.cancel_other_response === 'not_ridden' ? 'أكد إنه ما ركبش' : 'لسه ما ردش'],
+    ['العميل', `${ride.rider_name || '—'}${ride.rider_phone ? ' — ' + ride.rider_phone : ''}`],
+    ['الكابتن', `${ride.driver_name || '—'}${ride.driver_phone ? ' — ' + ride.driver_phone : ''}`],
+    ['العربية', [ride.vehicle_model, ride.vehicle_color, ride.plate_number].filter(Boolean).join(' • ') || '—'],
+    ['من', window.sikkaRidePlaceLabel(ride, 'pickup')],
+    ['إلى', window.sikkaRidePlaceLabel(ride, 'dest')],
+    ['السعر المتفق عليه', `${ride.final_price ?? ride.price ?? '—'} جنيه`],
+    ['عمولة الإلغاء المفروضة', `${(Number(ride.cancel_commission_cents || 0) / 100).toFixed(2)} جنيه`],
+    ['ملحوظة المراجعة', ride.cancel_review_note || '—'],
+  ];
+}
+
+function buildAdminCancelledRideCard(ride) {
+  const card = document.createElement('article');
+  card.className = 'card admin-completed-ride-card';
+  const title = document.createElement('h3');
+  const reviewBadge = ride.cancel_review_status === 'pending'
+    ? '⚠️ مستنية مراجعة'
+    : ride.cancel_review_status === 'commission_charged' ? 'اتفرضت العمولة'
+      : ride.cancel_review_status === 'waived' ? 'اتعفى' : 'إلغاء عادي';
+  title.textContent = `مشوار ملغي #${ride.id} — ${ride.final_price ?? ride.price} جنيه — اشتباه ${Number(ride.cancel_suspicion_score || 0)}/100 — ${reviewBadge}`;
+  const meta = document.createElement('p');
+  meta.className = 'muted';
+  const reason = (window.SIKKA_CANCEL_REASON_LABELS || {})[ride.cancel_reason] || ride.cancel_reason || '';
+  meta.textContent = `${ride.rider_name || 'عميل'} ← ${ride.driver_name || 'كابتن'} • ${reason} • `
+    + adminRideDate(ride.cancelled_at || ride.created_at);
+  const actions = document.createElement('div');
+  actions.className = 'admin-completed-ride-actions';
+  const detailsBtn = document.createElement('button');
+  detailsBtn.type = 'button';
+  detailsBtn.className = 'btn-outline small';
+  detailsBtn.textContent = 'إظهار البيانات';
+  const panel = document.createElement('div');
+  panel.className = 'ride-details-panel admin-ride-details-panel';
+  panel.hidden = true;
+  adminCancelledRideDetails(ride).forEach(([label, value]) => {
+    const row = document.createElement('div');
+    row.className = 'ride-details-row';
+    const name = document.createElement('span'); name.textContent = label;
+    const val = document.createElement('strong'); val.textContent = value;
+    row.append(name, val);
+    panel.appendChild(row);
+  });
+  detailsBtn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    detailsBtn.textContent = panel.hidden ? 'إظهار البيانات' : 'إخفاء البيانات';
+  });
+  actions.appendChild(detailsBtn);
+  const decide = async (action, btn) => {
+    const label = action === 'charge_commission' ? 'فرض عمولة المنصة على الكابتن' : 'إعفاء الكابتن من عمولة المشوار ده';
+    if (!confirm(`متأكد من ${label} لمشوار #${ride.id}؟`)) return;
+    btn.disabled = true;
+    try {
+      await adminSend('PATCH', `/api/admin/rides/${ride.id}/cancel-review`, { action });
+      loadAdminCancelledRides();
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+    }
+  };
+  if (ride.cancel_review_status !== 'commission_charged') {
+    const chargeBtn = document.createElement('button');
+    chargeBtn.type = 'button';
+    chargeBtn.className = 'btn-primary small';
+    chargeBtn.textContent = 'فرض العمولة على الكابتن';
+    chargeBtn.addEventListener('click', () => decide('charge_commission', chargeBtn));
+    actions.appendChild(chargeBtn);
+  }
+  if (ride.cancel_review_status !== 'waived') {
+    const waiveBtn = document.createElement('button');
+    waiveBtn.type = 'button';
+    waiveBtn.className = 'btn-outline small';
+    waiveBtn.textContent = 'إعفاء من العمولة';
+    waiveBtn.addEventListener('click', () => decide('waive', waiveBtn));
+    actions.appendChild(waiveBtn);
+  }
+  card.append(title, meta, actions, panel);
+  return card;
+}
+
+async function loadAdminCancelledRides() {
+  if (window.currentUser?.role !== 'admin') return;
+  const list = document.getElementById('adminCancelledRidesList');
+  if (!list) return;
+  list.innerHTML = '<p class="muted center">جاري تحميل المشاوير الملغية...</p>';
+  try {
+    const data = await adminFetch('/api/admin/rides/cancelled?days=30');
+    const rides = Array.isArray(data.rides) ? data.rides : [];
+    list.replaceChildren();
+    if (!rides.length) {
+      list.innerHTML = '<p class="muted center">مفيش مشاوير ملغية بعد قبول الكابتن خلال آخر 30 يوم.</p>';
+      return;
+    }
+    rides.forEach((ride) => list.appendChild(buildAdminCancelledRideCard(ride)));
+  } catch (err) {
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'error center';
+    p.textContent = err.message;
+    list.appendChild(p);
+  }
+}
+window.loadAdminCancelledRides = loadAdminCancelledRides;
+

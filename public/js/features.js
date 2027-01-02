@@ -4421,6 +4421,14 @@
       const rideId = data.ride_id || data.rideId || (data.ride && data.ride.id);
       const status = normalizeStatus(data.status || (data.ride && data.ride.status) || '');
       if (rideId && ['completed', 'cancelled'].includes(status)) cleanupRideRealtime(String(rideId), status);
+      else if (rideId && ACTIVE_STATUSES.includes(status)) {
+        const st = rideRt(String(rideId));
+        st.status = status;
+        st.lastSeenAt = Date.now();
+        const user = window.currentUser || {};
+        if (user.role === 'driver' || user.is_driver) ensureSharingLocation(String(rideId));
+        else fetchLatestDriverLocation(String(rideId));
+      }
     }
   }
 
@@ -4442,11 +4450,9 @@
   // calling when the active card has been gone for a while, or on logout.
   function reconcileRealtime() {
     const now = Date.now();
-    rt.rides.forEach((st) => {
-      if (!ACTIVE_STATUSES.includes(st.status)) return;
-      if (now - st.lastSeenAt < 20000) return;
-      cleanupRideRealtime(st.rideId, 'completed');
-    });
+    // غياب الكارت من الشاشة ما يوقفش التتبع: السائق ممكن يتنقل بين
+    // الشاشات والمشوار شغال. التتبع بيقف بس لما المشوار يخلص/يتلغي
+    // (حدث ride أو رد 409 من السيرفر) أو تسجيل الخروج.
     if (!isAuthed()) {
       if (rt.sharing.rideId) stopSharingLocation('');
       if (rt.call) endCall('', false);
@@ -4518,13 +4524,35 @@
     }
   }
 
+  async function fetchLatestDriverLocation(rideId) {
+    try {
+      const data = await api('/api/rides/' + encodeURIComponent(rideId) + '/location');
+      if (data && data.driver) onDriverLocation(data);
+      else if (data && data.status) {
+        const st = rideRt(rideId);
+        st.status = normalizeStatus(data.status);
+        renderLivePanels(rideId);
+      }
+    } catch (_) { /* SSE والتحديث الدوري هيكملوا */ }
+  }
+
   function toggleLivePanel(rideId) {
     const st = rideRt(rideId);
     st.liveOpen = !st.liveOpen;
     $all('[data-feat-live-ride="' + CSS.escape(String(rideId)) + '"]').forEach((panel) => {
       panel.hidden = !st.liveOpen;
     });
-    if (st.liveOpen) renderLivePanels(rideId);
+    if (st.liveOpen) {
+      renderLivePanels(rideId);
+      fetchLatestDriverLocation(rideId);
+      clearInterval(st.livePollTimer);
+      st.livePollTimer = setInterval(() => {
+        if (!st.liveOpen) { clearInterval(st.livePollTimer); return; }
+        fetchLatestDriverLocation(rideId);
+      }, 5000);
+    } else {
+      clearInterval(st.livePollTimer);
+    }
   }
 
   /* --------------------------------- chat --------------------------------- */
@@ -5218,24 +5246,13 @@
     } else if (mine && sharing.paused) {
       text.textContent = '📍 مشاركة موقعك واقفة. الراكب مش شايف العربية على الخريطة.';
     } else if (mine) {
-      text.textContent = '📍 موقعك بيتبعت للراكب كل 5 ثواني أثناء الرحلة بس، وبيقف لوحده لما الرحلة تخلص.';
+      text.textContent = '📍 التتبع شغال: موقعك بيتبعت للراكب كل 5 ثواني طول المشوار، وبيقف لوحده لما المشوار يخلص أو يتلغي.';
     } else {
       text.textContent = '📍 موقعك هيتبعت للراكب أثناء الرحلة النشطة بس.';
     }
     box.appendChild(text);
-    if (mine && sharing.paused) {
-      box.appendChild(button('استئناف مشاركة الموقع', 'feat-btn feat-btn-small', () => {
-        sharing.paused = false;
-        sharing.error = '';
-        ensureSharingLocation(rideId);
-        renderSharingIndicators(rideId);
-      }));
-    } else if (mine) {
-      box.appendChild(button('إيقاف مشاركة الموقع مؤقتًا', 'feat-btn feat-btn-small feat-btn-ghost', () => {
-        sharing.paused = true;
-        stopWatchingPosition();
-        renderSharingIndicators(rideId);
-      }));
+    if (mine) {
+      // التتبع إلزامي طول المشوار ومفيش إيقاف مؤقت.
     } else {
       box.appendChild(button('بدء مشاركة الموقع', 'feat-btn feat-btn-small', () => ensureSharingLocation(rideId)));
     }
@@ -5251,6 +5268,7 @@
   }
 
   function stopSharingLocation(message) {
+    if (typeof window.sikkaStopDriverTracking === 'function') window.sikkaStopDriverTracking();
     stopWatchingPosition();
     rt.sharing.rideId = null;
     rt.sharing.paused = false;
@@ -5260,6 +5278,15 @@
   }
 
   function ensureSharingLocation(rideId) {
+    // محرك التتبع المركزي في driver.js هو المسؤول عن الإرسال طول المشوار.
+    if (typeof window.sikkaStartDriverTracking === 'function') {
+      rt.sharing.rideId = String(rideId);
+      rt.sharing.paused = false;
+      rt.sharing.error = '';
+      window.sikkaStartDriverTracking(rideId);
+      renderSharingIndicators(rideId);
+      return;
+    }
     const sharing = rt.sharing;
     if (sharing.rideId === String(rideId) && !sharing.paused && sharing.watchId !== null) return;
     if (!navigator.geolocation) {
@@ -5413,18 +5440,22 @@
 
   function onDriverLocation(data) {
     const rideId = String(firstValue(data, ['ride_id', 'rideId']) || '');
-    const lat = num(firstValue(data, ['lat', 'latitude']));
-    const lng = num(firstValue(data, ['lng', 'lon', 'longitude']));
+    // السيرفر بيبعت الإحداثيات متداخلة جوه data.driver والـETA جوه data.eta.
+    const driverPoint = (data && typeof data.driver === 'object' && data.driver) || {};
+    const etaObj = (data && typeof data.eta === 'object' && data.eta) || {};
+    const lat = num(firstValue(data, ['lat', 'latitude'])) ?? num(driverPoint.lat);
+    const lng = num(firstValue(data, ['lng', 'lon', 'longitude'])) ?? num(driverPoint.lng);
     if (!rideId || lat === null || lng === null) return;
     const st = rideRt(rideId);
     const etaSeconds = num(firstValue(data, ['eta_seconds', 'etaSeconds']));
     st.live = {
       lat, lng,
-      heading: num(firstValue(data, ['heading', 'bearing'])),
-      speed: num(firstValue(data, ['speed', 'speed_mps'])),
+      heading: num(firstValue(data, ['heading', 'bearing'])) ?? num(driverPoint.heading),
+      speed: num(firstValue(data, ['speed', 'speed_mps'])) ?? num(driverPoint.speed_mps),
       etaMin: num(firstValue(data, ['eta_minutes', 'eta_min', 'etaMinutes'])) ??
+        num(etaObj.eta_minutes) ??
         (etaSeconds !== null ? Math.max(1, Math.round(etaSeconds / 60)) : null),
-      distanceKm: num(firstValue(data, ['distance_km', 'distanceKm'])) ??
+      distanceKm: num(firstValue(data, ['distance_km', 'distanceKm'])) ?? num(etaObj.distance_km) ??
         (() => {
           const meters = num(firstValue(data, ['distance_m', 'distance_meters']));
           return meters === null ? null : meters / 1000;

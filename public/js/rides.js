@@ -1,3 +1,176 @@
+
+// ---------- إلغاء المشوار بأسباب + رد الطرف التاني ----------
+// السبب إلزامي بعد قبول الكابتن، والإلغاء المشبوه بيروح لمراجعة الإدارة
+// عشان العميل والكابتن ما يتفقوش بره المنصة ويهربوا من العمولة.
+const SIKKA_CANCEL_REASONS = {
+  rider: [
+    ['changed_mind', 'غيّرت رأيي / مش محتاج المشوار'],
+    ['driver_late', 'الكابتن اتأخر عليّا'],
+    ['wrong_pickup', 'نقطة الانطلاق غلط'],
+    ['emergency', 'ظرف طارئ'],
+    ['price', 'السعر مش مناسب'],
+    ['other', 'سبب تاني'],
+  ],
+  driver: [
+    ['vehicle_breakdown', 'عطل في العربية'],
+    ['emergency', 'ظرف طارئ'],
+    ['rider_unreachable', 'العميل مش بيرد / مش موجود'],
+    ['unsafe_pickup', 'نقطة الانطلاق مش آمنة أو مش واضحة'],
+    ['road_closed', 'الطريق مقفول / زحمة شديدة'],
+    ['other', 'سبب تاني'],
+  ],
+};
+const SIKKA_CANCEL_REASON_LABELS = Object.fromEntries(
+  [...SIKKA_CANCEL_REASONS.rider, ...SIKKA_CANCEL_REASONS.driver],
+);
+window.SIKKA_CANCEL_REASON_LABELS = SIKKA_CANCEL_REASON_LABELS;
+
+function askCancelReason(role) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'cancel-reason-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'سبب إلغاء المشوار');
+    const box = document.createElement('div');
+    box.className = 'cancel-reason-box';
+    const title = document.createElement('h3');
+    title.textContent = 'ليه عايز تلغي المشوار؟';
+    const hint = document.createElement('p');
+    hint.className = 'muted';
+    hint.textContent = role === 'driver'
+      ? 'اختار السبب الحقيقي، وهيوصل للعميل. الإلغاء بعد الوصول أو وانت جنب العميل بيفرض عمولة المنصة تلقائيًا، والإدارة تعفيك لو السبب حقيقي.'
+      : 'اختار السبب الحقيقي، وهيوصل للكابتن. الإلغاء بعد ما الكابتن يوصل بيتراجع من الإدارة.';
+    box.append(title, hint);
+    let selected = '';
+    const list = document.createElement('div');
+    list.className = 'cancel-reason-list';
+    (SIKKA_CANCEL_REASONS[role] || SIKKA_CANCEL_REASONS.rider).forEach(([value, label]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cancel-reason-option';
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        selected = value;
+        list.querySelectorAll('.cancel-reason-option').forEach((b) => b.classList.toggle('selected', b === btn));
+        note.hidden = !['other', 'vehicle_breakdown', 'emergency'].includes(value);
+        note.placeholder = value === 'vehicle_breakdown'
+          ? 'اكتب إيه العطل اللي حصل بالظبط...'
+          : 'اكتب توضيح بسيط للإدارة...';
+        if (!note.hidden) note.focus();
+      });
+      list.appendChild(btn);
+    });
+    const note = document.createElement('textarea');
+    note.className = 'cancel-reason-note';
+    note.rows = 2;
+    note.maxLength = 300;
+    note.placeholder = 'اكتب توضيح بسيط...';
+    note.hidden = true;
+    const error = document.createElement('p');
+    error.className = 'error';
+    const actions = document.createElement('div');
+    actions.className = 'cancel-reason-actions';
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'btn-primary';
+    confirmBtn.textContent = 'تأكيد الإلغاء';
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'btn-outline';
+    backBtn.textContent = 'رجوع، مش هلغي';
+    const close = (value) => { overlay.remove(); resolve(value); };
+    backBtn.addEventListener('click', () => close(null));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+    confirmBtn.addEventListener('click', () => {
+      if (!selected) { error.textContent = 'اختار سبب الإلغاء الأول'; return; }
+      if (selected === 'other' && note.value.trim().length < 3) {
+        error.textContent = 'اكتب توضيح بسيط لسبب الإلغاء';
+        return;
+      }
+      if (['vehicle_breakdown', 'emergency'].includes(selected)
+        && note.value.trim().length < 5) {
+        error.textContent = 'اكتب توضيح بسيط للإدارة: إيه اللي حصل بالظبط؟';
+        return;
+      }
+      close({ reason: selected, note: note.value.trim() });
+    });
+    actions.append(confirmBtn, backBtn);
+    box.append(list, note, error, actions);
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+  });
+}
+window.askCancelReason = askCancelReason;
+
+// سؤال الطرف التاني بعد الإلغاء: ركبت فعلًا ولا لأ؟
+function buildCancelResponseBlock(ride, reload) {
+  const me = window.currentUser?.id;
+  if (ride.status !== 'cancelled' || !ride.driver_id
+    || !['accepted', 'arrived'].includes(ride.cancel_status)
+    || !me || ride.cancelled_by === me) return null;
+  const wrap = document.createElement('div');
+  wrap.className = 'cancel-response-block';
+  if (ride.cancel_other_response) {
+    const done = document.createElement('p');
+    done.className = 'muted';
+    done.textContent = ride.cancel_other_response === 'rode_anyway'
+      ? 'أكدت إن المشوار تم بره المنصة، وعمولة المنصة اتفرضت على الكابتن.'
+      : 'أكدت إنك ما ركبتش المشوار الملغي.';
+    wrap.appendChild(done);
+    return wrap;
+  }
+  const q = document.createElement('p');
+  q.className = 'cancel-response-q';
+  q.textContent = 'المشوار ده اتلغى على المنصة. ركبت فعلًا ودفعت كاش بره المنصة؟';
+  const row = document.createElement('div');
+  row.className = 'cancel-response-actions';
+  const mk = (label, response, cls) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls;
+    btn.textContent = label;
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/rides/${ride.id}/cancel-response`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + localStorage.getItem('sikka_token'),
+          },
+          body: JSON.stringify({ response }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
+        if (typeof reload === 'function') reload();
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+    return btn;
+  };
+  row.append(
+    mk('لا، ما ركبتش', 'not_ridden', 'btn-outline small'),
+    mk('أيوه، ركبت ودفعت بره المنصة', 'rode_anyway', 'btn-primary small'),
+  );
+  wrap.append(q, row);
+  return wrap;
+}
+window.buildCancelResponseBlock = buildCancelResponseBlock;
+
+function cancelReasonLine(ride) {
+  if (ride.status !== 'cancelled' || !ride.cancel_reason) return null;
+  const who = ride.cancelled_by_role === 'driver' ? 'الكابتن لغى' : 'العميل لغى';
+  const label = SIKKA_CANCEL_REASON_LABELS[ride.cancel_reason] || ride.cancel_reason;
+  const p = document.createElement('p');
+  p.className = 'muted cancel-reason-line';
+  p.textContent = `${who} المشوار — السبب: ${label}${ride.cancel_note ? ' — ' + ride.cancel_note : ''}`;
+  return p;
+}
+window.cancelReasonLine = cancelReasonLine;
+
 const STATUS_TEXT = {
   requested: 'تم الطلب',
   accepted: 'السواق جاي',
@@ -124,6 +297,11 @@ function buildRideCard(ride) {
     btn.addEventListener('click', () => cancelRide(ride.id, btn));
     card.appendChild(btn);
   }
+
+  const cancelLine = cancelReasonLine(ride);
+  if (cancelLine) card.appendChild(cancelLine);
+  const cancelResponse = buildCancelResponseBlock(ride, loadRides);
+  if (cancelResponse) card.appendChild(cancelResponse);
 
   // التقييم: لو الرحلة خلصت
   if (ride.status === 'completed') {
@@ -546,7 +724,8 @@ async function rateRide(ride, rating, comment, wrap, submit) {
 
 // ---------- الإلغاء ----------
 async function cancelRide(id, btn) {
-  if (!confirm('متأكد إنك عايز تلغي الرحلة؟')) return;
+  const choice = await askCancelReason('rider');
+  if (!choice) return;
 
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
@@ -555,7 +734,8 @@ async function cancelRide(id, btn) {
   try {
     const res = await fetch(`/api/rides/${id}/cancel`, {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + token },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(choice),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');

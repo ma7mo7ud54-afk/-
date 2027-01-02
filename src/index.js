@@ -27,6 +27,10 @@ const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError }
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
 const { createCommissionRouter, ensureCommissionSchema, startCommissionEnforcementScheduler } = require('./commission-payments');
+const {
+  validateCancelInput, haversineKm, chatSuggestsOffPlatform,
+  assessCancellation, ensureCancellationSchema, CANCEL_REASON_LABELS,
+} = require('./ride-cancellation');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('JWT_SECRET مش موجود في ملف .env');
@@ -418,6 +422,9 @@ async function rideWithParties(ride, client, viewerId = null) {
   if (viewerId && viewerId === ride.rider_id && ['requested','accepted','arrived'].includes(ride.status)) {
     out.ride_pin = ridePin(ride);
   }
+  // رقم الموبايل ما يظهرش للطرف التاني قبل بدء المشوار عشان ما يتفقوش
+  // بره المنصة ويهربوا من العمولة؛ التواصل قبل البدء من الشات والمكالمة جوه المنصة.
+  const phoneVisible = ['started', 'completed'].includes(ride.status);
   if (ride.driver_id) {
     out.driver = await one(
       `SELECT id, full_name, phone, vehicle_model, vehicle_color, plate_number,
@@ -427,6 +434,7 @@ async function rideWithParties(ride, client, viewerId = null) {
       [ride.driver_id], client,
     );
     if (out.driver) {
+      if (!phoneVisible && viewerId !== ride.driver_id) out.driver.phone = null;
       const agg = await one(
         `SELECT COUNT(rating)::int AS ratings_count, AVG(rating) AS rating_avg
          FROM rides WHERE driver_id = $1 AND rating IS NOT NULL`,
@@ -441,6 +449,7 @@ async function rideWithParties(ride, client, viewerId = null) {
       'SELECT id, full_name, phone FROM users WHERE id = $1',
       [ride.rider_id], client,
     );
+    if (out.rider && !phoneVisible && viewerId !== ride.rider_id) out.rider.phone = null;
   }
   return out;
 }
@@ -829,6 +838,79 @@ app.get('/api/admin/rides/completed', requireAuth, requireAdmin, async (req, res
     [days],
   );
   return res.json({ rides: await enrichRidesAddresses(rows), days });
+});
+
+
+// المشاوير الملغية بعد قبول الكابتن لمراجعة الإدارة ومنع التحايل على العمولة.
+app.get('/api/admin/rides/cancelled', requireAuth, requireAdmin, async (req, res) => {
+  const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
+  const review = ['pending', 'commission_charged', 'waived', 'none'].includes(req.query.review)
+    ? req.query.review : null;
+  const rows = await many(
+    `SELECT r.*, rider.full_name AS rider_name, rider.phone AS rider_phone,
+            driver.full_name AS driver_name, driver.phone AS driver_phone,
+            driver.vehicle_model, driver.vehicle_color, driver.plate_number,
+            canceller.full_name AS cancelled_by_name
+     FROM rides r
+     JOIN users rider ON rider.id = r.rider_id
+     LEFT JOIN users driver ON driver.id = r.driver_id
+     LEFT JOIN users canceller ON canceller.id = r.cancelled_by
+     WHERE r.status = 'cancelled' AND r.driver_id IS NOT NULL
+       AND r.cancel_status IN ('accepted', 'arrived')
+       AND COALESCE(r.cancelled_at, r.created_at) >= NOW() - ($1::int * INTERVAL '1 day')
+       AND ($2::text IS NULL OR r.cancel_review_status = $2)
+     ORDER BY (r.cancel_review_status = 'pending') DESC,
+              r.cancel_suspicion_score DESC,
+              COALESCE(r.cancelled_at, r.created_at) DESC, r.id DESC
+     LIMIT 500`,
+    [days, review],
+  );
+  return res.json({ rides: await enrichRidesAddresses(rows), days });
+});
+
+// قرار الإدارة في إلغاء مشبوه: فرض عمولة المنصة على الكابتن أو إعفاؤه.
+app.patch('/api/admin/rides/:id/cancel-review', requireAuth, requireAdmin, async (req, res) => {
+  const rideId = validId(req.params.id);
+  const action = req.body?.action;
+  if (!rideId || !['charge_commission', 'waive'].includes(action)) {
+    return res.status(400).json({ error: 'اختار فرض العمولة أو الإعفاء' });
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : null;
+  const result = await tx(async (client) => {
+    const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
+    if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
+    if (ride.status !== 'cancelled' || !ride.driver_id
+      || !['accepted', 'arrived'].includes(ride.cancel_status)) {
+      return { status: 409, error: 'المشوار ده مش ملغي بعد قبول الكابتن' };
+    }
+    const fare = ride.final_price ?? ride.price;
+    const commissionCents = action === 'charge_commission'
+      ? (ride.commission_offer_applied
+        ? 0 : rules.commissionSplit(fare, COMMISSION_PERCENT).commissionCents)
+      : 0;
+    const updated = await one(
+      `UPDATE rides SET cancel_review_status = $2, cancel_commission_cents = $3,
+              cancel_reviewed_by = $4, cancel_reviewed_at = NOW(),
+              cancel_review_note = $5
+       WHERE id = $1 RETURNING *`,
+      [ride.id, action === 'charge_commission' ? 'commission_charged' : 'waived',
+        commissionCents, req.user.id, note],
+      client,
+    );
+    return { ride: updated, action, commissionCents };
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  await notifier.notifyUser(result.ride.driver_id, {
+    type: result.action === 'charge_commission'
+      ? 'ride_cancel_commission_charged' : 'ride_cancel_commission_waived',
+    message: result.action === 'charge_commission'
+      ? `الإدارة فرضت عمولة المنصة ${(result.commissionCents / 100).toFixed(2)} جنيه على مشوار ملغي #${result.ride.id} بعد المراجعة، وهتظهر في مستحقاتك.`
+      : `الإدارة راجعت إلغاء مشوار #${result.ride.id} وأعفتك من عمولته.`,
+    rideId: result.ride.id,
+    dedupeKey: `ride:${result.ride.id}:cancel_review:${result.action}:${Date.now()}`,
+    extra: { cancel_commission_cents: result.commissionCents },
+  });
+  return res.json({ ride: result.ride });
 });
 
 app.patch('/api/admin/users/:id/active', requireAuth, requireAdmin, async (req, res) => {
@@ -1324,6 +1406,27 @@ function rideAvailabilityError(ride, driverId) {
   return null;
 }
 
+// بعد إلغاء مشبوه، نفس العميل والكابتن ما يرتبطوش تاني فورًا:
+// ده بيقفل حيلة «نلغي ونطلب من جديد/نتقابل بره» لحد ما الإدارة
+// تراجع أو يعدي 24 ساعة. الإعفاء من الإدارة يلغي الحظر فورًا.
+async function pairRematchError(riderId, driverId, client) {
+  try {
+    const row = await one(
+      `SELECT id FROM rides
+        WHERE rider_id = $1 AND driver_id = $2 AND status = 'cancelled'
+          AND cancel_status IN ('accepted', 'arrived')
+          AND cancel_suspicion_score >= 40
+          AND cancel_review_status IN ('pending', 'commission_charged')
+          AND cancelled_at >= NOW() - INTERVAL '24 hours'
+        ORDER BY cancelled_at DESC LIMIT 1`,
+      [riderId, driverId], client,
+    );
+    return row
+      ? 'فيه إلغاء مشبوه بين نفس العميل والكابتن آخر 24 ساعة ولسه تحت مراجعة الإدارة، فمش ممكن ترتبطوا بمشوار جديد دلوقتي'
+      : null;
+  } catch { return null; }
+}
+
 // السواق يقبل رحلة
 app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
@@ -1349,6 +1452,8 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
     if (riderIncomplete) return { status: 403, error: riderIncomplete, profile_incomplete: true };
     const unavailable = rideAvailabilityError(ride, req.user.id);
     if (unavailable) return { status: 409, error: unavailable };
+    const rematch = await pairRematchError(ride.rider_id, req.user.id, client);
+    if (rematch) return { status: 409, error: rematch };
     const subscription = await repriceSubscription(ride, ride.price, client);
     if (subscription.ok === false) return { status: subscription.status || 400, error: subscription.error };
     let couponDiscount = Number(ride.coupon_discount_cents || 0);
@@ -1369,7 +1474,7 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
       throw Object.assign(new Error('رصيد المحفظة مش كفاية'), { status: 402 });
     }
     const updated = await one(
-      `UPDATE rides SET status = 'accepted', driver_id = $1, final_price = price,
+      `UPDATE rides SET status = 'accepted', driver_id = $1, final_price = price, accepted_at = NOW(),
               price_locked = TRUE, price_locked_at = NOW(),
               subscription_reserved_id = $3, subscription_discount_cents = $4,
               subscription_priority = $5
@@ -1418,6 +1523,8 @@ app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
     if (riderIncomplete) return { status: 403, error: riderIncomplete, profile_incomplete: true };
     const unavailable = rideAvailabilityError(ride, req.user.id);
     if (unavailable) return { status: 409, error: unavailable };
+    const rematch = await pairRematchError(ride.rider_id, req.user.id, client);
+    if (rematch) return { status: 409, error: rematch };
     const base = ride.suggested_price ?? ride.price;
     const min = Math.max(5, Math.floor(base * 0.5));
     const max = Math.max(base * 3, base + 100);
@@ -1496,6 +1603,8 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
     }
     const driverIncomplete = incompleteProfileError(offerDriver, { who: 'driver', asDriver: true });
     if (driverIncomplete) return { status: 403, error: driverIncomplete, profile_incomplete: true };
+    const rematch = await pairRematchError(ride.rider_id, offer.driver_id, client);
+    if (rematch) return { status: 409, error: rematch };
     const subscription = await repriceSubscription(ride, offer.price, client);
     if (subscription.ok === false) return { status: subscription.status || 400, error: subscription.error };
     let couponDiscount = Number(ride.coupon_discount_cents || 0);
@@ -1518,7 +1627,7 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
 
     const updated = await one(
       `UPDATE rides
-       SET status = 'accepted', driver_id = $1, final_price = $2, accepted_offer_id = $3,
+       SET status = 'accepted', driver_id = $1, final_price = $2, accepted_offer_id = $3, accepted_at = NOW(),
            price_locked = TRUE, price_locked_at = NOW(),
            subscription_reserved_id = $5, subscription_discount_cents = $6,
            subscription_priority = $7
@@ -1834,7 +1943,9 @@ app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
   return res.json({ ride: result.ride, already_completed: Boolean(result.already) });
 });
 
-// إلغاء رحلة (الراكب قبل الخروج، والسواق وهو معاه)
+// إلغاء مشوار بأسباب: العميل أو السائق يقدر يلغي لسبب حقيقي
+// (عطل عربية، ظرف طارئ...)، والإلغاء بعد القبول/الوصول بيتسجل
+// وبيتحسب له اشتباه تحايل على العمولة ويروح لمراجعة الإدارة لو مشبوه.
 app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
   const rideId = validId(req.params.id);
   if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
@@ -1849,10 +1960,111 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
     if (!allowed.includes(ride.status)) {
       return { status: 409, error: 'الرحلة دي مش ممكن تتلغي دلوقتي' };
     }
+    const role = isDriver ? 'driver' : 'rider';
+    const validated = validateCancelInput({
+      role, status: ride.status, reason: req.body?.reason, note: req.body?.note,
+    });
+    if (validated.error) return { status: 400, error: validated.error };
+
+    // أدلة الاشتباه: بُعد السائق عن العميل، الوقت من القبول، تكرار
+    // الإلغاء بين نفس الطرفين أو من نفس السائق، وكلام الشات عن بره المنصة.
+    let assessment = {
+      score: 0, level: 'none', flags: [], needsReview: false,
+      automaticCommission: false,
+    };
+    let driverDistanceM = null;
+    let locationAgeSeconds = null;
+    let locationAccuracyM = null;
+    let automaticCommissionCents = 0;
+    if (ride.driver_id && ['accepted', 'arrived'].includes(ride.status)) {
+      const distKm = haversineKm(ride.driver_lat, ride.driver_lng, ride.pickup_lat, ride.pickup_lng);
+      driverDistanceM = distKm === null ? null : Math.round(distKm * 1000);
+      let locationRow = null;
+      try {
+        locationRow = await one(
+          'SELECT * FROM ride_locations WHERE ride_id = $1', [ride.id], client,
+        );
+      } catch { /* جدول الموقع مش موجود في بيئة قديمة */ }
+      const locationAt = locationRow?.recorded_at || locationRow?.updated_at
+        || ride.location_at;
+      locationAgeSeconds = locationAt
+        ? Math.max(0, Math.round((Date.now() - new Date(locationAt).getTime()) / 1000))
+        : null;
+      locationAccuracyM = locationRow?.accuracy_m == null
+        ? null : Math.round(Number(locationRow.accuracy_m));
+      const acceptedAt = ride.accepted_at || ride.price_locked_at;
+      const minutesSinceAccepted = acceptedAt
+        ? Math.max(0, (Date.now() - new Date(acceptedAt).getTime()) / 60000) : null;
+      const pairRow = await one(
+        `SELECT COUNT(*)::int AS count FROM rides
+          WHERE rider_id = $1 AND driver_id = $2 AND status = 'cancelled'
+            AND cancel_status IN ('accepted', 'arrived')
+            AND cancelled_at >= NOW() - INTERVAL '30 days' AND id <> $3`,
+        [ride.rider_id, ride.driver_id, ride.id], client,
+      ).catch(() => ({ count: 0 }));
+      const driverRow = await one(
+        `SELECT COUNT(*)::int AS count FROM rides
+          WHERE driver_id = $1 AND status = 'cancelled'
+            AND cancel_suspicion_score >= 40
+            AND cancelled_at >= NOW() - INTERVAL '30 days' AND id <> $2`,
+        [ride.driver_id, ride.id], client,
+      ).catch(() => ({ count: 0 }));
+      let chatOffPlatform = false;
+      try {
+        const messages = await many(
+          'SELECT body FROM ride_messages WHERE ride_id = $1 ORDER BY id DESC LIMIT 50',
+          [ride.id], client,
+        );
+        chatOffPlatform = chatSuggestsOffPlatform(messages);
+      } catch { /* جدول الشات مش موجود في بيئة قديمة */ }
+      assessment = assessCancellation({
+        statusAtCancel: ride.status,
+        driverDistanceToPickupKm: distKm,
+        minutesSinceAccepted,
+        pairPriorCancels30d: Number(pairRow?.count || 0),
+        driverPriorSuspiciousCancels30d: Number(driverRow?.count || 0),
+        chatOffPlatform,
+        trackingAgeSeconds: locationAgeSeconds,
+        trackingAccuracyM: locationAccuracyM,
+        hasTracking: ride.driver_lat != null && ride.driver_lng != null,
+      });
+      if (assessment.automaticCommission) {
+        const fare = ride.final_price ?? ride.price;
+        automaticCommissionCents = ride.commission_offer_applied
+          ? 0 : rules.commissionSplit(fare, COMMISSION_PERCENT).commissionCents;
+        if (!assessment.flags.includes('automatic_commission_hold')) {
+          assessment = {
+            ...assessment,
+            flags: [...assessment.flags, 'automatic_commission_hold'],
+          };
+        }
+      }
+    }
+
     const updated = await one(
-      `UPDATE rides SET status = 'cancelled'
+      `UPDATE rides SET status = 'cancelled', cancelled_at = NOW(),
+              cancelled_by = $3, cancelled_by_role = $4,
+              cancel_reason = $5, cancel_note = $6, cancel_status = $7,
+              cancel_driver_distance_m = $8, cancel_suspicion_score = $9,
+              cancel_suspicion_flags = $10::jsonb,
+              cancel_review_status = $11,
+              cancel_location_age_seconds = $12,
+              cancel_location_accuracy_m = $13,
+              cancel_commission_auto = $14,
+              cancel_commission_cents = $15,
+              cancel_reviewed_at = CASE WHEN $14 THEN NOW() ELSE cancel_reviewed_at END,
+              cancel_review_note = CASE WHEN $14
+                THEN 'عمولة تلقائية بعد الوصول/القرب من العميل، والإدارة تقدر تعفي الكابتن لو الإلغاء حقيقي'
+                ELSE cancel_review_note END
        WHERE id = $1 AND status = ANY($2::text[]) RETURNING *`,
-      [ride.id, allowed], client,
+      [ride.id, allowed, req.user.id, role, validated.reason, validated.note,
+        ride.status, driverDistanceM, assessment.score,
+        JSON.stringify(assessment.flags),
+        assessment.automaticCommission ? 'commission_charged'
+          : assessment.needsReview ? 'pending' : 'none',
+        locationAgeSeconds, locationAccuracyM,
+        assessment.automaticCommission === true, automaticCommissionCents],
+      client,
     );
     if (!updated) return { status: 409, error: 'حالة الرحلة اتغيرت، حدّث الصفحة' };
     await query(
@@ -1905,16 +2117,129 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
       `UPDATE fare_splits SET status = 'cancelled', updated_at = NOW() WHERE ride_id = $1`,
       [ride.id], client,
     );
-    return { previousStatus: ride.status, ride: await rideWithParties(updated, client, req.user.id) };
+    return {
+      previousStatus: ride.status,
+      assessment,
+      automaticCommissionCents,
+      reason: validated.reason,
+      ride: await rideWithParties(updated, client, req.user.id),
+    };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
-  await emitRide(result.ride, 'ride_cancelled', 'الرحلة اتلغت');
+  const reasonLabel = CANCEL_REASON_LABELS[result.reason] || result.reason;
+  await emitRide(result.ride, 'ride_cancelled', `الرحلة اتلغت — السبب: ${reasonLabel}`, {
+    cancel_reason: result.reason,
+    cancel_reason_label: reasonLabel,
+    needs_cancel_response: Boolean(result.ride.driver_id)
+      && ['accepted', 'arrived'].includes(result.previousStatus),
+  });
   if (result.previousStatus === 'requested') {
     await notifier.notifyDrivers({
       type: 'ride_cancelled', message: 'طلب مشوار اتلغى', rideId: result.ride.id,
       dedupeKeyFor: (driverId) => `ride:${result.ride.id}:ride_cancelled:user:${driverId}`,
       extra: { status: 'cancelled' },
     });
+  }
+  if (result.assessment?.automaticCommission && result.ride.driver_id) {
+    await notifier.notifyUser(result.ride.driver_id, {
+      type: 'ride_cancel_commission_charged',
+      message: `اتفرضت عمولة المنصة ${(result.automaticCommissionCents / 100).toFixed(2)} جنيه تلقائيًا على مشوار ملغي #${result.ride.id} لأن الإلغاء حصل بعد الوصول أو وانت جنب العميل. لو الإلغاء حقيقي، الإدارة تقدر تعفيك بعد المراجعة.`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_auto_commission:driver`,
+      extra: { cancel_commission_cents: result.automaticCommissionCents },
+    });
+  }
+  if (result.assessment?.needsReview) {
+    const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE")
+      .catch(() => []);
+    await Promise.all(admins.map((a) => notifier.notifyUser(a.id, {
+      type: 'ride_cancel_review',
+      message: `إلغاء مشوار #${result.ride.id} محتاج مراجعة إدارة (اشتباه تحايل على العمولة ${result.assessment.score}/100) — السبب: ${reasonLabel}`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_review:admin:${a.id}`,
+      extra: { cancel_suspicion_score: result.assessment.score },
+    })));
+  }
+  return res.json({ ride: result.ride });
+});
+
+// رد الطرف التاني على الإلغاء: ركبت فعلًا ولا لأ؟
+// لو ركب ودفع كاش بره المنصة، عمولة المنصة بتتفرض على السائق فورًا
+// وتدخل في مستحقاته، والإدارة تقدر تعفيه بعد المراجعة لو فيه غلط.
+app.post('/api/rides/:id/cancel-response', requireAuth, async (req, res) => {
+  const rideId = validId(req.params.id);
+  if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
+  const response = req.body?.response;
+  if (!['not_ridden', 'rode_anyway'].includes(response)) {
+    return res.status(400).json({ error: 'اختار: ما ركبتش، أو ركبت ودفعت بره المنصة' });
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : null;
+
+  const result = await tx(async (client) => {
+    const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
+    if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
+    if (ride.status !== 'cancelled' || !ride.driver_id
+      || !['accepted', 'arrived'].includes(ride.cancel_status)) {
+      return { status: 409, error: 'المشوار ده مش ملغي بعد قبول الكابتن' };
+    }
+    const isParty = req.user.id === ride.rider_id || req.user.id === ride.driver_id;
+    if (!isParty) return { status: 403, error: 'المشوار ده مش بتاعك' };
+    if (req.user.id === ride.cancelled_by) {
+      return { status: 403, error: 'اللي لغى المشوار ما يقدرش يرد على إلغائه، الرد للطرف التاني' };
+    }
+    if (ride.cancel_other_response) {
+      return { status: 409, error: 'رديت على الإلغاء ده قبل كده' };
+    }
+    let commissionCents = Number(ride.cancel_commission_cents || 0);
+    let reviewStatus = ride.cancel_review_status || 'none';
+    let score = Number(ride.cancel_suspicion_score || 0);
+    let flags = Array.isArray(ride.cancel_suspicion_flags) ? ride.cancel_suspicion_flags : [];
+    if (response === 'rode_anyway') {
+      const fare = ride.final_price ?? ride.price;
+      commissionCents = ride.commission_offer_applied
+        ? 0 : rules.commissionSplit(fare, COMMISSION_PERCENT).commissionCents;
+      reviewStatus = 'commission_charged';
+      score = Math.min(100, score + 50);
+      if (!flags.includes('other_party_rode_anyway')) flags = [...flags, 'other_party_rode_anyway'];
+    } else if (reviewStatus === 'pending' && !ride.cancel_commission_auto && score < 70
+      && !flags.includes('same_pair_repeated_cancels')
+      && !flags.includes('chat_off_platform')) {
+      // الطرف التاني أكد إنه ما ركبش والاشتباه مش عالي: إعفاء تلقائي.
+      reviewStatus = 'waived';
+    }
+    const updated = await one(
+      `UPDATE rides SET cancel_other_response = $2,
+              cancel_other_responded_at = NOW(), cancel_other_note = $3,
+              cancel_commission_cents = $4, cancel_review_status = $5,
+              cancel_suspicion_score = $6, cancel_suspicion_flags = $7::jsonb,
+              cancel_reviewed_at = CASE WHEN $5 = 'commission_charged' THEN NOW() ELSE cancel_reviewed_at END,
+              cancel_review_note = CASE WHEN $5 = 'commission_charged'
+                THEN 'اتفرضت العمولة بعد تأكيد الطرف التاني إنه ركب ودفع بره المنصة'
+                ELSE cancel_review_note END
+       WHERE id = $1 RETURNING *`,
+      [ride.id, response, note, commissionCents, reviewStatus, score, JSON.stringify(flags)],
+      client,
+    );
+    return { ride: await rideWithParties(updated, client, req.user.id), response, commissionCents };
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  if (result.response === 'rode_anyway') {
+    await notifier.notifyUser(result.ride.driver_id, {
+      type: 'ride_cancel_commission_charged',
+      message: `اتفرضت عمولة المنصة ${(result.commissionCents / 100).toFixed(2)} جنيه على مشوار ملغي #${result.ride.id} بعد تأكيد إن المشوار تم بره المنصة، وهتظهر في مستحقاتك.`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_commission:driver`,
+      extra: { cancel_commission_cents: result.commissionCents },
+    });
+    const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE")
+      .catch(() => []);
+    await Promise.all(admins.map((a) => notifier.notifyUser(a.id, {
+      type: 'ride_cancel_review',
+      message: `الطرف التاني أكد إنه ركب في مشوار ملغي #${result.ride.id} واتفرضت العمولة على الكابتن`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_rode_anyway:admin:${a.id}`,
+      extra: { cancel_commission_cents: result.commissionCents },
+    })));
   }
   return res.json({ ride: result.ride });
 });
@@ -2058,6 +2383,7 @@ async function start() {
   await ensureGrowthSchema({ query });
   await ensureExpansionSchema({ query });
   await ensureCommissionSchema({ query });
+  await ensureCancellationSchema({ query });
   startCommissionEnforcementScheduler({ query, one, many, tx, notifier });
   const server = app.listen(PORT, () => console.log(`سكة شغالة على http://localhost:${PORT}`));
   // عند نشر إصدار جديد يصل Push لكل المشتركين حتى لو التطبيق مغلق،
