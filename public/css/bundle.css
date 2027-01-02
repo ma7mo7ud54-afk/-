@@ -6066,3 +6066,45 @@ body{background:#f6f8fc}
   #captainCommissionBody .commission-wallets{gap:8px}
   #captainCommissionBody .commission-wallet img{height:50px}
 }
+
+/* v102: «ليه تركب مع سكة؟» في مستطيل أطرافه مدوّرة، وكل كارت
+   طالع منه خط مموّج غير مستقيم فيه أنيميشن (نقطة ماشية على
+   الخط وشرطات بتجري)، وأيقونة واضحة في أول كل كارت. */
+.landing-why{overflow:visible}
+.landing-why-title{text-align:center;margin-bottom:34px}
+.landing-why-title span{
+  display:inline-block;padding:12px 34px;border-radius:24px;color:#fff;
+  background:linear-gradient(135deg,#173a6b 0%,#0a1f3d 55%,#8f1028 135%);
+  box-shadow:0 14px 30px rgba(10,31,61,.28),inset 0 1px 0 rgba(255,255,255,.22);
+}
+.landing-why .landing-grid{gap:38px 14px;overflow:visible}
+.landing-why .landing-card{position:relative;overflow:visible;margin-top:2px}
+.landing-card-wave{
+  position:absolute;top:-34px;inset-inline-start:12%;width:76%;height:36px;
+  overflow:visible;pointer-events:none;z-index:1;
+}
+.landing-card-wave-path{
+  fill:none;stroke:var(--red);stroke-width:2.6;stroke-linecap:round;
+  stroke-dasharray:7 7;opacity:.85;
+  animation:landing-wave-flow 1.1s linear infinite;
+}
+.landing-card-wave-dot{fill:#173a6b;stroke:#fff;stroke-width:1.4}
+.landing-why .landing-card:nth-child(even) .landing-card-wave{transform:scaleX(-1)}
+.landing-why .landing-card:nth-child(2) .landing-card-wave-path{animation-delay:.25s}
+.landing-why .landing-card:nth-child(3) .landing-card-wave-path{animation-delay:.5s}
+.landing-why .landing-card:nth-child(4) .landing-card-wave-path{animation-delay:.75s}
+@keyframes landing-wave-flow{to{stroke-dashoffset:-14}}
+.landing-card-icon{
+  display:grid;place-items:center;width:54px;height:54px;margin-bottom:12px;
+  border-radius:18px;color:var(--red-dark);
+  background:linear-gradient(145deg,#fdeef2,#f9dbe3);
+  border:1px solid #f2c3cf;box-shadow:0 8px 18px rgba(168,23,58,.14);
+}
+.landing-card-icon svg{width:29px;height:29px}
+html[data-expansion-theme="dark"] .landing-card-icon{
+  color:#f6b8c6;background:linear-gradient(145deg,#3a2028,#2b1a20);border-color:#5a3340;
+}
+@media (prefers-reduced-motion:reduce){
+  .landing-card-wave-path{animation:none}
+  .landing-card-wave-dot{display:none}
+}
