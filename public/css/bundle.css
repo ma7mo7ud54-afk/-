@@ -6435,3 +6435,113 @@ html[data-expansion-theme="dark"] .admin-account-detail dd{color:#f1f5f9}
 html[data-expansion-theme="dark"] .admin-account-detail{background:#1c2439;border-color:#303b59}
 html[data-expansion-theme="dark"] .admin-accounts-search{background:#101625;border-color:#33415f}
 html[data-expansion-theme="dark"] .admin-accounts-search input{color:#f1f5f9}
+
+/* v112: مؤشرات الإدارة منظمة والشاشة في النص.
+   تسطيح v89 كان مخلي الأرقام عائمة من غير كروت؛ المؤشرات
+   بترجع كروت بيضاء واضحة بأيقونة ولون لكل نوع، والطلبات
+   المعلقة بتتلون تنبيهيًا، وشاشة الإدارة نفسها متوسطة
+   بعرض أقصى مريح على الديسكتوب والموبايل. */
+#admin.screen{
+  width:100%;max-width:1280px;margin-inline:auto;box-sizing:border-box;
+}
+#adminDashboard,#adminStats{
+  width:100%;max-width:1280px;margin-inline:auto;box-sizing:border-box;
+}
+#adminDashboard{
+  margin-bottom:16px;padding:22px;background:#fff;
+  border:1px solid #e2e8f0;border-radius:26px;
+  box-shadow:0 16px 38px rgba(10,31,61,.08);
+}
+#adminStats{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+  margin-bottom:16px;padding:22px;background:#fff;
+  border:1px solid #e2e8f0;border-radius:26px;
+  box-shadow:0 16px 38px rgba(10,31,61,.08);
+}
+.admin-dash-head{align-items:flex-start;margin-bottom:16px}
+.admin-dash-title h2{margin:0;color:#0a1f3d;font-size:24px;line-height:1.4}
+.admin-dash-title p,.admin-stats-head p{margin:3px 0 0;color:#64748b;font-size:14px;line-height:1.7}
+.admin-dash-head .btn-outline{
+  flex:0 0 auto;min-height:42px;padding:8px 18px;border-radius:999px;
+  background:linear-gradient(135deg,#e11d48,#9f1239);border:0;color:#fff;font-weight:900;
+}
+.admin-stats-head{grid-column:1/-1;margin-bottom:4px}
+.admin-stats-head h2{margin:0;color:#0a1f3d;font-size:24px;line-height:1.4}
+.admin-dash-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.admin-stat-card{
+  position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:5px;
+  min-width:0;margin:0;padding:16px;background:#f8fafc;
+  border:1px solid #e8eef6;border-radius:18px;box-shadow:none;overflow:hidden;
+}
+.admin-stat-card::before{
+  content:"";position:absolute;inset-inline-start:0;top:0;bottom:0;width:4px;background:#173a6b;
+}
+.admin-stat-card[data-tone="money"]::before{background:#16a34a}
+.admin-stat-card[data-tone="route"]::before{background:#d90429}
+.admin-stat-card[data-tone="driver"]::before{background:#7c3aed}
+.admin-stat-card[data-tone="alert"]::before{background:#f59e0b}
+.admin-stat-card[data-tone="users"]::before{background:#0284c7}
+.admin-stat-icon{
+  display:grid;place-items:center;width:34px;height:34px;border-radius:11px;
+  background:#e8eef8;color:#173a6b;font-size:16px;font-weight:900;line-height:1;
+}
+.admin-stat-card[data-tone="money"] .admin-stat-icon{background:#dcfce7;color:#166534}
+.admin-stat-card[data-tone="route"] .admin-stat-icon{background:#ffe4e6;color:#9f1239}
+.admin-stat-card[data-tone="driver"] .admin-stat-icon{background:#ede9fe;color:#5b21b6}
+.admin-stat-card[data-tone="alert"] .admin-stat-icon{background:#fef3c7;color:#92400e}
+.admin-stat-card[data-tone="users"] .admin-stat-icon{background:#e0f2fe;color:#075985}
+.admin-stat-card strong{color:#0a1f3d;font-size:24px;line-height:1.35;overflow-wrap:anywhere}
+.admin-stat-label{color:#64748b;font-size:13.5px;font-weight:800;line-height:1.65}
+.admin-stat-card.has-pending{background:#fffbeb;border-color:#fde68a}
+.admin-stat-card.has-pending strong{color:#92400e}
+.admin-dash-grid .admin-stat-card:nth-child(-n+2){
+  background:linear-gradient(150deg,#0a1f3d,#173a6b 62%,#8f1028 145%);border-color:transparent;
+}
+.admin-dash-grid .admin-stat-card:nth-child(-n+2) strong{color:#fff;font-size:27px}
+.admin-dash-grid .admin-stat-card:nth-child(-n+2) .admin-stat-label{color:rgba(226,232,240,.92)}
+.admin-dash-grid .admin-stat-card:nth-child(-n+2) .admin-stat-icon{background:rgba(255,255,255,.16);color:#fff}
+.admin-status-line{
+  grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  margin-top:14px;padding:13px 15px;background:#f8fafc;
+  border:1px solid #e8eef6;border-radius:16px;color:#475569;
+}
+.admin-status-line strong{color:#0a1f3d}
+.admin-status-line span{
+  padding:4px 11px;border-radius:999px;background:#fff;
+  border:1px solid #e2e8f0;font-size:13px;font-weight:800;
+}
+.admin-dash-nav{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+.admin-dash-nav button{
+  min-height:44px;padding:9px 16px;border-radius:999px;background:#fff;
+  border:1px solid #dbe4f0;color:#173a6b;font:inherit;font-size:14px;font-weight:900;cursor:pointer;
+}
+.admin-dash-nav button:hover{border-color:#d90429;color:#9f1239}
+.admin-dash-nav button.has-pending{background:#fff1f3;border-color:#fda4af;color:#8f1028}
+#admin>.card{
+  background:#fff;border:1px solid #e2e8f0;border-radius:24px;
+  box-shadow:0 12px 30px rgba(10,31,61,.07);padding:20px;
+}
+html[data-expansion-theme="dark"] #adminDashboard,
+html[data-expansion-theme="dark"] #adminStats,
+html[data-expansion-theme="dark"] #admin>.card{background:#151b2d;border-color:#2b3550}
+html[data-expansion-theme="dark"] .admin-stat-card{background:#1c2439;border-color:#303b59}
+html[data-expansion-theme="dark"] .admin-stat-card strong,
+html[data-expansion-theme="dark"] .admin-dash-title h2,
+html[data-expansion-theme="dark"] .admin-stats-head h2{color:#f1f5f9}
+html[data-expansion-theme="dark"] .admin-status-line{background:#1c2439;border-color:#303b59}
+@media(max-width:900px){
+  .admin-dash-grid,#adminStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  #adminDashboard,#adminStats{padding:16px;border-radius:22px}
+  .admin-dash-grid,#adminStats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .admin-stat-card{padding:13px;border-radius:16px}
+  .admin-stat-card strong{font-size:20px}
+  .admin-dash-grid .admin-stat-card:nth-child(-n+2) strong{font-size:21px}
+  .admin-dash-title h2,.admin-stats-head h2{font-size:20px}
+  .admin-dash-nav button{flex:1 1 calc(50% - 9px);padding-inline:8px}
+  #admin>.card{padding:16px;border-radius:20px}
+}
+@media(max-width:360px){
+  .admin-dash-grid,#adminStats{grid-template-columns:1fr}
+}

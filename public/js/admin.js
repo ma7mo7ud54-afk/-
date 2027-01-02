@@ -34,10 +34,22 @@ function adminSend(method, path, body) {
 
 function statCard(label, value) {
   const card = document.createElement('div');
-  card.className = 'card stat-card';
+  card.className = 'card stat-card admin-stat-card';
+  const numeric = Number(String(value).replace(/[^0-9.]/g, ''));
+  const pendingLabel = /معلق|معلقة|قيد المراجعة|مفتوحة|متوقفة/.test(label);
+  let icon = '◉'; let tone = 'navy';
+  if (/عمولة|قيمة|جنيه/.test(label)) { icon = 'ج'; tone = 'money'; }
+  else if (/رحلات/.test(label)) { icon = '➤'; tone = 'route'; }
+  else if (/سواق|توثيق|سائق/.test(label)) { icon = '⬢'; tone = 'driver'; }
+  else if (/شكاوى|أمان|مفقودات|سحب/.test(label)) { icon = '!'; tone = 'alert'; }
+  else if (/مستخدم|ركاب/.test(label)) { icon = '●'; tone = 'users'; }
+  card.dataset.tone = tone;
+  if (pendingLabel && numeric > 0) card.classList.add('has-pending');
+  const iconEl = document.createElement('span');
+  iconEl.className = 'admin-stat-icon'; iconEl.textContent = icon; iconEl.setAttribute('aria-hidden', 'true');
   const strong = document.createElement('strong'); strong.textContent = value;
-  const span = document.createElement('span'); span.className = 'muted'; span.textContent = label;
-  card.append(strong, span);
+  const span = document.createElement('span'); span.className = 'admin-stat-label'; span.textContent = label;
+  card.append(iconEl, strong, span);
   return card;
 }
 
@@ -69,6 +81,12 @@ async function loadAdmin() {
     const statsUsers = stats.users || {};
     const statsMoney = stats.money || {};
     statsBox.innerHTML = '';
+    const statsHead = document.createElement('div');
+    statsHead.className = 'admin-stats-head';
+    const statsTitle = document.createElement('h2'); statsTitle.textContent = 'إجمالي المنصة';
+    const statsSub = document.createElement('p'); statsSub.textContent = 'المستخدمون والرحلات والعمولة وكل الطلبات المعلقة في مكان واحد.';
+    statsHead.append(statsTitle, statsSub);
+    statsBox.appendChild(statsHead);
     statsBox.append(
       statCard('كل المستخدمين', statsUsers.total || 0),
       statCard('ركاب', statsUsers.riders || 0),
@@ -84,9 +102,19 @@ async function loadAdmin() {
       statCard('تنبيهات أمان مفتوحة', stats.extras?.open_safety_alerts || 0),
       statCard('سواقون موثقون', stats.extras?.verified_drivers || 0),
     );
-    const byStatus = document.createElement('p');
-    byStatus.className = 'muted admin-status-line';
-    byStatus.textContent = 'الرحلات حسب الحالة: ' + ((Array.isArray(stats.rides_by_status) ? stats.rides_by_status : []).map((r) => `${r.status}: ${r.count}`).join(' • ') || 'لا توجد رحلات');
+    const byStatus = document.createElement('div');
+    byStatus.className = 'admin-status-line';
+    const byStatusTitle = document.createElement('strong'); byStatusTitle.textContent = 'الرحلات حسب الحالة';
+    byStatus.appendChild(byStatusTitle);
+    const statusRows = Array.isArray(stats.rides_by_status) ? stats.rides_by_status : [];
+    if (!statusRows.length) {
+      const chip = document.createElement('span'); chip.textContent = 'لا توجد رحلات'; byStatus.appendChild(chip);
+    }
+    statusRows.forEach((r) => {
+      const chip = document.createElement('span');
+      chip.textContent = `${ADMIN_RIDE_STATUS[r.status] || r.status}: ${r.count}`;
+      byStatus.appendChild(chip);
+    });
     statsBox.appendChild(byStatus);
 
     usersBox.innerHTML = '';
@@ -309,11 +337,14 @@ function renderAdminDashboard(data, unavailable) {
   if (!box) return;
   box.innerHTML = '';
   const head = document.createElement('div'); head.className = 'admin-dash-head';
+  const titleWrap = document.createElement('div'); titleWrap.className = 'admin-dash-title';
   const title = document.createElement('h2'); title.textContent = 'مؤشرات اليوم والأسبوع';
+  const subtitle = document.createElement('p'); subtitle.textContent = 'العمولة والرحلات والطلبات اللي محتاجة متابعة.';
+  titleWrap.append(title, subtitle);
   const refresh = document.createElement('button');
   refresh.className = 'btn-outline small'; refresh.type = 'button'; refresh.textContent = 'تحديث';
   refresh.addEventListener('click', () => loadAdminExtras(true));
-  head.append(title, refresh);
+  head.append(titleWrap, refresh);
   box.appendChild(head);
 
   const pending = {
@@ -347,11 +378,18 @@ function renderAdminDashboard(data, unavailable) {
       const entries = Array.isArray(byStatus)
         ? byStatus.map((r) => [r.status, r.count])
         : Object.entries(byStatus);
-      const line = document.createElement('p');
-      line.className = 'muted admin-dash-note';
-      line.textContent = 'الرحلات حسب الحالة: ' + (entries.length
-        ? entries.map(([status, count]) => `${ADMIN_RIDE_STATUS[status] || status}: ${count}`).join(' • ')
-        : 'لا توجد رحلات');
+      const line = document.createElement('div');
+      line.className = 'admin-status-line admin-dash-status';
+      const lineTitle = document.createElement('strong'); lineTitle.textContent = 'الرحلات حسب الحالة';
+      line.appendChild(lineTitle);
+      if (!entries.length) {
+        const chip = document.createElement('span'); chip.textContent = 'لا توجد رحلات'; line.appendChild(chip);
+      }
+      entries.forEach(([status, count]) => {
+        const chip = document.createElement('span');
+        chip.textContent = `${ADMIN_RIDE_STATUS[status] || status}: ${count}`;
+        line.appendChild(chip);
+      });
       box.appendChild(line);
     }
   } else {
