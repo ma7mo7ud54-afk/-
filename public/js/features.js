@@ -4836,6 +4836,9 @@
     mergeMessages(rideId, [msg]);
     st.loaded = true;
     if (isNew && !msg.mine) {
+      // رسالة الشات إشعار منصة: نفس صوت الإشعارات الجديد (والتكرار
+      // مع Push/SSE بيتمنع بمهلة الـ3 ثواني جوه دالة الصوت).
+      if (typeof window.playSikkaNotificationSound === 'function') window.playSikkaNotificationSound();
       if (st.chatOpen) markChatRead(rideId);
       else {
         st.unread += 1;

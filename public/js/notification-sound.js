@@ -23,6 +23,9 @@
   function unlock() {
     var c = audioCtx();
     if (c && c.state === 'suspended') c.resume().catch(function () {});
+    // جهّز فك الصوت من أول تفاعل، مش بس عند دخول الجديد، عشان أول
+    // إشعار للمسجل الراجع ما يضيعش في سباق فك/استئناف الصوت.
+    preloadNotificationBuffer();
   }
   document.addEventListener('pointerdown', unlock, { passive: true });
   document.addEventListener('keydown', unlock);
@@ -712,32 +715,50 @@
       .catch(function () { return null; });
     return warningBufferPromise;
   }
+  /* استنى استئناف الـAudioContext وفك الصوت معًا قبل التشغيل.
+     قبل كده كنا بنطلب resume من غير ما نستناه وبعدين نرمي الصوت لو
+     الحالة لسه suspended لحظة وصول الـbuffer، فعلى الموبايل أول
+     إشعار (أو إشعار بعد رجوع التطبيق من الخلفية) كان بيضيع أو يبان
+     كأن الصوت ما اتغيرش. */
+  function playDecodedSound(loadBuffer, volume) {
+    var c = audioCtx();
+    if (!c) return;
+    var resumed = c.state === 'suspended'
+      ? c.resume().catch(function () {})
+      : Promise.resolve();
+    Promise.all([resumed, loadBuffer()]).then(function (results) {
+      var buffer = results[1];
+      if (!buffer) return;
+      if (c.state === 'running') {
+        playBuffer(c, buffer, c.currentTime, volume);
+        return;
+      }
+      // محاولة أخيرة: بعض متصفحات الموبايل بتعلّق الاستئناف الأول.
+      return c.resume().then(function () {
+        if (c.state === 'running') playBuffer(c, buffer, c.currentTime, volume);
+      }).catch(function () {});
+    }).catch(function () {});
+  }
+
   window.playSikkaWarningSound = function playSikkaWarningSound() {
     var now = Date.now();
     if (now - lastWarningAt < 3000) return; // ما نكررش صوت الإنذار مع أحداث متقاربة
     lastWarningAt = now;
     lastPlayedAt = now; // ولا صوت إشعار فوقه في نفس اللحظة
-    var c = audioCtx();
-    if (!c) return;
-    if (c.state === 'suspended') c.resume().catch(function () {});
-    loadWarningBuffer().then(function (buffer) {
-      if (!buffer || c.state !== 'running') return;
-      playBuffer(c, buffer, c.currentTime, 1);
-    });
+    playDecodedSound(loadWarningBuffer, 1);
   };
 
   window.playSikkaNotificationSound = function playSikkaNotificationSound() {
     var now = Date.now();
     if (now - lastPlayedAt < 3000) return; // ما نكررش الصوت مع كل حدث متقارب
     lastPlayedAt = now;
-    var c = audioCtx();
-    if (!c) return;
-    if (c.state === 'suspended') c.resume().catch(function () {});
-    loadNotificationBuffer().then(function (buffer) {
-      if (!buffer || c.state !== 'running') return;
-      playBuffer(c, buffer, c.currentTime, 0.9);
-    });
+    playDecodedSound(loadNotificationBuffer, 0.9);
   };
+
+  // الرجوع للتطبيق من الخلفية: استأنف وجهّز الصوت قبل أي إشعار جاي.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) unlock();
+  });
 
   /* ---------- عربية كارت الترحيب للسائق: حركة صامتة أول مرة بس ---------- */
   function homeSection() { return document.getElementById('home'); }

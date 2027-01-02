@@ -2,23 +2,24 @@
    - cache-first للأصول الثابتة فقط (css/js/assets/manifest/صور/خطوط).
    - network-only لـ /api و/health وأي طلب غير GET: لا أكواد ولا بيانات بتتخزن أبدًا.
    - التنقل بين الصفحات network-first مع fallback للصفحة الرئيسية المخزنة offline.
-   - v91 يتفعّل فورًا مرة واحدة عشان كارت حالة الاتصال الواضح يوصل
+   - v92 يتفعّل فورًا مرة واحدة عشان كارت حالة الاتصال الواضح يوصل
      للموبايل فعليًا، وبعده ترجع النسخ لانتظار «حدّث الآن».
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v91';
+var CACHE_VERSION = 'v92';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
-/* إصدار واحد بس يتفعّل إجباريًا: v91 يوصل للموبايل أول ما يفتح أو
+/* إصدار واحد بس يتفعّل إجباريًا: v92 يوصل للموبايل أول ما يفتح أو
    يرجع للتطبيق عشان التعديلات ما تفضلش عالقة في كاش
    قديم. لما يترفع الإصدار اللي بعده من غير تحديث الثابت ده، يرجع
    الانتظار اليدوي لضغطة «حدّث الآن». */
-var FORCE_ACTIVATE_VERSION = 'v91';
+var FORCE_ACTIVATE_VERSION = 'v92';
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'إصلاح صوت الإشعارات فعليًا: الصوت الجديد اللي اخترته بقى يشتغل جوه المنصة ومع رسائل الشات وPush والصفحة مفتوحة، من غير ما صوت الهاتف الافتراضي يغطي عليه، وملف الصوت بقى يتحمّل مبكرًا عشان أول إشعار ما يفوتش. والتطبيق مغلق صوت الإشعار صوت نظام الهاتف لأن المتصفح ما بيسمحش بصوت مخصص وقتها.',
   'المحفظة الإلكترونية اتفتحت بدل قريبًا، وعمليات تحويل الفلوس بقت جواها: قسم تحويل عمولة المنصة وعمليات التحويل للسائق في المحفظة، ودفع المشاوير لسه كاش والدفع أونلاين قريبًا.',
   'كارت الترحيب بقى كارت كحلي واضح في حساب السائق والراكب عشان الكلام يبقى ظاهر، وصورة العربية فضلت في حساب السائق بس.',
   'حالة الاتصال للكابتن بقت في كارت كحلي واضح مكتوب فيه صراحة انت متصل وبتستقبل طلبات ولا غير متصل ومش بتستقبل، مع علامة حالة ملوّنة وزر تفعيل أو إيقاف استقبال الطلبات.',
@@ -97,14 +98,14 @@ var PRECACHE_URLS = [
   '/assets/sikka-notification-badge-v75.png',
   '/assets/sikka-warning-v79.png',
   '/assets/sikka-warning-badge-v79.png',
-  '/css/bundle.css?v=91',
-  '/js/app.js?v=91',
-  '/js/leaflet.js?v=91',
-  '/js/session-bootstrap.js?v=91',
-  '/js/pwa.js?v=91',
-  '/js/notification-sound.js?v=91',
-  '/js/success-check.js?v=91',
-  '/js/landing-sounds.js?v=91',
+  '/css/bundle.css?v=92',
+  '/js/app.js?v=92',
+  '/js/leaflet.js?v=92',
+  '/js/session-bootstrap.js?v=92',
+  '/js/pwa.js?v=92',
+  '/js/notification-sound.js?v=92',
+  '/js/success-check.js?v=92',
+  '/js/landing-sounds.js?v=92',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
@@ -292,21 +293,30 @@ self.addEventListener('push', function (event) {
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
-      clients.forEach(function (client) {
+      // لو فيه صفحة ظاهرة، هي اللي هتشغّل صوت الإشعار المخصص الجديد،
+      // فإشعار النظام لازم يبقى صامت وإلا صوت الهاتف الافتراضي بيغطي
+      // على الصوت الجديد ويبان كأنه ما اتغيرش. لو التطبيق مقفول أو في
+      // الخلفية، صوت النظام هو المتاح (المتصفح ما بيسمحش بصوت مخصص
+      // لإشعار Push والتطبيق مغلق).
+      var visibleClients = clients.filter(function (client) {
+        return client.visibilityState === 'visible';
+      });
+      visibleClients.forEach(function (client) {
         client.postMessage({
           type: 'sikka:push-notification',
           kind: warning ? 'warning' : '',
           tag: tag,
         });
       });
-    }).then(function () {
+      return visibleClients.length > 0;
+    }).then(function (pageWillPlaySound) {
       return self.registration.showNotification(title, {
       body: body,
       icon: warning ? '/assets/sikka-warning-v79.png' : '/assets/sikka-logo-circle.png',
       badge: warning ? '/assets/sikka-warning-badge-v79.png' : '/assets/sikka-notification-badge-v75.png',
       tag: tag,
       renotify: true,
-      silent: false,
+      silent: pageWillPlaySound,
       requireInteraction: warning,
       vibrate: warning ? [300, 100, 300, 100, 300] : [120, 60, 120],
       dir: 'rtl',
