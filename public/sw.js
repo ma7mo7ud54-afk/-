@@ -7,13 +7,15 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v63';
+var CACHE_VERSION = 'v64';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'إصلاح زر التحديث على الموبايل: ضغطة واحدة تحدّث فعليًا، ولو التفعيل اتأخر تحصل إعادة تحميل مضمونة بدل «حاول التحديث تاني».',
+  'إشعارات الهاتف بقت لكل أحداث المنصة حتى لو التطبيق مغلق، ومنها إشعار عند نشر تحديث جديد لكل المشتركين.',
   'إصلاح عناوين أقسام حسابي: كل زر بقى يدل على اللي بيفتحه فعلًا، وشلنا تكرار كلمة المرور.',
   'السائق يقدر يقيّم الراكب بالنجوم والرسالة، وبعد التقييم يظهر كارت بالتقييم وزر إظهار تفاصيل الرحلة للعميل والكابتن.',
   'صفحة جديدة للأدمن: الرحلات المكتملة خلال آخر 7 أيام مع إظهار التفاصيل وطباعة حرارية أبيض وأسود.',
@@ -40,13 +42,13 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=63',
-  '/js/app.js?v=63',
-  '/js/leaflet.js?v=63',
-  '/js/session-bootstrap.js?v=63',
-  '/js/pwa.js?v=63',
-  '/js/notification-sound.js?v=63',
-  '/js/landing-sounds.js?v=63',
+  '/css/bundle.css?v=64',
+  '/js/app.js?v=64',
+  '/js/leaflet.js?v=64',
+  '/js/session-bootstrap.js?v=64',
+  '/js/pwa.js?v=64',
+  '/js/notification-sound.js?v=64',
+  '/js/landing-sounds.js?v=64',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];

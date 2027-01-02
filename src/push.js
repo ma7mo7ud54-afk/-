@@ -201,8 +201,13 @@ function safePushPayload(input = {}) {
 
 // نصوص عامة لأنواع الإشعارات المعروفة — بلا مبالغ أو أرقام أو نصوص خاصة.
 const PUSH_TEXT_BY_TYPE = {
+  platform_update: 'فيه تحديث جديد لسكة، افتح المنصة عشان تشوف الجديد',
   ride_message: 'وصلك رسالة جديدة في رحلتك',
   ride_call: 'مكالمة واردة داخل رحلتك',
+  ride_call_rejected: 'المكالمة داخل رحلتك اترفضت',
+  ride_call_ended: 'المكالمة داخل رحلتك انتهت',
+  ride_scheduled: 'مشوارك اتجدول بنجاح',
+  ride_requested: 'في طلب مشوار جديد قريب منك',
   ride_accepted: 'السواق قبل رحلتك',
   ride_arrived: 'السواق وصل لنقطة الركوب',
   ride_started: 'رحلتك بدأت',
@@ -211,11 +216,60 @@ const PUSH_TEXT_BY_TYPE = {
   ride_offer: 'وصلك عرض سعر جديد لرحلتك',
   offer_received: 'وصلك عرض سعر جديد لرحلتك',
   offer_accepted: 'تم قبول عرض السعر ورحلتك اتأكدت',
-  ride_requested: 'في طلب مشوار جديد قريب منك',
+  driver_rated: 'العميل قيّم رحلتك',
+  rider_rated: 'الكابتن قيّم رحلتك',
+  complaint_created: 'وصلت شكوى جديدة محتاجة مراجعة',
+  complaint_updated: 'في تحديث على شكواك من إدارة سكة',
+  driver_verification_submitted: 'وصل طلب توثيق سائق جديد',
+  driver_verification_reviewed: 'في تحديث على طلب توثيقك كسائق',
+  safety_alert: 'في تنبيه أمان مهم في سكة',
+  safety_alert_update: 'في تحديث على تنبيه الأمان',
+  audio_consent: 'في طلب موافقة على التسجيل الصوتي في رحلتك',
+  audio_recording_started: 'بدأ التسجيل الصوتي في رحلتك',
+  audio_recording_stopped: 'توقف التسجيل الصوتي في رحلتك',
+  lost_item_reported: 'وصل بلاغ عن حاجة مفقودة في رحلة',
+  lost_item_message: 'وصلك رد جديد بخصوص الحاجة المفقودة',
+  lost_item_status: 'في تحديث على بلاغ الحاجة المفقودة',
+  family_invitation: 'وصلك دعوة للانضمام لحساب عائلي في سكة',
+  family_invitation_response: 'في رد على دعوة الحساب العائلي',
+  family_updated: 'في تحديث على الحساب العائلي',
+  family_removed: 'اتشلت من الحساب العائلي في سكة',
   fare_split_invite: 'اتدعيت لتقسيم أجرة رحلة',
+  fare_split_paid: 'تم دفع حصتك من أجرة الرحلة',
   tip_received: 'وصلك إكرامية في محفظتك',
   withdrawal_paid: 'طلب السحب بتاعك اتعالج',
   withdrawal_rejected: 'طلب السحب بتاعك اترفض والمبلغ رجع لمحفظتك',
+  manual_transfer_approved: 'تم اعتماد طلب الشحن/التحويل بتاعك',
+  manual_transfer_rejected: 'طلب الشحن/التحويل بتاعك اترفض',
+  email_changed: 'تم تغيير إيميل حسابك في سكة',
+  phone_changed: 'تم تغيير رقم موبايل حسابك في سكة',
+  password_changed: 'تم تغيير كلمة مرور حسابك في سكة',
+  delivery_requested: 'في طلب توصيل طرد جديد قريب منك',
+  delivery_offer_received: 'وصلك عرض سعر جديد لتوصيل الطرد',
+  delivery_offer_accepted: 'تم قبول عرض توصيل الطرد',
+  delivery_accepted: 'الكابتن قبل توصيل الطرد',
+  delivery_picked_up: 'الكابتن استلم الطرد',
+  delivery_delivered: 'الطرد اتسلّم بنجاح',
+  delivery_cancelled: 'طلب توصيل الطرد اتلغى',
+  delivery_message: 'وصلك رسالة جديدة بخصوص توصيل الطرد',
+  company_invite: 'وصلك دعوة للانضمام لحساب شركة في سكة',
+  company_invite_response: 'في رد على دعوة حساب الشركة',
+  contest_prize: 'مبروك، كسبت جائزة في مسابقة سكة',
+  ad_approved: 'تم اعتماد إعلانك في سكة',
+  ad_rejected: 'إعلانك في سكة اترفض',
+  shop_order_new: 'وصلك طلب جديد في محلك',
+  shop_order_available: 'في طلب محل جديد متاح للتوصيل',
+  shop_order_accepted: 'المحل قبل طلبك',
+  shop_order_rejected: 'المحل رفض طلبك',
+  shop_order_driver: 'في تحديث على كابتن توصيل طلب المحل',
+  shop_order_picked_up: 'الكابتن استلم طلب المحل',
+  shop_order_delivered: 'طلب المحل اتسلّم بنجاح',
+  shop_order_cancelled: 'طلب المحل اتلغى',
+  recurring_ride_scheduled: 'مشوارك المتكرر اتجدول',
+  rental_offer: 'وصلك عرض جديد لتأجير عربية بسائق',
+  rental_offer_accepted: 'تم قبول عرض تأجير العربية',
+  rental_cancelled: 'طلب تأجير العربية اتلغى',
+  rental_completed: 'طلب تأجير العربية خلص',
 };
 
 function createPushService({
@@ -375,13 +429,19 @@ function createPushService({
   }
 
   // يحوّل إشعار المنصة (نفس شكل notifier.notifyUser) لحمولة push آمنة.
-  async function notify(userId, { type, rideId = null } = {}) {
+  // النص الافتراضي عام حسب النوع حتى لا تتسرب بيانات خاصة لشاشة القفل؛
+  // إعلان تحديث المنصة وحده يمرر نصًا عامًا صريحًا برقم الإصدار.
+  async function notify(userId, { type, rideId = null, push = null } = {}) {
+    const explicit = push && typeof push === 'object' ? push : {};
     return sendPushToUser(userId, {
-      title: 'Sikka Safe Speed',
-      body: PUSH_TEXT_BY_TYPE[type] || 'عندك تحديث جديد في سكة',
-      url: rideId ? `/?ride=${encodeURIComponent(rideId)}` : '/',
-      tag: type ? `sikka-${type}` : 'sikka',
-    }, { urgency: type === 'ride_call' ? 'high' : 'normal', ttlSeconds: type === 'ride_call' ? 60 : 3600 });
+      title: explicit.title || 'Sikka Safe Speed',
+      body: explicit.body || PUSH_TEXT_BY_TYPE[type] || 'عندك تحديث جديد في سكة',
+      url: explicit.url || (rideId ? `/?ride=${encodeURIComponent(rideId)}` : '/'),
+      tag: explicit.tag || (type ? `sikka-${type}` : 'sikka'),
+    }, {
+      urgency: explicit.urgency || (type === 'ride_call' ? 'high' : 'normal'),
+      ttlSeconds: explicit.ttlSeconds || (type === 'ride_call' ? 60 : 3600),
+    });
   }
 
   return {

@@ -1,7 +1,7 @@
 // إشعارات محفوظة في قاعدة البيانات + بث SSE فوري.
 // dedupe_key يمنع ازدواج نفس الحدث لنفس المستخدم حتى لو تكرر الاستدعاء.
 function createNotifier({ one, many, emitToUser, onNotify = null, logger = console }) {
-  async function notifyUser(userId, { type, message, rideId = null, dedupeKey = null, extra = {} }) {
+  async function notifyUser(userId, { type, message, rideId = null, dedupeKey = null, extra = {}, push = null, awaitPush = false }) {
     if (!userId) return null;
     try {
       const row = await one(
@@ -22,8 +22,13 @@ function createNotifier({ one, many, emitToUser, onNotify = null, logger = conso
         ...extra,
       });
       if (typeof onNotify === 'function') {
-        // Web Push اختياري ولا يفشل الإشعار المحفوظ/SSE أبدًا.
-        Promise.resolve(onNotify(userId, { type, rideId })).catch(() => {});
+        // Web Push يوصل حتى لو التطبيق مغلق، ولا يفشل الإشعار المحفوظ/SSE.
+        // الأحداث العادية لا تنتظر شبكة Push؛ إعلان التحديث وحده ينتظر
+        // اكتمال المحاولة حتى لا يُعلَّم كمكتمل قبل الإرسال فعليًا.
+        const pushPromise = Promise.resolve(
+          onNotify(userId, { type, rideId, message, extra, push }),
+        ).catch(() => null);
+        if (awaitPush) await pushPromise;
       }
       return row;
     } catch (err) {
@@ -51,7 +56,7 @@ function createNotifier({ one, many, emitToUser, onNotify = null, logger = conso
     try {
       drivers = await many(
         `SELECT id FROM users
-         WHERE role = 'driver' AND is_active = TRUE AND verified = TRUE`,
+         WHERE role = 'driver' AND is_active = TRUE AND verified = TRUE AND COALESCE(driver_online, TRUE) = TRUE`,
       );
     } catch (err) {
       if (typeof logger.error === 'function') logger.error('Notify drivers failed:', err.message);

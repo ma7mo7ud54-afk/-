@@ -18,6 +18,7 @@ const { createTrustRouter } = require('./features-trust');
 const { createProfileRouter } = require('./features-profile');
 const { createCommsRouter, ensureCommsSchema } = require('./features-comms');
 const { createPushService, createPushNotificationHook } = require('./push');
+const { createPlatformUpdateAnnouncer } = require('./platform-update');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
@@ -264,6 +265,9 @@ const pushService = createPushService({ query, one, many });
 const notifier = createNotifier({
   one, many, emitToUser,
   onNotify: createPushNotificationHook(pushService),
+});
+const platformUpdateAnnouncer = createPlatformUpdateAnnouncer({
+  query, one, many, notifier, pushService,
 });
 function emitRide(ride, type, message, extra = {}) {
   return notifier.notifyRideParties(ride, type, message, extra);
@@ -1845,13 +1849,43 @@ app.use((err, req, res, next) => {
 // ---------- تشغيل السيرفر ----------
 const PORT = process.env.PORT || 3000;
 
+async function announcePlatformUpdateWithRetry(attempt = 0) {
+  try {
+    const result = await platformUpdateAnnouncer.announceCurrentPlatformUpdate();
+    // لو نسخة تانية لسه بتبعت أو حصل فشل مؤقت، نعيد المحاولة في الخلفية.
+    // dedupe في DB يمنع تكرار الإشعار لنفس المستخدم والإصدار.
+    if (!result.announced && result.retryAfterMs && attempt < 5) {
+      const timer = setTimeout(
+        () => announcePlatformUpdateWithRetry(attempt + 1),
+        result.retryAfterMs,
+      );
+      if (typeof timer.unref === 'function') timer.unref();
+    }
+    return result;
+  } catch (err) {
+    console.error('Platform update announcement failed:', err.message);
+    if (attempt < 5) {
+      const timer = setTimeout(
+        () => announcePlatformUpdateWithRetry(attempt + 1),
+        60 * 1000,
+      );
+      if (typeof timer.unref === 'function') timer.unref();
+    }
+    return null;
+  }
+}
+
 async function start() {
   await initDb();
   await ensureCommsSchema({ query });
   await ensurePromosSchema({ query });
   await ensureGrowthSchema({ query });
   await ensureExpansionSchema({ query });
-  return app.listen(PORT, () => console.log(`سكة شغالة على http://localhost:${PORT}`));
+  const server = app.listen(PORT, () => console.log(`سكة شغالة على http://localhost:${PORT}`));
+  // عند نشر إصدار جديد يصل Push لكل المشتركين حتى لو التطبيق مغلق،
+  // من غير تعطيل بدء السيرفر أو health check أثناء الإرسال.
+  setImmediate(() => { void announcePlatformUpdateWithRetry(); });
+  return server;
 }
 
 if (require.main === module) {

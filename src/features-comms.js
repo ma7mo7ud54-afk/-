@@ -613,6 +613,7 @@ function createCommsRouter({
         type: 'ride_call_ended', ride_id: call.ride_id,
         call: publicCall(finalCall, userId),
       });
+      safePush(userId, { type: 'ride_call_ended', rideId: call.ride_id });
     }
     return finalCall;
   }
@@ -782,6 +783,7 @@ function createCommsRouter({
       type: 'ride_call_rejected', ride_id: updated.ride_id,
       call: publicCall(updated, otherId),
     });
+    safePush(otherId, { type: 'ride_call_rejected', rideId: updated.ride_id });
     return res.json({ ok: true, call: publicCall(updated, req.user.id) });
   });
 
@@ -811,6 +813,7 @@ function createCommsRouter({
       type: 'ride_call_ended', ride_id: updated.ride_id,
       call: publicCall(updated, otherId),
     });
+    safePush(otherId, { type: 'ride_call_ended', rideId: updated.ride_id });
     return res.json({ ok: true, already_ended: false, call: publicCall(updated, req.user.id) });
   });
 

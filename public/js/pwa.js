@@ -499,50 +499,7 @@
   /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
      لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
      وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
-  var CURRENT_UPDATE_VERSION = 'v63';
-  var UPDATE_ATTEMPT_KEY = 'sikka_update_attempt';
-  var updateRegistration = null;
-  var waitingWorker = null;
-  var updateBanner = null;
-  var updateBannerVersion = '';
-  var updateRequested = false;
-  var updateReloading = false;
-  var lastUpdateCheck = 0;
-  var watchedRegistrations = typeof WeakSet === 'function' ? new WeakSet() : null;
-  var watchedWorkers = typeof WeakSet === 'function' ? new WeakSet() : null;
-
-  function cleanUpdateNotes(notes) {
-    if (!Array.isArray(notes)) return [];
-    return notes
-      .filter(function (note) { return typeof note === 'string' && note.trim(); })
-      .slice(0, 4)
-      .map(function (note) { return note.replace(/\s+/g, ' ').trim().slice(0, 180); });
-  }
-
-  function readUpdateAttempt() {
-    try {
-      var parsed = JSON.parse(window.localStorage.getItem(UPDATE_ATTEMPT_KEY) || 'null');
-      return parsed && typeof parsed.version === 'string' ? parsed : null;
-    } catch (err) { return null; }
-  }
-
-  function rememberUpdateAttempt(version) {
-    if (!version) return;
-    try {
-      window.localStorage.setItem(UPDATE_ATTEMPT_KEY, JSON.stringify({
-        version: version,
-        at: Date.now(),
-      }));
-    } catch (err) { /* حماية إضافية فقط */ }
-  }
-
-  function clearUpdateAttempt(version) {
-    var attempt = readUpdateAttempt();
-    if (attempt && (!version || attempt.version === version)) {
-      try { window.localStorage.removeItem(UPDATE_ATTEMPT_KEY); } catch (err) {}
-    }
-  }
-
+  var CURRENT_UPDATE_VERSION = 'v64';
   function requestUpdateInfo(worker) {
     return new Promise(function (resolve) {
       var fallback = {
@@ -615,40 +572,34 @@
     window.location.reload();
   }
 
-  function setUpdateButtonBusy(busy, retry) {
+  function setUpdateButtonBusy(busy) {
     var button = updateBanner
       ? updateBanner.querySelector('.sikka-update-btn') : null;
     if (!button) return;
-    // ضغطة واحدة بس أثناء التفعيل؛ ولو ما تمش في مهلة واضحة الزر
-    // يرجع لحالة إعادة محاولة صريحة بدل ما يفضل «جاري التحديث…».
+    // ضغطة واحدة بس أثناء التفعيل. مفيش حالة إعادة محاولة: لو التفعيل
+    // اتأخر على الموبايل بنعمل إعادة تحميل مضمونة تجيب أحدث نسخة.
     button.disabled = Boolean(busy);
     button.setAttribute('aria-busy', busy ? 'true' : 'false');
-    button.textContent = busy
-      ? 'جاري التحديث…'
-      : (retry ? 'حاول التحديث تاني' : 'حدّث الآن');
+    button.textContent = busy ? 'جاري التحديث…' : 'حدّث الآن';
     if (updateBanner) {
-      updateBanner.setAttribute('data-sikka-update', busy ? 'updating' : (retry ? 'retry' : 'ready'));
+      updateBanner.setAttribute('data-sikka-update', busy ? 'updating' : 'ready');
     }
   }
 
-  function failPlatformUpdate() {
-    if (updateReloading) return;
-    clearUpdateTimers();
-    updateRequested = false;
-    setUpdateButtonBusy(false, true);
-  }
-
   function applyPlatformUpdate(manual) {
-    // التحديث يدوي فقط من الزر: مفيش تفعيل/تحميل تلقائي يخلي الزر
-    // يعلّق أو يرجع لوحده. وأي ضغطة إضافية أثناء المحاولة تتجاهل.
+    // التحديث يدوي فقط من الزر، لكن ضغطة واحدة لازم تكفي على الموبايل:
+    // نبعت skip-waiting، ولو controllerchange اتأخر أو التفعيل فشل لأي
+    // سبب نعيد التحميل قسرًا بدل رسالة إعادة محاولة. إعادة التحميل
+    // نفسها network-first فتجيب أحدث HTML/أصول حتى لو الـSW القديم لسه
+    // متحكم لحظيًا، وبعدها النسخة المنتظرة تتفعّل في الخلفية من غير بانر.
     if (!manual || updateReloading || updateRequested) return;
+    window.__sikkaSilentUpdateActivation = '';
     updateRequested = true;
-    rememberUpdateAttempt(updateBannerVersion);
     setUpdateButtonBusy(true);
 
     var startedController = window.navigator.serviceWorker.controller;
     var target = null;
-    var deadline = Date.now() + 3500;
+    var deadline = Date.now() + 2500;
 
     function checkActivated() {
       if (updateReloading) return true;
@@ -658,7 +609,8 @@
         return true;
       }
       if (Date.now() >= deadline) {
-        failPlatformUpdate();
+        // مهلة التفعيل خلصت: إعادة تحميل مضمونة، مش إعادة محاولة يدوية.
+        reloadForUpdate();
         return true;
       }
       return false;
@@ -669,24 +621,20 @@
       if (registration) updateRegistration = registration;
       target = registration &&
         (registration.waiting || registration.installing) || waitingWorker;
-      if (!target || target.state === 'activated') {
+      if (!target || target.state === 'activated' || target.state === 'redundant') {
         reloadForUpdate();
-        return;
-      }
-      if (target.state === 'redundant') {
-        failPlatformUpdate();
         return;
       }
       waitingWorker = target;
       try {
         target.postMessage({ type: 'sikka:skip-waiting' });
       } catch (err) {
-        failPlatformUpdate();
+        reloadForUpdate();
         return;
       }
       if (checkActivated()) return;
-      updatePollTimer = window.setInterval(checkActivated, 200);
-      updateTimeoutTimer = window.setTimeout(checkActivated, 3550);
+      updatePollTimer = window.setInterval(checkActivated, 150);
+      updateTimeoutTimer = window.setTimeout(checkActivated, 2550);
     }
 
     var registrationPromise;
@@ -697,7 +645,15 @@
     } catch (err) {
       registrationPromise = Promise.reject(err);
     }
-    Promise.resolve(registrationPromise).then(activateTarget).catch(failPlatformUpdate);
+    // حتى لو getRegistration علّق على موبايل بطيء، الضغطة تنتهي بإعادة
+    // تحميل مضمونة في نفس المهلة بدل زر مشغول للأبد.
+    Promise.race([
+      Promise.resolve(registrationPromise),
+      new Promise(function (resolve, reject) {
+        window.setTimeout(function () { reject(new Error('update timeout')); }, 2500);
+      }),
+    ]).then(activateTarget)
+      .catch(function () { reloadForUpdate(); });
   }
 
   function showUpdateBanner(worker) {
@@ -709,20 +665,16 @@
       if (waitingWorker !== worker) return;
       if (updateRegistration && updateRegistration.waiting &&
           updateRegistration.waiting !== worker) return;
-      // بعد إعادة التحميل للنسخة نفسها، أي waiting قديم/متبقٍ منها
-      // ما يرجّعش البانر. ولو جرّبنا الإصدار ده من قريب وما اتفعّلش،
-      // ما نعيدش التحميل/الظهور في حلقة؛ يظهر تاني بعد مهلة للتجربة.
+      // الصفحة نفسها على أحدث نسخة لكن الـSW الجديد لسه waiting (مثلًا
+      // إعادة التحميل المضمونة وصلت قبل اكتمال التفعيل): فعّله في الخلفية
+      // من غير بانر ولا إعادة تحميل تانية.
       if (info.version && info.version === CURRENT_UPDATE_VERSION) {
-        clearUpdateAttempt(info.version);
+        window.__sikkaSilentUpdateActivation = info.version;
+        try { worker.postMessage({ type: 'sikka:skip-waiting' }); } catch (err) {}
         removeUpdateBanner();
         return;
       }
-      var attempt = readUpdateAttempt();
-      if (info.version && attempt && attempt.version === info.version &&
-          Date.now() - Number(attempt.at || 0) < 10 * 60 * 1000) {
-        removeUpdateBanner();
-        return;
-      }
+      window.__sikkaSilentUpdateActivation = '';
       injectStyle();
       removeUpdateBanner();
       clearUpdateTimers();
@@ -871,6 +823,10 @@
       }
       if (nextController === knownController || updateReloading) return;
       knownController = nextController;
+      if (window.__sikkaSilentUpdateActivation === CURRENT_UPDATE_VERSION) {
+        window.__sikkaSilentUpdateActivation = '';
+        return;
+      }
       reloadForUpdate();
     });
   }
