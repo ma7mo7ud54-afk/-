@@ -1232,7 +1232,7 @@ function createGrowthRouter(deps = {}) {
   if (typeof one !== 'function' || typeof many !== 'function' || typeof query !== 'function') {
     throw new Error('createGrowthRouter يحتاج query وone وmany');
   }
-  const commissionPercent = Math.min(50, Math.max(0, Number(deps.commissionPercent ?? 15) || 0));
+  const commissionPercent = Math.min(50, Math.max(0, Number(deps.commissionPercent ?? 10) || 0));
   const helpers = createGrowthHelpers(deps);
   const { secret, nowDate, withClient, planById, subscriptionsForUser, currentSubscription } =
     helpers._internal;

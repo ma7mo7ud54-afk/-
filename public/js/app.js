@@ -672,7 +672,7 @@ async function loadWallet() {
     const balance = Number(data.balance || 0).toFixed(2);
     const pageBalance = document.getElementById('walletPageBalance');
     if (pageBalance) pageBalance.textContent = `${balance} جنيه`;
-    const pct = Number(data.commission_percent ?? 15);
+    const pct = Number(data.commission_percent ?? 10);
     const commissionText = document.getElementById('walletCommissionText');
     if (commissionText) commissionText.textContent =
       `الكابتن بيستلم سعر المشوار بعد خصم عمولة المنصة (${pct}%) في محفظته على طول، وتقدر تشوف العملية في سجل الدفع تحت.`;
@@ -857,10 +857,10 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=75',
-  'js/rides.js?v=75', 'js/driver.js?v=75', 'js/admin.js?v=75', 'js/drawer.js?v=75',
-  'js/features.js?v=75', 'js/growth.js?v=75', 'js/expansion.js?v=75',
-  'js/home-dashboard.js?v=75', 'js/simple-ui.js?v=75', 'js/notification-sound.js?v=75',
+  'js/leaflet.js?v=76',
+  'js/rides.js?v=76', 'js/driver.js?v=76', 'js/admin.js?v=76', 'js/drawer.js?v=76',
+  'js/features.js?v=76', 'js/growth.js?v=76', 'js/expansion.js?v=76',
+  'js/home-dashboard.js?v=76', 'js/simple-ui.js?v=76', 'js/notification-sound.js?v=76',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

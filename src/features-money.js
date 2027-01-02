@@ -199,7 +199,7 @@ function createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, no
     return res.json({
       wallet_balance_cents: balanceCents,
       wallet_balance: egp(balanceCents),
-      commission_percent: Number(commissionPercent ?? 15),
+      commission_percent: Number(commissionPercent ?? 10),
       loyalty_points: Number(user.loyalty_points || 0),
       loyalty: loyaltyPayload(user.loyalty_points),
       referral: referralPayload(user, stats),

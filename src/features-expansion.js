@@ -205,7 +205,7 @@ function haversineKm(a, b) {
   return Math.max(0.1, 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
 }
 function commissionOf(amountCents, commissionPercent) {
-  const pct = Math.min(50, Math.max(0, Number(commissionPercent ?? 15) || 0));
+  const pct = Math.min(50, Math.max(0, Number(commissionPercent ?? 10) || 0));
   const commissionCents = Math.round((amountCents * pct) / 100);
   return { commissionPercent: pct, commissionCents, netCents: amountCents - commissionCents };
 }
@@ -216,7 +216,7 @@ function expansionQuote(input = {}) {
   const kind = enumValue(input.kind, ['shop', 'ad', 'rental', 'ride', 'recurring'], {
     required: true, label: 'نوع الحساب',
   });
-  const pct = input.commission_percent ?? input.commissionPercent ?? 15;
+  const pct = input.commission_percent ?? input.commissionPercent ?? 10;
   if (kind === 'shop') {
     const items = Array.isArray(input.items) ? input.items : null;
     if (!items || items.length === 0) bad('لازم صنف واحد على الأقل');
@@ -302,7 +302,7 @@ function driverIncomeEstimate(input = {}) {
   const tripsPerHour = pick('trips_per_hour', 'tripsPerHour', 1.5);
   const avgFareCents = pick('avg_fare_cents', 'avgFareCents', 6000);
   const expensesDailyCents = pick('expenses_daily_cents', 'expensesDailyCents', 0);
-  const pctRaw = pick('commission_percent', 'commissionPercent', 15);
+  const pctRaw = pick('commission_percent', 'commissionPercent', 10);
   const ranges = [
     [hoursPerDay, 0, 16, 'ساعات الشغل في اليوم'],
     [daysPerWeek, 0, 7, 'أيام الشغل في الأسبوع'],

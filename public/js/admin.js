@@ -714,3 +714,290 @@ async function loadAdminCompletedRides() {
   }
 }
 window.loadAdminCompletedRides = loadAdminCompletedRides;
+
+// ---------- عمليات تحويل العمولة + حسابات الركاب والسائقين ----------
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-go="adminCommissionTransfers"]')) {
+    setTimeout(loadAdminCommissionTransfers, 50);
+  }
+  if (e.target.closest('[data-go="adminAccounts"]')) {
+    setTimeout(() => loadAdminAccounts(adminAccountsKind), 50);
+  }
+  const tab = e.target.closest('[data-admin-accounts-kind]');
+  if (tab) loadAdminAccounts(tab.dataset.adminAccountsKind);
+});
+let adminAccountsKind = 'riders';
+let adminAccountsTimer = null;
+document.getElementById('adminAccountsSearch')?.addEventListener('input', () => {
+  clearTimeout(adminAccountsTimer);
+  adminAccountsTimer = setTimeout(() => loadAdminAccounts(adminAccountsKind), 350);
+});
+
+function adminTransferDetails(pay) {
+  const status = { pending: 'قيد مراجعة الإدارة', approved: 'معتمدة ومكتملة', rejected: 'مرفوضة' };
+  return [
+    ['رقم العملية', '#' + pay.id],
+    ['الحالة', status[pay.status] || pay.status],
+    ['السائق', `${pay.driver_name || '—'}${pay.driver_phone ? ' — ' + pay.driver_phone : ''}`],
+    ['إيميل السائق', pay.driver_email || '—'],
+    ['العربية', [pay.vehicle_model, pay.vehicle_color, pay.plate_number].filter(Boolean).join(' • ') || '—'],
+    ['المبلغ', `${Number(pay.amount || 0).toFixed(2)} جنيه`],
+    ['محفظة المنصة', `${pay.destination_label || pay.destination} — ${pay.destination_phone}`],
+    ['أسلوب التحويل', pay.method],
+    ['الرقم اللي حوّل منه', pay.sender_phone],
+    ['الرقم المرجعي', pay.transaction_ref],
+    ['تاريخ الإرسال', adminRideDate(pay.created_at)],
+    ['تاريخ المراجعة', pay.reviewed_at ? adminRideDate(pay.reviewed_at) : 'لسه ما اتراجعتش'],
+    ['ملحوظة الإدارة', pay.admin_note || '—'],
+  ];
+}
+
+function adminTransferReceiptHtml(pay, pdf) {
+  const rows = adminTransferDetails(pay).map(([label, value]) =>
+    `<div class="row"><span>${adminEscapeHtml(label)}</span><strong>${adminEscapeHtml(value)}</strong></div>`
+  ).join('');
+  return `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>عملية تحويل عمولة #${adminEscapeHtml(pay.id)}${pdf ? ' PDF' : ''}</title>
+<style>
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body { width: 80mm; margin: 0; padding: 4mm 3mm; background: #fff; color: #000;
+    font-family: Arial, sans-serif; font-size: 13px; line-height: 1.55; }
+  h1 { margin: 0; text-align: center; font-size: 20px; }
+  .sub { text-align: center; margin: 2px 0 8px; font-size: 12px; }
+  .line { border-top: 2px dashed #000; margin: 8px 0; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0;
+    border-bottom: 1px dotted #000; overflow-wrap: anywhere; }
+  .row span { flex: 0 0 38%; } .row strong { flex: 1; text-align: left; }
+  .thanks { text-align: center; margin-top: 10px; font-weight: 700; }
+  @media print { body { width: 80mm; } }
+</style></head><body>
+  <h1>Sikka Safe Speed</h1>
+  <p class="sub">عملية تحويل عمولة المنصة 10% #${adminEscapeHtml(pay.id)}</p>
+  <div class="line"></div>${rows}<div class="line"></div>
+  <p class="thanks">شكرًا لاستخدامك سكة</p>
+  <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},150);});<\/script>
+</body></html>`;
+}
+window.adminTransferReceiptHtml = adminTransferReceiptHtml;
+
+function printAdminTransfer(pay, pdf) {
+  const win = window.open('', '_blank', 'width=420,height=720');
+  if (!win) { alert('اسمح بالنوافذ المنبثقة عشان تقدر تطبع عملية التحويل.'); return; }
+  win.document.open();
+  win.document.write(adminTransferReceiptHtml(pay, pdf));
+  win.document.close();
+  win.focus();
+  if (pdf && typeof window.showToast === 'function') {
+    window.showToast('اختار «حفظ كـ PDF» من نافذة الطباعة');
+  }
+}
+
+function buildAdminTransferCard(pay) {
+  const card = document.createElement('article');
+  card.className = 'card admin-completed-ride-card';
+  const status = { pending: 'قيد مراجعة الإدارة', approved: 'معتمدة ومكتملة', rejected: 'مرفوضة' };
+  const title = document.createElement('h3');
+  title.textContent = `تحويل #${pay.id} — ${Number(pay.amount || 0).toFixed(2)} جنيه — ${status[pay.status] || pay.status}`;
+  const meta = document.createElement('p');
+  meta.className = 'muted';
+  meta.textContent = `${pay.driver_name || 'سائق'} • ${pay.destination_label} ${pay.destination_phone} • ` +
+    `من ${pay.sender_phone} • مرجع ${pay.transaction_ref} • ${adminRideDate(pay.created_at)}`;
+  const actions = document.createElement('div');
+  actions.className = 'admin-completed-ride-actions';
+  const detailsBtn = document.createElement('button');
+  detailsBtn.type = 'button'; detailsBtn.className = 'btn-outline small';
+  detailsBtn.textContent = 'إظهار البيانات';
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button'; printBtn.className = 'btn-primary small';
+  printBtn.textContent = 'طباعة حرارية';
+  printBtn.addEventListener('click', () => printAdminTransfer(pay, false));
+  const pdfBtn = document.createElement('button');
+  pdfBtn.type = 'button'; pdfBtn.className = 'btn-outline small';
+  pdfBtn.textContent = 'طباعة حرارية PDF';
+  pdfBtn.addEventListener('click', () => printAdminTransfer(pay, true));
+  actions.append(detailsBtn, printBtn, pdfBtn);
+  const panel = document.createElement('div');
+  panel.className = 'ride-details-panel admin-ride-details-panel';
+  panel.hidden = true;
+  adminTransferDetails(pay).forEach(([label, value]) => {
+    const row = document.createElement('div');
+    row.className = 'ride-details-row';
+    const name = document.createElement('span'); name.textContent = label;
+    const val = document.createElement('strong'); val.textContent = value;
+    row.append(name, val); panel.appendChild(row);
+  });
+  const proofBox = document.createElement('div');
+  panel.appendChild(proofBox);
+  let proofLoaded = false;
+  detailsBtn.addEventListener('click', async () => {
+    panel.hidden = !panel.hidden;
+    detailsBtn.textContent = panel.hidden ? 'إظهار البيانات' : 'إخفاء البيانات';
+    if (!panel.hidden && !proofLoaded && pay.has_proof) {
+      proofLoaded = true;
+      proofBox.innerHTML = '<p class="muted">جاري تحميل صورة التحويل...</p>';
+      try {
+        const data = await adminFetch(`/api/admin/commission-payments/${pay.id}/proof`);
+        proofBox.innerHTML = '';
+        if (data.proof_data_url) {
+          const img = document.createElement('img');
+          img.src = data.proof_data_url;
+          img.alt = 'صورة التحويل';
+          img.className = 'commission-proof-img';
+          proofBox.appendChild(img);
+        }
+      } catch (err) {
+        proofBox.textContent = err.message;
+      }
+    }
+  });
+  card.append(title, meta, actions, panel);
+  if (pay.status === 'pending') {
+    const review = document.createElement('div');
+    review.className = 'admin-transfer-review';
+    const note = document.createElement('input');
+    note.type = 'text'; note.maxLength = 500;
+    note.placeholder = 'ملحوظة الإدارة (اختياري)';
+    const approve = document.createElement('button');
+    approve.type = 'button'; approve.className = 'btn-primary small';
+    approve.textContent = 'اعتماد التحويل';
+    const reject = document.createElement('button');
+    reject.type = 'button'; reject.className = 'btn-outline small';
+    reject.textContent = 'رفض التحويل';
+    const reviewTransfer = async (nextStatus, btn) => {
+      if (!confirm(nextStatus === 'approved'
+        ? 'اعتماد التحويل وخصمه من المستحق على السائق؟' : 'رفض التحويل؟')) return;
+      approve.disabled = true; reject.disabled = true;
+      try {
+        await adminSend('PATCH', `/api/admin/commission-payments/${pay.id}`, {
+          status: nextStatus, admin_note: note.value.trim() || null,
+        });
+        await loadAdminCommissionTransfers();
+      } catch (err) {
+        alert(err.message);
+        approve.disabled = false; reject.disabled = false;
+      }
+    };
+    approve.addEventListener('click', () => reviewTransfer('approved', approve));
+    reject.addEventListener('click', () => reviewTransfer('rejected', reject));
+    review.append(note, approve, reject);
+    card.appendChild(review);
+  }
+  return card;
+}
+
+async function loadAdminCommissionTransfers() {
+  if (window.currentUser?.role !== 'admin') return;
+  const list = document.getElementById('adminCommissionTransfersList');
+  if (!list) return;
+  list.innerHTML = '<p class="muted center">جاري تحميل عمليات التحويل...</p>';
+  try {
+    const data = await adminFetch('/api/admin/commission-payments');
+    const payments = Array.isArray(data.payments) ? data.payments : [];
+    list.replaceChildren();
+    if (!payments.length) {
+      list.innerHTML = '<p class="muted center">لسه مفيش عمليات تحويل عمولة.</p>';
+      return;
+    }
+    payments.forEach((pay) => list.appendChild(buildAdminTransferCard(pay)));
+  } catch (err) {
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'error center'; p.textContent = err.message;
+    list.appendChild(p);
+  }
+}
+window.loadAdminCommissionTransfers = loadAdminCommissionTransfers;
+
+async function loadAdminAccounts(kind) {
+  if (window.currentUser?.role !== 'admin') return;
+  adminAccountsKind = kind === 'drivers' ? 'drivers' : 'riders';
+  document.querySelectorAll('[data-admin-accounts-kind]').forEach((btn) => {
+    const active = btn.dataset.adminAccountsKind === adminAccountsKind;
+    btn.className = (active ? 'btn-primary' : 'btn-outline') + ' small';
+  });
+  const hint = document.getElementById('adminAccountsHint');
+  if (hint) hint.textContent = adminAccountsKind === 'drivers'
+    ? 'حسابات السائقين: تواصل مع السائق على واتساب الأول، وبعدين أكّد حسابه يدويًا من هنا.'
+    : 'حسابات الركاب المسجلين في المنصة.';
+  const list = document.getElementById('adminAccountsList');
+  if (!list) return;
+  list.innerHTML = '<p class="muted center">جاري تحميل الحسابات...</p>';
+  try {
+    const q = document.getElementById('adminAccountsSearch')?.value.trim() || '';
+    const data = await adminFetch('/api/admin/accounts?kind=' + adminAccountsKind +
+      '&q=' + encodeURIComponent(q));
+    const accounts = Array.isArray(data.accounts) ? data.accounts : [];
+    list.replaceChildren();
+    if (!accounts.length) {
+      list.innerHTML = '<p class="muted center">مفيش حسابات مطابقة.</p>';
+      return;
+    }
+    accounts.forEach((account) => {
+      const card = document.createElement('article');
+      card.className = 'card admin-account-card';
+      const title = document.createElement('h3');
+      title.textContent = `${account.full_name} — ${account.phone}`;
+      const meta = document.createElement('p');
+      meta.className = 'muted';
+      meta.textContent = [
+        account.email || 'من غير إيميل',
+        account.is_active ? 'حساب شغال' : 'حساب متوقف',
+        `مسجل ${adminRideDate(account.created_at)}`,
+        adminAccountsKind === 'drivers'
+          ? `مشاوير مكتملة ${account.completed_driver_rides || 0} • مستحق عمولة ${Number(account.commission_due || 0).toFixed(2)} جنيه`
+          : `رحلات ${account.rider_rides || 0}`,
+        adminAccountsKind === 'drivers'
+          ? [account.vehicle_model, account.vehicle_color, account.plate_number].filter(Boolean).join(' • ')
+          : '',
+        adminAccountsKind === 'drivers'
+          ? (account.driver_admin_confirmed_at
+            ? `مؤكد يدويًا من الإدارة ${adminRideDate(account.driver_admin_confirmed_at)}`
+            : 'لسه ما اتأكدش يدويًا من الإدارة')
+          : '',
+      ].filter(Boolean).join(' • ');
+      card.append(title, meta);
+      if (adminAccountsKind === 'drivers') {
+        const actions = document.createElement('div');
+        actions.className = 'admin-completed-ride-actions';
+        const whatsapp = document.createElement('a');
+        whatsapp.className = 'btn-outline small';
+        whatsapp.href = account.whatsapp_url;
+        whatsapp.target = '_blank'; whatsapp.rel = 'noopener';
+        whatsapp.textContent = 'التواصل على واتساب';
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = (account.driver_admin_confirmed_at ? 'btn-outline' : 'btn-primary') + ' small';
+        confirmBtn.textContent = account.driver_admin_confirmed_at
+          ? 'إلغاء التأكيد اليدوي' : 'تأكيد يدوي بعد واتساب';
+        confirmBtn.addEventListener('click', async () => {
+          const confirmed = !account.driver_admin_confirmed_at;
+          if (!confirm(confirmed
+            ? `أكدت التواصل مع ${account.full_name} على واتساب؟ هيتم تأكيد حسابه يدويًا.`
+            : `إلغاء التأكيد اليدوي لحساب ${account.full_name}؟`)) return;
+          confirmBtn.disabled = true;
+          try {
+            await adminSend('PATCH', `/api/admin/accounts/drivers/${account.id}/confirm`, {
+              confirmed,
+              note: confirmed ? 'تم التأكيد يدويًا بعد التواصل على واتساب' : null,
+            });
+            await loadAdminAccounts('drivers');
+          } catch (err) {
+            alert(err.message);
+            confirmBtn.disabled = false;
+          }
+        });
+        actions.append(whatsapp, confirmBtn);
+        card.appendChild(actions);
+      }
+      list.appendChild(card);
+    });
+  } catch (err) {
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'error center'; p.textContent = err.message;
+    list.appendChild(p);
+  }
+}
+window.loadAdminAccounts = loadAdminAccounts;

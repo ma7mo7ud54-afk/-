@@ -24,10 +24,11 @@ const { NOTIFICATION_BADGE_PNG } = require('./notification-badge');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
+const { createCommissionRouter, ensureCommissionSchema } = require('./commission-payments');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('JWT_SECRET مش موجود في ملف .env');
-const COMMISSION_PERCENT = Math.min(50, Math.max(0, Number(process.env.PLATFORM_COMMISSION_PERCENT ?? 15) || 0));
+const COMMISSION_PERCENT = Math.min(50, Math.max(0, Number(process.env.PLATFORM_COMMISSION_PERCENT ?? 10) || 0));
 const ALLOW_TEST_WALLET_TOPUP = process.env.ALLOW_TEST_WALLET_TOPUP === 'true';
 const NOMINATIM_BASE_URL = (process.env.NOMINATIM_BASE_URL || 'https://nominatim.openstreetmap.org').replace(/\/$/, '');
 const OSRM_BASE_URL = (process.env.OSRM_BASE_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
@@ -512,6 +513,7 @@ const otpService = createOtpService({ query, one, onServiceEvent: recordService 
 app.use('/api/auth', createAuthRouter({ query, one, tx, otpService, signToken, issueAuth, renewAuth: sessionService.renewAuth, refreshAuth: sessionService.refreshAuth, logoutAuth: sessionService.logoutAuth, publicUser, requireAuth }));
 app.use('/api', createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, notifier }));
 app.use('/api', createMoneyRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier, commissionPercent: COMMISSION_PERCENT }));
+app.use('/api', createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
 app.use('/api', createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }));
 app.use('/api', createProfileRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, otpService, notifier }));
 const promoHelpers = createPromoHelpers({ query, one, many, tx, commissionPercent: COMMISSION_PERCENT });
@@ -1976,6 +1978,7 @@ async function start() {
   await ensurePromosSchema({ query });
   await ensureGrowthSchema({ query });
   await ensureExpansionSchema({ query });
+  await ensureCommissionSchema({ query });
   const server = app.listen(PORT, () => console.log(`سكة شغالة على http://localhost:${PORT}`));
   // عند نشر إصدار جديد يصل Push لكل المشتركين حتى لو التطبيق مغلق،
   // من غير تعطيل بدء السيرفر أو health check أثناء الإرسال.

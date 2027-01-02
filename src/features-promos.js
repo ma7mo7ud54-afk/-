@@ -827,7 +827,7 @@ function createPromoHelpers({
   one,
   many,
   tx,
-  commissionPercent = 15,
+  commissionPercent = 10,
   now = Date.now,
   timeZone = DEFAULT_TIME_ZONE,
 } = {}) {
@@ -835,7 +835,7 @@ function createPromoHelpers({
   void query;
   void many;
   const zone = validTimeZone(timeZone);
-  const defaultCommissionPercent = Number(commissionPercent ?? 15);
+  const defaultCommissionPercent = Number(commissionPercent ?? 10);
 
   async function withClient(client, fn) {
     if (client) return fn(client);
@@ -1609,7 +1609,7 @@ async function buildAdminDashboard({
   many,
   now = Date.now,
   timeZone = DEFAULT_TIME_ZONE,
-  commissionPercent = 15,
+  commissionPercent = 10,
 } = {}) {
   if (typeof one !== 'function' || typeof many !== 'function') {
     throw new Error('buildAdminDashboard يحتاج one وmany');
@@ -1895,7 +1895,7 @@ async function buildAdminDashboard({
   return {
     generated_at: bounds.now.toISOString(),
     timezone: bounds.timeZone,
-    commission_percent: Number(commissionPercent ?? 15),
+    commission_percent: Number(commissionPercent ?? 10),
     periods: {
       today: {
         start_at: todayStart.toISOString(),
@@ -1990,7 +1990,7 @@ function createPromosRouter({
   tx,
   requireAuth,
   requireAdmin,
-  commissionPercent = 15,
+  commissionPercent = 10,
   now = Date.now,
   timeZone = DEFAULT_TIME_ZONE,
 } = {}) {
