@@ -33,9 +33,10 @@
      الجديدة هنا في ملف البداية اللي بيتحمّل في الـhead، مش مستني ملفات
      ثانوية (pwa.js كان بيتحمّل بعد الخمول وبعد ملفات كتير منها Leaflet
      من CDN، فعلى الموبايل بشبكة بطيئة الفحص كان ممكن ما يحصلش أصلًا
-     والمستخدم يفضل على نسخة قديمة). النسخة الجديدة بتتفعّل لوحدها
-     (skipWaiting في sw.js) وأول ما تتحكم في الصفحة نعيد التحميل مرة
-     واحدة. أول تثبيت (مفيش متحكم قبل كده) ما يعملش reload. */
+     والمستخدم يفضل على نسخة قديمة). الفحص لوحده مش كفاية: لازم
+     نراقب registration.waiting/installing ونحمّل مدير التحديث فورًا
+     أول ما نسخة جديدة تظهر، وإلا تفضل waiting من غير بانر على
+     الموبايل. أول تثبيت (مفيش متحكم قبل كده) ما يعملش reload. */
   if ('serviceWorker' in window.navigator) {
     var knownSwController = window.navigator.serviceWorker.controller;
     var swReloading = false;
@@ -57,9 +58,53 @@
       window.__sikkaUpdateReloading = true;
       window.location.reload();
     });
+    var watchedSwRegistrations = typeof WeakSet === 'function' ? new WeakSet() : null;
+    var watchedSwWorkers = typeof WeakSet === 'function' ? new WeakSet() : null;
+    var loadUpdateManager = function () {
+      if (window.__sikkaPwaLoaded || window.__sikkaPwaLoading) return;
+      window.__sikkaPwaLoading = true;
+      var script = document.createElement('script');
+      script.src = 'js/pwa.js?v=66';
+      script.async = true;
+      script.onload = function () {
+        window.__sikkaPwaLoading = false;
+        if (window.sikkaUpdate && window.sikkaUpdate.check) window.sikkaUpdate.check();
+      };
+      script.onerror = function () { window.__sikkaPwaLoading = false; };
+      (document.head || document.documentElement).appendChild(script);
+    };
+    var watchSwWorker = function (worker) {
+      if (!worker) return;
+      if (window.navigator.serviceWorker.controller) loadUpdateManager();
+      if (watchedSwWorkers) {
+        if (watchedSwWorkers.has(worker)) return;
+        watchedSwWorkers.add(worker);
+      }
+      worker.addEventListener('statechange', function () {
+        if (worker.state === 'installed' &&
+            window.navigator.serviceWorker.controller) loadUpdateManager();
+      });
+    };
+    var watchSwRegistration = function (registration) {
+      if (!registration) return registration;
+      if (!watchedSwRegistrations || !watchedSwRegistrations.has(registration)) {
+        if (watchedSwRegistrations) watchedSwRegistrations.add(registration);
+        registration.addEventListener('updatefound', function () {
+          watchSwWorker(registration.installing);
+        });
+      }
+      if (registration.waiting && window.navigator.serviceWorker.controller) {
+        loadUpdateManager();
+      }
+      if (registration.installing) watchSwWorker(registration.installing);
+      return registration;
+    };
     var checkSwUpdate = function () {
       window.navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
-        .then(function (registration) { return registration.update(); })
+        .then(watchSwRegistration)
+        .then(function (registration) { return registration.update().then(function () {
+          return watchSwRegistration(registration);
+        }); })
         .catch(function () { /* التحديث اختياري؛ المنصة تكمل عادي */ });
     };
     checkSwUpdate();
@@ -110,7 +155,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=64';
+  bundle.href = 'css/bundle.css?v=66';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -143,7 +188,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=64';
+      script.src = 'js/landing-sounds.js?v=66';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };

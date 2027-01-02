@@ -6,6 +6,7 @@ const PREFERENCE_LABELS = {
   wheelchair: 'كرسي متحرك/مساعدة', quiet: 'رحلة هادية',
 };
 const STOP_FEE_EGP = 5;
+const { isGenericPlaceLabel, coordinateLabel } = require('./geo-address');
 const LOYALTY_POINTS_PER_EGP_VALUE = 10; // 100 نقطة = 10 جنيه
 const LOYALTY_MAX_FARE_PERCENT = 20;
 const REFERRAL_REWARD_CENTS = 2000; // 20 جنيه لكل طرف
@@ -32,18 +33,17 @@ function suggestedPriceEgp({ routeKm, stops = [], preferences = [] }) {
   return fareForKm(routeKm) + stops.length * STOP_FEE_EGP + preferencesFeeEgp(preferences);
 }
 
-// سعر العميل: بين 50% و200% من المقترح، حد أدنى 15 جنيه، رقم صحيح.
-function riderFareBounds(suggested) {
-  return { min: Math.max(15, Math.ceil(suggested * 0.5)), max: Math.max(suggested * 2, suggested + 50) };
-}
-function validRiderFare(value, suggested) {
-  if (value === undefined || value === null || value === '') return { fare: suggested, custom: false };
-  const fare = Number(value);
-  const { min, max } = riderFareBounds(suggested);
-  if (!Number.isInteger(fare) || fare < min || fare > max) {
-    return { error: `سعرك لازم يكون رقم صحيح بين ${min} و ${max} جنيه (المقترح ${suggested})` };
+// سعر العميل إلزامي: المنصة ما بتحطش سعر، العميل يكتب سعره
+// والكابتن يقبل أو يعرض سعر آخر والعميل يوافق على العرض.
+function validRiderFare(value) {
+  if (value === undefined || value === null || value === '') {
+    return { error: 'اكتب سعرك للمشوار، والكابتن يقبل أو يعرض سعر تاني' };
   }
-  return { fare, custom: fare !== suggested };
+  const fare = Number(value);
+  if (!Number.isInteger(fare) || fare < 1 || fare > 100000) {
+    return { error: 'سعرك لازم يكون رقم صحيح بالجنيه' };
+  }
+  return { fare, custom: true };
 }
 
 function normalizeStops(value, validCoords) {
@@ -53,8 +53,9 @@ function normalizeStops(value, validCoords) {
   for (const stop of value) {
     const lat = Number(stop?.lat); const lng = Number(stop?.lng);
     if (!validCoords({ lat, lng })) return null;
-    const label = typeof stop?.label === 'string' && stop.label.trim()
-      ? stop.label.trim().slice(0, 220) : 'محطة في الطريق';
+    const rawLabel = typeof stop?.label === 'string' ? stop.label.trim().slice(0, 220) : '';
+    const label = rawLabel && !isGenericPlaceLabel(rawLabel)
+      ? rawLabel : coordinateLabel({ lat, lng });
     stops.push({ lat, lng, label });
   }
   return stops;
@@ -94,6 +95,6 @@ module.exports = {
   PREFERENCE_FEES_EGP, PREFERENCE_LABELS, STOP_FEE_EGP,
   LOYALTY_POINTS_PER_EGP_VALUE, LOYALTY_MAX_FARE_PERCENT, REFERRAL_REWARD_CENTS,
   fareForKm, normalizePreferences, preferencesFeeEgp, suggestedPriceEgp,
-  riderFareBounds, validRiderFare, normalizeStops,
+  validRiderFare, normalizeStops,
   loyaltyRedemption, loyaltyEarnPoints, commissionSplit,
 };

@@ -13,6 +13,7 @@ const { verificationState } = require('./verification');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const rules = require('./ride-rules');
+const { isGenericPlaceLabel, coordinateLabel, createReverseGeocoder } = require('./geo-address');
 const { createMoneyRouter } = require('./features-money');
 const { createTrustRouter } = require('./features-trust');
 const { createProfileRouter } = require('./features-profile');
@@ -155,7 +156,9 @@ app.use((req, res, next) => {
     res.write = originalWrite; res.end = originalEnd;
     const body = Buffer.concat(chunks, total);
     if (res.statusCode === 200 && body.length > 512) {
-      const cacheKey = `${req.path}|${res.getHeader('etag') || body.length}`;
+      // مفتاح المحتوى نفسه، مش الحجم/ETag بس: ملف تحديث جديد بنفس
+      // الحجم تقريبًا ما ينفعش يرجع مضغوطًا من نسخة أقدم في الذاكرة.
+      const cacheKey = `${req.path}|${crypto.createHash('sha256').update(body).digest('hex')}`;
       let gz = gzipCache.get(cacheKey);
       if (!gz) {
         gz = zlib.gzipSync(body, { level: 9 });
@@ -201,7 +204,13 @@ app.use(express.static(path.join(__dirname, '..', 'public'), {
     if (name === 'index.html' || name === 'sw.js' || name === 'manifest.webmanifest') {
       // no-store مش no-cache: الموبايل/الوسيط ما يخزنش صفحة البداية ولا
       // الـservice worker أبدًا، فالتحديث الجديد يوصل أول ما يفتح.
-      res.setHeader('Cache-Control', 'no-store');
+      // هيدرز CDN صريحة كمان عشان أي وسيط قدام Railway ما يحتفظش بيهم.
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+      res.setHeader('CDN-Cache-Control', 'no-store');
+      res.setHeader('Surrogate-Control', 'no-store');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      if (name === 'sw.js') res.setHeader('Service-Worker-Allowed', '/');
     } else if (name === 'robots.txt' || name === 'sitemap.xml') {
       res.setHeader('Cache-Control', 'no-cache');
     } else if (/\.(?:png|jpe?g|webp|gif|ico)$/i.test(name)) {
@@ -299,8 +308,62 @@ function ridePin(ride) {
   return String(1000 + (digest.readUInt32BE(0) % 9000));
 }
 
+
+// ترجمة عكسية للإحداثيات لعنوان حقيقي (شارع/حي/مدينة) بدل الأوصاف
+// العامة، عشان لو حصلت مشكلة نعرف العميل كان فين ورايح فين بالظبط.
+// fetchJson معرّفة تحت في قسم الجغرافيا وبتترفع (hoisting) لوقت التشغيل.
+const reverseGeocoder = createReverseGeocoder({
+  baseUrl: NOMINATIM_BASE_URL,
+  fetchJson: (url, timeoutMs) => fetchJson(url, timeoutMs),
+});
+
+// رحلات قديمة اتحفظت بوصف عام: نترجم إحداثياتها لعنوان حقيقي عند أول
+// عرض ونحفظه في القاعدة، فتظهر صح في كل حتة بعد كده (رحلاتي، الكابتن،
+// الأدمن، الطباعة) من غير ما نعيد الترجمة كل مرة.
+async function enrichRideAddresses(ride, client) {
+  if (!ride) return ride;
+  const jobs = [];
+  if (isGenericPlaceLabel(ride.pickup_label)) {
+    jobs.push(reverseGeocoder.resolveLabel(ride.pickup_label,
+      { lat: ride.pickup_lat, lng: ride.pickup_lng })
+      .then((label) => { ride.pickup_label = label; }));
+  }
+  if (isGenericPlaceLabel(ride.dest_label)) {
+    jobs.push(reverseGeocoder.resolveLabel(ride.dest_label,
+      { lat: ride.dest_lat, lng: ride.dest_lng })
+      .then((label) => { ride.dest_label = label; }));
+  }
+  if (Array.isArray(ride.stops)) {
+    ride.stops.forEach((stop) => {
+      if (stop && isGenericPlaceLabel(stop.label)) {
+        jobs.push(reverseGeocoder.resolveLabel(stop.label, stop)
+          .then((label) => { stop.label = label; }));
+      }
+    });
+  }
+  if (!jobs.length) return ride;
+  await Promise.all(jobs);
+  if (ride.id) {
+    try {
+      await query(
+        `UPDATE rides SET pickup_label = $1, dest_label = $2, stops = $3::jsonb
+         WHERE id = $4`,
+        [ride.pickup_label, ride.dest_label,
+          JSON.stringify(Array.isArray(ride.stops) ? ride.stops : []), ride.id],
+        client,
+      );
+    } catch { /* العرض بالعنوان الحقيقي أهم من فشل الحفظ اللحظي */ }
+  }
+  return ride;
+}
+async function enrichRidesAddresses(rides) {
+  await Promise.all((rides || []).map((ride) => enrichRideAddresses(ride)));
+  return rides;
+}
+
 async function rideWithParties(ride, client, viewerId = null) {
   if (!ride) return ride;
+  if (!client) await enrichRideAddresses(ride);
   const out = { ...ride, final_price: ride.final_price ?? ride.price };
   out.suggested_price = ride.suggested_price ?? ride.price;
   out.rider_fare = ride.rider_fare ?? ride.price;
@@ -482,6 +545,15 @@ async function fetchJson(url, timeoutMs = 6000) {
     return await response.json();
   } finally { clearTimeout(timer); }
 }
+
+
+// اسم المكان الحقيقي لنقطة على الخريطة (شارع/حي/مدينة) بدل الوصف العام.
+app.get('/api/geo/reverse', requireAuth, async (req, res) => {
+  const point = { lat: Number(req.query.lat), lng: Number(req.query.lng) };
+  if (!inEgypt(point)) return res.status(400).json({ error: 'النقطة دي بره مصر' });
+  const label = await reverseGeocoder.reverse(point);
+  return res.json({ label: label || coordinateLabel(point), lat: point.lat, lng: point.lng });
+});
 
 app.get('/api/geo/search', requireAuth, async (req, res) => {
   const q = String(req.query.q || '').trim();
@@ -668,7 +740,7 @@ app.get('/api/admin/rides', requireAuth, requireAdmin, async (req, res) => {
      ORDER BY r.id DESC LIMIT 100`,
     [status, q],
   );
-  return res.json({ rides: rows });
+  return res.json({ rides: await enrichRidesAddresses(rows) });
 });
 
 // الرحلات المكتملة خلال آخر 7 أيام لصفحة الأدمن والطباعة الحرارية.
@@ -687,7 +759,7 @@ app.get('/api/admin/rides/completed', requireAuth, requireAdmin, async (req, res
      LIMIT 500`,
     [days],
   );
-  return res.json({ rides: rows, days });
+  return res.json({ rides: await enrichRidesAddresses(rows), days });
 });
 
 app.patch('/api/admin/users/:id/active', requireAuth, requireAdmin, async (req, res) => {
@@ -781,9 +853,21 @@ app.post('/api/rides', requireAuth, async (req, res) => {
     if (typeof value !== 'string') return null;
     return value.trim().slice(0, 220) || fallback;
   };
-  const pickupLabel = cleanLabel(req.body.pickup_label, 'نقطة الانطلاق');
-  const destLabel = cleanLabel(req.body.dest_label, 'الوجهة');
-  if (!pickupLabel || !destLabel) return res.status(400).json({ error: 'أسماء الأماكن مش صحيحة' });
+  const rawPickupLabel = cleanLabel(req.body.pickup_label, '');
+  const rawDestLabel = cleanLabel(req.body.dest_label, '');
+  if (rawPickupLabel === null || rawDestLabel === null) {
+    return res.status(400).json({ error: 'أسماء الأماكن مش صحيحة' });
+  }
+  // السيرفر هو المرجع: أي وصف عام («موقعي الحالي»/«وجهة محددة من
+  // الخريطة») يتحول لعنوان حقيقي قبل الحفظ، فالرحلة ما تتسجلش أبدًا
+  // من غير ما نعرف العميل كان فين ورايح فين.
+  const [pickupLabel, destLabel] = await Promise.all([
+    reverseGeocoder.resolveLabel(rawPickupLabel, pickup),
+    reverseGeocoder.resolveLabel(rawDestLabel, dest),
+  ]);
+  await Promise.all(stops.map(async (stop) => {
+    stop.label = await reverseGeocoder.resolveLabel(stop.label, stop);
+  }));
 
   const points = [pickup, ...stops, dest];
   let straightKm = 0;
@@ -1063,6 +1147,7 @@ app.get('/api/rides/available', requireAuth, async (req, res) => {
      ORDER BY COALESCE(r.subscription_priority, FALSE) DESC, r.id DESC`,
     [req.user.id],
   );
+  await enrichRidesAddresses(rows);
   const driverLat = Number(req.query.lat); const driverLng = Number(req.query.lng);
   const rides = rows.map((ride) => {
     const split = rules.commissionSplit(ride.price, COMMISSION_PERCENT);

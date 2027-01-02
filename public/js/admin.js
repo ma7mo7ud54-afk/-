@@ -162,7 +162,7 @@ async function loadAdmin() {
     (ridesData.rides || []).forEach((ride) => {
       const row = document.createElement('div'); row.className = 'admin-row';
       const text = document.createElement('div');
-      text.textContent = `#${ride.id} ${ride.rider_name} ← ${ride.driver_name || 'لسه مفيش سواق'} — ${ride.status} — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'} — ${ride.pickup_label || 'الانطلاق'} إلى ${ride.dest_label || 'الوجهة'}`;
+      text.textContent = `#${ride.id} ${ride.rider_name} ← ${ride.driver_name || 'لسه مفيش سواق'} — ${ride.status} — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'} — ${window.sikkaRidePlaceLabel(ride, 'pickup')} إلى ${window.sikkaRidePlaceLabel(ride, 'dest')}`;
       row.appendChild(text); ridesBox.appendChild(row);
     });
   } catch (err) {
@@ -588,8 +588,8 @@ function adminCompletedRideDetails(ride) {
     ['العميل', `${ride.rider_name || '—'}${ride.rider_phone ? ' — ' + ride.rider_phone : ''}`],
     ['الكابتن', `${ride.driver_name || '—'}${ride.driver_phone ? ' — ' + ride.driver_phone : ''}`],
     ['العربية', car],
-    ['من', ride.pickup_label || 'الانطلاق'],
-    ['إلى', ride.dest_label || 'الوجهة'],
+    ['من', window.sikkaRidePlaceLabel(ride, 'pickup')],
+    ['إلى', window.sikkaRidePlaceLabel(ride, 'dest')],
     ['المسافة', `${Number(ride.route_distance_km ?? ride.distance_km ?? 0).toFixed(1)} كم`],
     ['المدة التقريبية', ride.route_duration_min ? `${Math.round(ride.route_duration_min)} دقيقة` : '—'],
     ['السعر', `${ride.final_price ?? ride.price ?? '—'} جنيه`],
@@ -656,7 +656,7 @@ function buildAdminCompletedRideCard(ride) {
   const meta = document.createElement('p');
   meta.className = 'muted';
   meta.textContent = `${ride.rider_name || 'عميل'} ← ${ride.driver_name || 'كابتن'} • ` +
-    `${ride.pickup_label || 'الانطلاق'} إلى ${ride.dest_label || 'الوجهة'} • ` +
+    `${window.sikkaRidePlaceLabel(ride, 'pickup')} إلى ${window.sikkaRidePlaceLabel(ride, 'dest')} • ` +
     adminRideDate(ride.completed_at || ride.created_at);
   const actions = document.createElement('div');
   actions.className = 'admin-completed-ride-actions';

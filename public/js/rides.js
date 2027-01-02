@@ -77,7 +77,7 @@ function buildRideCard(ride) {
   meta.className = 'muted';
   meta.style.marginTop = '8px';
   const date = new Date(ride.created_at);
-  meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
+  meta.textContent = `${window.sikkaRidePlaceLabel(ride, 'pickup')} ← ${window.sikkaRidePlaceLabel(ride, 'dest')}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
 
   card.appendChild(top);
   card.appendChild(meta);
@@ -368,8 +368,8 @@ function rideDetailsRows(ride) {
   const rows = [
     ['رقم الرحلة', '#' + ride.id],
     ['الحالة', STATUS_TEXT[ride.status] || ride.status || '—'],
-    ['من', ride.pickup_label || 'الانطلاق'],
-    ['إلى', ride.dest_label || 'الوجهة'],
+    ['من', window.sikkaRidePlaceLabel(ride, 'pickup')],
+    ['إلى', window.sikkaRidePlaceLabel(ride, 'dest')],
     ['تاريخ الطلب', fmtDate(ride.created_at)],
     ['تاريخ الإكمال', fmtDate(ride.completed_at)],
     ['المسافة', `${Number(ride.route_distance_km ?? ride.distance_km ?? 0).toFixed(1)} كم`],

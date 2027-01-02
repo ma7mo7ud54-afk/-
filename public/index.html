@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=64" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=64" />
+  <link rel="preload" as="style" href="css/bundle.css?v=66" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=66" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=64" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=66" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=64"></script>
+  <script src="js/session-bootstrap.js?v=66"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -589,7 +589,7 @@
         <div class="route-rows">
           <button class="route-row route-row-pickup" id="pickupRowBtn" type="button" aria-label="تغيير نقطة الانطلاق من الخريطة">
             <span class="route-pin route-pin-pickup" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>
-            <span class="route-row-text"><small>نقطة الانطلاق</small><strong id="pickupRowText">موقعي الحالي</strong></span>
+            <span class="route-row-text"><small>نقطة الانطلاق</small><strong id="pickupRowText">جاري تحديد مكانك...</strong></span>
             <span class="route-row-arrow" aria-hidden="true">‹</span>
           </button>
           <div class="route-row route-row-destination">
@@ -797,7 +797,7 @@
         <div class="chip-row">
           <button type="button" class="btn-outline small" data-saved-source="pickup">نقطة الالتقاط الحالية</button>
           <button type="button" class="btn-outline small" data-saved-source="dest">الوجهة الحالية</button>
-          <button type="button" class="btn-outline small" data-saved-source="current">موقعي الحالي</button>
+          <button type="button" class="btn-outline small" data-saved-source="current">مكاني على الخريطة</button>
         </div>
         <p class="error" id="savedPlaceError"></p>
         <button type="submit" class="btn-primary full">حفظ المكان</button>
@@ -982,9 +982,11 @@
 
   </div>
 
-  <!-- app.js فقط في التحميل الأول (الدخول/الاستعادة)؛ باقي الملفات
-       الثانوية والخريطة بتتحمل من app.js عند الخمول أو الحاجة. -->
+  <!-- app.js + pwa.js في التحميل الأول: pwa مدير التحديثات والإشعارات،
+       ولو استنى الملفات الثانوية على الموبايل النسخة الجديدة تفضل
+       waiting من غير بانر. باقي الثانوي والخريطة عند الخمول/الحاجة. -->
   <button type="button" id="adminContactBubble" class="admin-contact-bubble" aria-label="التواصل مع الأدمن">💬 التواصل مع الأدمن</button>
-  <script defer src="js/app.js?v=64"></script>
+  <script defer src="js/pwa.js?v=66"></script>
+  <script defer src="js/app.js?v=66"></script>
 </body>
 </html>

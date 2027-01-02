@@ -11,6 +11,11 @@
 (function () {
   'use strict';
 
+  // pwa.js بقى يتحمّل مبكرًا من index/bootstrap عشان بانر التحديث يوصل
+  // الموبايل؛ الحارس ده يمنع تكرار المستمعين لو اتطلب تاني من الثانوي.
+  if (window.__sikkaPwaLoaded) return;
+  window.__sikkaPwaLoaded = true;
+
   var deferredPrompt = null;
   var installed = false;
 
@@ -31,7 +36,12 @@
     return /android/i.test(window.navigator.userAgent || '');
   }
 
+  var lastToast = { message: '', at: 0 };
   function toast(message) {
+    // نفس الرسالة ما تتكررش مرتين ورا بعض (ضغطة مزدوجة/تحميل مكرر).
+    var now = Date.now();
+    if (message === lastToast.message && now - lastToast.at < 5000) return;
+    lastToast = { message: message, at: now };
     if (typeof window.showToast === 'function') window.showToast(message);
     else window.alert(message);
   }
@@ -247,6 +257,8 @@
      الحفظ POST /api/push/subscriptions، والحذف DELETE بنفس المسار مع endpoint. */
   var swRegistrationPromise = null;
   var pushBusy = false;
+  var pushOperation = null;
+  var pushOperationSilent = false;
 
   function pushSupported() {
     return Boolean(
@@ -276,32 +288,110 @@
   }
 
   function serviceWorkerReady() {
-    if (swRegistrationPromise) return swRegistrationPromise;
     registerServiceWorker();
-    return swRegistrationPromise || Promise.reject(new Error('service worker unavailable'));
+    var registrationPromise = swRegistrationPromise ||
+      Promise.reject(new Error('service worker unavailable'));
+    // pushManager محتاج worker مفعّل فعليًا: serviceWorker.ready بيستنى
+    // التفعيل، ومهلة أمان عشان الزر ما يعلّقش على موبايل بطيء.
+    var readyPromise = window.navigator.serviceWorker.ready;
+    var timeout = new Promise(function (resolve, reject) {
+      window.setTimeout(function () { reject(new Error('service worker timeout')); }, 10000);
+    });
+    return Promise.race([
+      Promise.all([registrationPromise, readyPromise]).then(function (results) {
+        return results[1] || results[0];
+      }),
+      timeout,
+    ]);
+  }
+
+  function pushHttpError(res, fallback) {
+    return res.json().catch(function () { return {}; }).then(function (data) {
+      var error = new Error((data && data.error) || fallback);
+      error.status = res.status;
+      error.pushEnabled = data && data.push_enabled;
+      throw error;
+    });
   }
 
   function fetchVapidPublicKey() {
     return window.fetch('/api/push/vapid-public-key', { headers: authHeaders(false) })
       .then(function (res) {
-        if (!res.ok) throw new Error('vapid ' + res.status);
+        if (!res.ok) return pushHttpError(res, 'vapid ' + res.status);
         return res.json();
       })
       .then(function (data) {
         var key = data && (data.publicKey || data.public_key || data.vapidPublicKey || data.key);
-        if (!key) throw new Error('vapid missing');
+        if (!key || data.enabled === false) {
+          var error = new Error('إشعارات المتصفح مش مفعّلة على السيرفر لسه');
+          error.code = 'push-disabled';
+          throw error;
+        }
         return key;
       });
   }
 
-  function saveSubscription(subscription) {
+  function saveSubscription(subscription, retried) {
     var json = subscription.toJSON();
     return window.fetch('/api/push/subscriptions', {
       method: 'POST',
       headers: authHeaders(true),
       body: JSON.stringify({ subscription: json, endpoint: json.endpoint, keys: json.keys }),
     }).then(function (res) {
-      if (!res.ok) throw new Error('save subscription ' + res.status);
+      if (res.ok) return null;
+      // إعادة محاولة واحدة لأعطال الشبكة/السيرفر المؤقتة على الموبايل.
+      if (!retried && res.status >= 500) {
+        return new Promise(function (resolve) { window.setTimeout(resolve, 700); })
+          .then(function () { return saveSubscription(subscription, true); });
+      }
+      return pushHttpError(res, 'save subscription ' + res.status);
+    }, function (error) {
+      if (!retried) {
+        return new Promise(function (resolve) { window.setTimeout(resolve, 700); })
+          .then(function () { return saveSubscription(subscription, true); });
+      }
+      throw error;
+    });
+  }
+
+  function sameApplicationServerKey(subscription, keyBytes) {
+    try {
+      var current = subscription && subscription.options &&
+        subscription.options.applicationServerKey;
+      if (!current) return false;
+      var bytes = new Uint8Array(current);
+      if (bytes.length !== keyBytes.length) return false;
+      for (var i = 0; i < bytes.length; i += 1) {
+        if (bytes[i] !== keyBytes[i]) return false;
+      }
+      return true;
+    } catch (err) { return false; }
+  }
+
+  // اشتراك موجود بنفس المفتاح يتعاد استخدامه؛ اشتراك قديم بمفتاح مختلف
+  // (سبب شائع لفشل التفعيل على الموبايل) يتلغي ويتعمل اشتراك جديد مرة
+  // واحدة بدل ما subscribe يرمي InvalidStateError كل مرة.
+  function subscribePush(registration, publicKey) {
+    var keyBytes = urlBase64ToUint8Array(publicKey);
+    var subscribe = function () {
+      return registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: keyBytes,
+      });
+    };
+    return registration.pushManager.getSubscription().then(function (existing) {
+      if (existing && sameApplicationServerKey(existing, keyBytes)) return existing;
+      if (existing) {
+        return existing.unsubscribe().catch(function () { return false; }).then(subscribe);
+      }
+      return subscribe();
+    }).catch(function (error) {
+      if (!error || error.name !== 'InvalidStateError') throw error;
+      return registration.pushManager.getSubscription()
+        .then(function (existing) {
+          return existing ? existing.unsubscribe().catch(function () { return false; }) : false;
+        })
+        .then(subscribe);
     });
   }
 
@@ -327,23 +417,34 @@
       toast('المتصفح ده مش بيدعم إشعارات Web Push. على iPhone لازم تثبّت Sikka على الشاشة الرئيسية الأول.');
       return Promise.resolve({ enabled: false, unsupported: true });
     }
-    if (pushBusy) return Promise.resolve({ enabled: false, busy: true });
+    // عملية واحدة بس: ضغطة تانية أو تفعيل تلقائي في الخلفية ينضموا
+    // لنفس العملية بدل ما يبدأوا تفعيل تاني ويكرروا الرسالة.
+    if (pushOperation) {
+      if (!pushOperationSilent) return pushOperation;
+      return pushOperation.then(function (result) {
+        if (result && result.enabled) {
+          toast('تمام، إشعارات Sikka اتفعّلت على الجهاز ده 🔔');
+          return result;
+        }
+        return enablePush();
+      });
+    }
+    var token = null;
+    try { token = window.localStorage.getItem('sikka_token'); } catch (err) {}
+    if (!token) {
+      toast('سجّل دخولك الأول عشان تفعّل الإشعارات على الجهاز ده.');
+      return Promise.resolve({ enabled: false, needsLogin: true });
+    }
     pushBusy = true;
     refreshPushButton();
-    return window.Notification.requestPermission()
+    pushOperation = window.Notification.requestPermission()
       .then(function (permission) {
         if (permission !== 'granted') {
           throw new Error(permission === 'denied' ? 'denied' : 'dismissed');
         }
         return Promise.all([serviceWorkerReady(), fetchVapidPublicKey()]);
       })
-      .then(function (results) {
-        var registration = results[0];
-        return registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(results[1]),
-        });
-      })
+      .then(function (results) { return subscribePush(results[0], results[1]); })
       .then(function (subscription) { return saveSubscription(subscription); })
       .then(function () {
         toast('تمام، إشعارات Sikka اتفعّلت على الجهاز ده 🔔');
@@ -354,19 +455,27 @@
           toast('الإشعارات مقفولة من المتصفح. افتح إعدادات الموقع واسمح بالإشعارات لو عايز تفعّلها.');
         } else if (error && error.message === 'dismissed') {
           toast('مفيش مشكلة، تقدر تفعّل الإشعارات أي وقت من القائمة الجانبية.');
+        } else if (error && (error.code === 'push-disabled' || error.status === 503)) {
+          toast('الإشعارات لسه مش مفعّلة على السيرفر، هنشغّلها قريبًا.');
+        } else if (error && error.status === 401) {
+          toast('جلستك انتهت، سجّل دخولك تاني وفعّل الإشعارات.');
         } else {
-          toast('معرفناش نفعّل الإشعارات دلوقتي. سجّل دخولك واتأكد من النت وحاول تاني.');
+          toast('معرفناش نفعّل الإشعارات دلوقتي. اتأكد من النت وحاول تاني.');
         }
         return { enabled: false };
       })
       .then(function (result) {
         pushBusy = false;
+        pushOperation = null;
+        pushOperationSilent = false;
         refreshPushButton();
         return result;
       });
+    return pushOperation;
   }
 
   function disablePush() {
+    if (pushOperation) return pushOperation.then(function () { return disablePush(); });
     if (pushBusy) return Promise.resolve({ enabled: true, busy: true });
     pushBusy = true;
     refreshPushButton();
@@ -423,7 +532,7 @@
       return;
     }
     currentSubscription().then(function (subscription) {
-      if (!btn.isConnected) return;
+      if (!btn.isConnected || pushBusy) return;
       if (subscription && window.Notification.permission === 'granted') {
         btn.textContent = '🔔 إشعارات Sikka مفعّلة — دوس للإيقاف';
         btn.setAttribute('aria-pressed', 'true');
@@ -448,9 +557,17 @@
     btn.className = 'sikka-push-btn';
     btn.textContent = '🔔 فعّل إشعارات Sikka';
     btn.addEventListener('click', function () {
+      if (pushBusy || pushOperation) return;
+      pushBusy = true;
+      btn.disabled = true;
+      btn.textContent = 'جاري التنفيذ...';
       currentSubscription().then(function (subscription) {
+        pushBusy = false;
         if (subscription && window.Notification.permission === 'granted') disablePush();
         else enablePush();
+      }).catch(function () {
+        pushBusy = false;
+        enablePush();
       });
     });
     var hint = document.createElement('small');
@@ -466,18 +583,22 @@
      على السيرفر من غير ما نطلب إذن تاني. */
   function ensurePushSubscription() {
     if (!pushSupported() || window.Notification.permission !== 'granted') return;
+    if (pushOperation) return;
     var token = null;
     try { token = window.localStorage.getItem('sikka_token'); } catch (err) {}
     if (!token) return;
-    currentSubscription().then(function (subscription) {
-      if (subscription) return saveSubscription(subscription);
-      return Promise.all([serviceWorkerReady(), fetchVapidPublicKey()]).then(function (results) {
-        return results[0].pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(results[1]),
-        });
-      }).then(saveSubscription);
-    }).then(refreshPushButton).catch(function () { /* الزر اليدوي موجود */ });
+    pushOperationSilent = true;
+    pushOperation = Promise.all([serviceWorkerReady(), fetchVapidPublicKey()])
+      .then(function (results) { return subscribePush(results[0], results[1]); })
+      .then(saveSubscription)
+      .then(function () { return { enabled: true }; })
+      .catch(function () { return { enabled: false }; })
+      .then(function (result) {
+        pushOperation = null;
+        pushOperationSilent = false;
+        refreshPushButton();
+        return result;
+      });
   }
   window.setTimeout(ensurePushSubscription, 1500);
 
@@ -499,7 +620,7 @@
   /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
      لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
      وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
-  var CURRENT_UPDATE_VERSION = 'v64';
+  var CURRENT_UPDATE_VERSION = 'v66';
   function requestUpdateInfo(worker) {
     return new Promise(function (resolve) {
       var fallback = {
@@ -854,8 +975,10 @@
   function init() {
     injectButtons();
     injectPushButton();
-    if (document.readyState === 'complete') registerServiceWorker();
-    else window.addEventListener('load', registerServiceWorker);
+    // ما نستناش load: على الموبايل حدث load ممكن يتأخر بملفات/صور،
+    // وساعتها النسخة الجديدة تفضل waiting والبانر ما يظهرش. التسجيل
+    // ومراقبة waiting/installing يبدأوا أول ما DOM يبقى جاهز.
+    registerServiceWorker();
     document.addEventListener('visibilitychange', function () {
       // رجوع العميل للتطبيق على الموبايل: فحص فوري من غير throttle،
       // عشان النسخة الجديدة تنزل أول ما يفتح مش بعد دقيقة.

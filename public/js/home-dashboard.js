@@ -101,7 +101,7 @@
     if (last) {
       buttons.push(quickButton('زي آخر مرة', {
         label: last.dest_label, lat: last.dest_lat, lng: last.dest_lng
-      }, last.dest_label || 'كرر آخر وجهة'));
+      }, window.sikkaRidePlaceLabel(last, 'dest')));
     }
     if (homePlace) buttons.push(quickButton('البيت', homePlace));
     if (workPlace) buttons.push(quickButton('الشغل', workPlace));
@@ -146,7 +146,7 @@
       var item = text('article', '', 'home-history-item');
       var top = text('div', '', 'home-history-top');
       top.appendChild(text('strong',
-        (ride.pickup_label || 'نقطة الانطلاق') + ' ← ' + (ride.dest_label || 'الوجهة'),
+        (window.sikkaRidePlaceLabel(ride, 'pickup')) + ' ← ' + (window.sikkaRidePlaceLabel(ride, 'dest')),
         'home-history-route'));
       top.appendChild(text('span', STATUS[ride.status] || ride.status || 'طلب',
         'home-history-status status-' + String(ride.status || 'requested')));

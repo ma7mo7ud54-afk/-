@@ -1096,7 +1096,7 @@
         const row = el('article', 'feat-list-item');
         const head = el('div', 'feat-row-between');
         head.append(
-          el('strong', '', (ride.pickup_label || 'الانطلاق') + ' ← ' + (ride.dest_label || 'الوجهة')),
+          el('strong', '', (window.sikkaRidePlaceLabel(ride, 'pickup')) + ' ← ' + (window.sikkaRidePlaceLabel(ride, 'dest'))),
           statusPill(ride.status)
         );
         row.appendChild(head);

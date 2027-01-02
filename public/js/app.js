@@ -636,7 +636,7 @@ function renderWalletLog() {
       + (tx.counterparty_name && kind === 'earning' ? ` — من ${tx.counterparty_name}` : '');
     const sub = document.createElement('small');
     const route = tx.pickup_label || tx.dest_label
-      ? `${tx.pickup_label || 'الانطلاق'} ← ${tx.dest_label || 'الوجهة'}`
+      ? `${window.sikkaRidePlaceLabel(tx, 'pickup')} ← ${window.sikkaRidePlaceLabel(tx, 'dest')}`
       : (tx.description || '');
     const when = tx.created_at
       ? new Date(tx.created_at).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })
@@ -857,10 +857,10 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=64',
-  'js/rides.js?v=64', 'js/driver.js?v=64', 'js/admin.js?v=64', 'js/drawer.js?v=64',
-  'js/features.js?v=64', 'js/pwa.js?v=64', 'js/growth.js?v=64', 'js/expansion.js?v=64',
-  'js/home-dashboard.js?v=64', 'js/simple-ui.js?v=64', 'js/notification-sound.js?v=64',
+  'js/leaflet.js?v=66',
+  'js/rides.js?v=66', 'js/driver.js?v=66', 'js/admin.js?v=66', 'js/drawer.js?v=66',
+  'js/features.js?v=66', 'js/growth.js?v=66', 'js/expansion.js?v=66',
+  'js/home-dashboard.js?v=66', 'js/simple-ui.js?v=66', 'js/notification-sound.js?v=66',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {
@@ -910,6 +910,34 @@ function ensureLeaflet() {
 }
 window.ensureSikkaLeaflet = ensureLeaflet;
 
+
+// العنوان الحقيقي للمكان في كل الشاشات: لو رحلة قديمة لسه وصفها عام،
+// نعرض إحداثياتها بدل «موقعي الحالي»/«وجهة محددة من الخريطة» لحد ما
+// السيرفر يترجمها لاسم شارع/حي/مدينة ويحفظه.
+const SIKKA_GENERIC_PLACE_LABELS = new Set([
+  'موقعي الحالي', 'وجهة محددة من الخريطة', 'نقطة التقاط محددة من الخريطة',
+  'نقطة الالتقاط', 'نقطة الانطلاق', 'الانطلاق', 'الوجهة', 'محطة في الطريق',
+  'جاري تحديد اسم المكان...', 'جاري تحديد مكانك...',
+]);
+function sikkaIsGenericPlaceLabel(label) {
+  const clean = String(label || '').trim().replace(/\s+/g, ' ');
+  return !clean || SIKKA_GENERIC_PLACE_LABELS.has(clean)
+    || /^(نقطة الانطلاق|نقطة الالتقاط|الوجهة|الانطلاق)\s*[—\-–:]/.test(clean);
+}
+function sikkaCoordinateLabel(lat, lng) {
+  const a = Number(lat); const b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b)
+    ? `إحداثيات ${a.toFixed(5)}, ${b.toFixed(5)}` : 'مكان على الخريطة';
+}
+window.sikkaRidePlaceLabel = function sikkaRidePlaceLabel(ride, kind) {
+  if (!ride) return 'مكان على الخريطة';
+  const label = kind === 'dest' ? ride.dest_label : ride.pickup_label;
+  if (!sikkaIsGenericPlaceLabel(label)) return label;
+  return kind === 'dest'
+    ? sikkaCoordinateLabel(ride.dest_lat, ride.dest_lng)
+    : sikkaCoordinateLabel(ride.pickup_lat, ride.pickup_lng);
+};
+
 // ---------- شاشة طلب المشوار ----------
 let map = null;
 let myPos = null; // نقطة الالتقاط المختارة
@@ -922,8 +950,10 @@ let walkingLine = null;
 let walkingSeq = 0;
 let locationWatchId = null;
 let routeLine = null;
-let pickupLabel = 'نقطة الانطلاق';
-let destLabel = 'الوجهة';
+let pickupLabel = 'جاري تحديد مكانك...';
+let destLabel = '';
+let pickupAddressSeq = 0;
+let destAddressSeq = 0;
 let routeEstimate = null;
 let routeRequestSeq = 0;
 let placeSearchTimer = null;
@@ -1160,9 +1190,22 @@ function setCurrentPos(pos) {
   updateWalkingGuide();
 }
 
+// اسم المكان الحقيقي لنقطة الخريطة/GPS: شارع وحي ومدينة من السيرفر،
+// مش وصف عام. لو الخدمة وقعت نعرض الإحداثيات عشان المكان يفضل معروف.
+async function resolvePlaceAddress(pos, label) {
+  if (label && !sikkaIsGenericPlaceLabel(label)) return label;
+  try {
+    const data = await authFetch(`/api/geo/reverse?lat=${pos[0]}&lng=${pos[1]}`);
+    if (data?.label && !sikkaIsGenericPlaceLabel(data.label)) return data.label;
+  } catch { /* الإحداثيات تحت */ }
+  return sikkaCoordinateLabel(pos[0], pos[1]);
+}
+window.sikkaResolvePlaceAddress = resolvePlaceAddress;
+
 function setPickup(pos, label, center = false) {
   myPos = pos;
-  pickupLabel = label || 'نقطة الالتقاط';
+  const seq = ++pickupAddressSeq;
+  pickupLabel = label && !sikkaIsGenericPlaceLabel(label) ? label : 'جاري تحديد اسم المكان...';
   const pickupRowText = document.getElementById('pickupRowText');
   if (pickupRowText) pickupRowText.textContent = pickupLabel;
   if (map) {
@@ -1170,6 +1213,15 @@ function setPickup(pos, label, center = false) {
     else pickupMarker = L.marker(myPos, { icon: pickupPinIcon(), zIndexOffset: 900 }).addTo(map);
     pickupMarker.bindPopup(pickupLabel);
     if (center) map.setView(myPos, Math.max(map.getZoom(), 15));
+  }
+  if (sikkaIsGenericPlaceLabel(label)) {
+    resolvePlaceAddress(pos, label).then((address) => {
+      if (seq !== pickupAddressSeq || !myPos || myPos[0] !== pos[0] || myPos[1] !== pos[1]) return;
+      pickupLabel = address;
+      const rowText = document.getElementById('pickupRowText');
+      if (rowText) rowText.textContent = address;
+      if (pickupMarker) pickupMarker.bindPopup(address);
+    });
   }
   updateWalkingGuide();
   updateRideInfo({ fit: false });
@@ -1190,7 +1242,7 @@ function locateMe(center = true) {
         return;
       }
       setCurrentPos(here);
-      setPickup(here, 'موقعي الحالي', center);
+      setPickup(here, null, center);
       hint.textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
       // تتبع موقع العميل أثناء المشي لتحديث الخط المنقط دون تحريك نقطة الالتقاط
       if (locationWatchId === null && navigator.geolocation.watchPosition) {
@@ -1360,12 +1412,12 @@ function setupDestinationDrag() {
       pickingPickup = false;
       document.getElementById('pickupRowBtn')?.classList.remove('picking');
       if (routeLine) { routeLine.remove(); routeLine = null; }
-      setPickup(done.pos, 'نقطة التقاط محددة من الخريطة');
+      setPickup(done.pos, null);
       document.getElementById('rideHint').textContent = destPos
         ? `الوجهة: ${destLabel}`
         : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
     } else {
-      setDestination(done.pos, 'وجهة محددة من الخريطة', { fit: false });
+      setDestination(done.pos, null, { fit: false });
     }
     updateWalkingGuide();
   }
@@ -1454,7 +1506,7 @@ function initRideMap() {
   setupDestinationDrag();
   // دبوس البداية ظاهر من أول لحظة عند مركز أسيوط، ثم ينتقل لموقع العميل
   // الحقيقي فور نجاح تحديد الموقع، ويفضل ظاهر لو الموقع اترفض.
-  if (!myPos) setPickup([27.18, 31.18], 'نقطة الانطلاق — أسيوط');
+  if (!myPos) setPickup([27.18, 31.18], null);
   locateMe(true);
 
   map.on('click', (e) => {
@@ -1467,11 +1519,11 @@ function initRideMap() {
     if (pickingPickup) {
       pickingPickup = false;
       document.getElementById('pickupRowBtn')?.classList.remove('picking');
-      setPickup(pos, 'نقطة التقاط محددة من الخريطة');
+      setPickup(pos, null);
       document.getElementById('rideHint').textContent = destPos ? `الوجهة: ${destLabel}` : 'ابحث عن وجهتك أو اسحب على الخريطة لتحديدها';
       return;
     }
-    setDestination(pos, 'وجهة محددة من الخريطة');
+    setDestination(pos, null);
   });
 }
 
@@ -1533,7 +1585,8 @@ window.SikkaRide = {
 
 function setDestination(pos, label, options = {}) {
   destPos = pos;
-  destLabel = label || 'الوجهة';
+  const seq = ++destAddressSeq;
+  destLabel = label && !sikkaIsGenericPlaceLabel(label) ? label : 'جاري تحديد اسم المكان...';
   if (map) {
     ensureDestinationMarker(destPos, false);
     drawDestinationGuide(destPos, DESTINATION_SET_COLOR);
@@ -1541,6 +1594,15 @@ function setDestination(pos, label, options = {}) {
   const search = document.getElementById('placeSearch');
   if (search) search.value = destLabel;
   document.getElementById('rideHint').textContent = `الوجهة: ${destLabel}`;
+  if (sikkaIsGenericPlaceLabel(label)) {
+    resolvePlaceAddress(pos, label).then((address) => {
+      if (seq !== destAddressSeq || !destPos || destPos[0] !== pos[0] || destPos[1] !== pos[1]) return;
+      destLabel = address;
+      const input = document.getElementById('placeSearch');
+      if (input) input.value = address;
+      document.getElementById('rideHint').textContent = `الوجهة: ${address}`;
+    });
+  }
   updateRideInfo(options);
 }
 
@@ -1636,7 +1698,7 @@ async function updateRideInfo(options = {}) {
 }
 
 window.getSikkaDestination = () => (destPos
-  ? { lat: destPos[0], lng: destPos[1], label: destLabel || 'محطة في الطريق' }
+  ? { lat: destPos[0], lng: destPos[1], label: destLabel || sikkaCoordinateLabel(destPos[0], destPos[1]) }
   : null);
 function validRiderFareInput() {
   const v = Number(document.getElementById('riderFare')?.value);

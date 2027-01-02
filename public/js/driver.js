@@ -105,7 +105,7 @@ function buildAvailableCard(ride) {
   meta.className = 'muted';
   meta.style.margin = '6px 0 10px';
   const date = new Date(ride.created_at);
-  meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
+  meta.textContent = `${window.sikkaRidePlaceLabel(ride, 'pickup')} ← ${window.sikkaRidePlaceLabel(ride, 'dest')}${ride.route_duration_min ? ` — ${Math.round(ride.route_duration_min)} دقيقة` : ''} — ${date.toLocaleString('ar-EG')}`;
   const earn = document.createElement('div');
   earn.className = 'muted'; earn.style.margin = '6px 0 10px';
   earn.textContent = [
@@ -277,8 +277,8 @@ async function renderDriverRouteMap(ride, options = {}) {
   card.hidden = false;
   if (title) {
     title.textContent = ride.status === 'started'
-      ? 'الطريق للوجهة: ' + (ride.dest_label || 'الوجهة')
-      : 'من مكانك للعميل: ' + (ride.pickup_label || 'نقطة الانطلاق');
+      ? 'الطريق للوجهة: ' + (window.sikkaRidePlaceLabel(ride, 'dest'))
+      : 'من مكانك للعميل: ' + (window.sikkaRidePlaceLabel(ride, 'pickup'));
   }
   if (typeof L === 'undefined') {
     if (status) status.textContent = 'الخريطة بتحمّل دلوقتي...';
@@ -513,7 +513,7 @@ function buildDriverRideCard(ride) {
   meta.className = 'muted';
   meta.style.margin = '6px 0 10px';
   const STATUS = { accepted: 'في الطريق للراكب', arrived: 'وصلت لنقطة الانطلاق', started: 'الرحلة شغالة', completed: 'خلصت', cancelled: 'اتلغت' };
-  meta.textContent = `${STATUS[ride.status] || ride.status} — ${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`;
+  meta.textContent = `${STATUS[ride.status] || ride.status} — ${window.sikkaRidePlaceLabel(ride, 'pickup')} ← ${window.sikkaRidePlaceLabel(ride, 'dest')}`;
 
   card.appendChild(title);
   card.appendChild(meta);
@@ -894,7 +894,7 @@ async function loadCaptainIncoming() {
       const item = document.createElement('div');
       item.className = 'captain-incoming-item';
       const title = document.createElement('strong');
-      title.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`;
+      title.textContent = `${window.sikkaRidePlaceLabel(ride, 'pickup')} ← ${window.sikkaRidePlaceLabel(ride, 'dest')}`;
       const meta = document.createElement('span');
       meta.textContent = `سعر العميل ${ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
       item.append(title, meta);

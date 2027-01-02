@@ -222,7 +222,7 @@
         top.append(title, badge);
         const meta = document.createElement('div'); meta.className = 'muted';
         const km = Number(ride.route_distance_km ?? ride.distance_km);
-        meta.textContent = `${ride.pickup_label || 'الانطلاق'} ← ${ride.dest_label || 'الوجهة'}`
+        meta.textContent = `${window.sikkaRidePlaceLabel(ride, 'pickup')} ← ${window.sikkaRidePlaceLabel(ride, 'dest')}`
           + `${Number.isFinite(km) ? ` — ${km.toFixed(1)} كم` : ''} — ${escDate(ride.created_at)}`
           + `${ride.driver_name ? ` — السواق: ${ride.driver_name}` : ''}`
           + `${ride.rating ? ` — التقييم: ${'★'.repeat(ride.rating)}` : ''}`;
@@ -289,11 +289,11 @@
   }
 
   document.querySelectorAll('[data-saved-source]').forEach((button) => {
-    button.addEventListener('click', () => {
+    button.addEventListener('click', async () => {
       const points = window.SikkaRide?.points() || {};
       const source = button.dataset.savedSource;
       const pos = source === 'dest' ? points.dest : source === 'current' ? points.current : points.pickup;
-      const label = source === 'dest' ? points.destLabel : source === 'current' ? 'موقعي الحالي' : points.pickupLabel;
+      const rawLabel = source === 'dest' ? points.destLabel : source === 'pickup' ? points.pickupLabel : null;
       const info = document.getElementById('savedPlaceCoords');
       if (!pos) {
         savedCoords = null;
@@ -301,9 +301,14 @@
         return;
       }
       savedCoords = { lat: pos[0], lng: pos[1] };
+      info.textContent = 'جاري تحديد اسم المكان...';
+      // العنوان الحقيقي (شارع/حي/مدينة) مش وصف عام، حتى لمكانك الحالي.
+      const label = window.sikkaResolvePlaceAddress
+        ? await window.sikkaResolvePlaceAddress(pos, rawLabel)
+        : rawLabel;
       const form = document.getElementById('savedPlaceForm');
-      if (label && !form.label.value) form.label.value = label;
-      info.textContent = `الإحداثيات جاهزة من ${label || 'الخريطة'} ✓`;
+      if (label) form.label.value = label;
+      info.textContent = `الإحداثيات جاهزة من ${label} ✓`;
     });
   });
 
@@ -402,7 +407,7 @@
         ['requested', 'accepted', 'arrived', 'started'].includes(ride.status));
       activeShareRideId = active?.id || null;
       document.getElementById('safetyShareInfo').textContent = active
-        ? `رحلتك الحالية: ${active.pickup_label || 'الانطلاق'} ← ${active.dest_label || 'الوجهة'} (${STATUS_TEXT_LOCAL[active.status] || active.status}). الرابط مؤقت 12 ساعة وبيوري الحالة والسواق والعربية وآخر موقع مبعوت، من غير رقم موبايلك.`
+        ? `رحلتك الحالية: ${window.sikkaRidePlaceLabel(active, 'pickup')} ← ${window.sikkaRidePlaceLabel(active, 'dest')} (${STATUS_TEXT_LOCAL[active.status] || active.status}). الرابط مؤقت 12 ساعة وبيوري الحالة والسواق والعربية وآخر موقع مبعوت، من غير رقم موبايلك.`
         : 'مفيش رحلة جارية دلوقتي. أول ما تطلب مشوار تقدر تشارك رابطه المؤقت من هنا.';
       document.getElementById('shareRideBtn').disabled = !active;
       document.getElementById('revokeShareBtn').disabled = !active;
@@ -661,8 +666,8 @@
         const title = document.createElement('h2');
         title.textContent = `رحلة ${ride.rider_name || ''} — ${STATUS_TEXT_LOCAL[ride.status] || ride.status}`;
         const lines = [
-          `من: ${ride.pickup_label || 'نقطة الانطلاق'}`,
-          `إلى: ${ride.dest_label || 'الوجهة'}`,
+          `من: ${window.sikkaRidePlaceLabel(ride, 'pickup')}`,
+          `إلى: ${window.sikkaRidePlaceLabel(ride, 'dest')}`,
           ride.driver_name ? `السواق: ${ride.driver_name}` : 'لسه مفيش سواق قبل الرحلة',
           [ride.vehicle_model, ride.vehicle_color, ride.plate_number].filter(Boolean).join(' • '),
           ride.driver_lat != null

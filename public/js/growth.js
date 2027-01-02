@@ -991,7 +991,7 @@
           '<p class="growth-sub" data-proof-name></p>';
       }
       actions += '<div class="growth-row">' +
-        '<button type="button" class="growth-btn growth-btn-ghost growth-btn-small" data-delivery-location>ابعت موقعي الحالي</button></div>';
+        '<button type="button" class="growth-btn growth-btn-ghost growth-btn-small" data-delivery-location>ابعت مكاني</button></div>';
     }
     if (!finished && (iAmSender || iAmDriver || mode === 'mine')) {
       actions += '<div class="growth-row">' +
