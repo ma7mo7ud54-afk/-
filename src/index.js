@@ -20,6 +20,7 @@ const { createProfileRouter } = require('./features-profile');
 const { createCommsRouter, ensureCommsSchema } = require('./features-comms');
 const { createPushService, createPushNotificationHook } = require('./push');
 const { createPlatformUpdateAnnouncer } = require('./platform-update');
+const { NOTIFICATION_BADGE_PNG } = require('./notification-badge');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
@@ -124,6 +125,13 @@ app.get('/health', async (req, res) => {
   } catch {
     res.status(503).json({ ok: false, database: 'unavailable' });
   }
+});
+
+app.get('/assets/sikka-notification-badge.png', (req, res) => {
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Length', NOTIFICATION_BADGE_PNG.length);
+  res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+  res.end(NOTIFICATION_BADGE_PNG);
 });
 
 // ضغط gzip للأصول النصية الثابتة فقط (لا API ولا SSE)، مع cache آمن:

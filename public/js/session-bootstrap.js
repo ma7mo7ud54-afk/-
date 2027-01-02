@@ -64,7 +64,7 @@
       if (window.__sikkaPwaLoaded || window.__sikkaPwaLoading) return;
       window.__sikkaPwaLoading = true;
       var script = document.createElement('script');
-      script.src = 'js/pwa.js?v=72';
+      script.src = 'js/pwa.js?v=73';
       script.async = true;
       script.onload = function () {
         window.__sikkaPwaLoading = false;
@@ -155,7 +155,7 @@
   // تحميل bundle التنسيقات بالتوازي من غير منع أول ظهور.
   var bundle = document.createElement('link');
   bundle.rel = 'stylesheet';
-  bundle.href = 'css/bundle.css?v=72';
+  bundle.href = 'css/bundle.css?v=73';
   bundle.onload = function () {
     cssReady = true;
     root.classList.add('sikka-css-ready');
@@ -188,7 +188,7 @@
     if (soundScriptPromise) return soundScriptPromise;
     soundScriptPromise = new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=72';
+      script.src = 'js/landing-sounds.js?v=73';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };

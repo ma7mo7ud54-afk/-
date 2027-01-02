@@ -520,18 +520,90 @@ button:disabled { opacity: .65; cursor: wait; }
 .account-exists-actions[hidden] { display: none; }
 
 .role-picker {
+  display: grid;
+  gap: 10px;
+}
+.role-picker-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink, #17141c);
+}
+.role-picker-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.role-option {
+  position: relative;
+  min-height: 124px;
+  padding: 18px 10px 14px;
+  border: 2px solid rgba(23, 20, 28, 0.14);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink, #17141c);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  font-size: 14px;
-  font-weight: 600;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease;
 }
-.role-picker label {
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
+.role-option:hover { transform: translateY(-1px); }
+.role-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
-.role-picker input { accent-color: var(--red); }
+.role-option-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(168, 23, 58, 0.09);
+  color: var(--red);
+}
+.role-option-icon svg {
+  width: 38px;
+  height: 38px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.role-option strong { font-size: 20px; line-height: 1.25; }
+.role-option small { font-size: 13px; font-weight: 600; color: #6f6878; }
+.role-option:has(input:checked) {
+  border-color: var(--red);
+  background: rgba(168, 23, 58, 0.07);
+  box-shadow: 0 10px 24px rgba(168, 23, 58, 0.16);
+}
+.role-option:has(input:checked)::after {
+  content: "✓";
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--red);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+}
+.role-option:has(input:focus-visible) {
+  outline: 3px solid rgba(168, 23, 58, 0.35);
+  outline-offset: 2px;
+}
 
 .error {
   color: var(--red-dark);
