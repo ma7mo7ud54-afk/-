@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { normalizePhone } = require('./auth');
+const { findCommissionBan } = require('./commission-payments');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 
@@ -313,6 +314,9 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
         next[field] = value.trim();
         updates[field] = next[field];
       }
+      if (await findCommissionBan(one, { plateNumber: next.plate_number })) {
+        return res.status(403).json({ error: 'لوحة السيارة دي محظورة تمامًا من منصة Sikka' });
+      }
       let platePhoto = null;
       if (req.body.plate_photo_data_url !== undefined &&
           req.body.plate_photo_data_url !== null && req.body.plate_photo_data_url !== '') {
@@ -372,6 +376,12 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     if (!vehicleModel || !vehicleColor || !plateNumber) {
       return res.status(400).json({ error: 'بيانات العربية مطلوبة: الموديل واللون ورقم اللوحة' });
     }
+    if (await findCommissionBan(one, {
+      fullName: req.dbUser.full_name, phone: req.dbUser.phone,
+      email: req.dbUser.email, plateNumber,
+    })) {
+      return res.status(403).json({ error: 'الاسم أو البيانات أو لوحة السيارة محظورة تمامًا من منصة Sikka' });
+    }
     const user = await one(
       `UPDATE users
        SET is_driver = TRUE, role = 'driver',
@@ -406,6 +416,9 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       }
     } else if (!req.dbUser.plate_photo_data_url) {
       return res.status(400).json({ error: 'صوّر لوحة العربية الأول عشان تأكد بيانات سيارتك' });
+    }
+    if (await findCommissionBan(one, { plateNumber })) {
+      return res.status(403).json({ error: 'لوحة السيارة دي محظورة تمامًا من منصة Sikka' });
     }
     const user = await one(
       `UPDATE users

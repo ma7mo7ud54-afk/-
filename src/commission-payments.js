@@ -9,8 +9,13 @@ const DESTINATIONS = [
 // الأساليب اللي يقدر السائق يحوّل منها لمحافظ المنصة.
 const TRANSFER_METHODS = [
   'e& money', 'Orange Cash', 'Vodafone Cash', 'WE Pay',
-  'InstaPay', 'تحويل بنكي / حساب بنكي', 'بطاقة بنكية عبر InstaPay',
+  'InstaPay', 'Meeza', 'البنك الأهلي المصري', 'بنك مصر',
+  'تحويل بنكي / حساب بنكي', 'بطاقة بنكية عبر InstaPay',
 ];
+const OVERDUE_AFTER_MS = 48 * 60 * 60 * 1000;
+const WARNING_OFFSETS_MS = [0, 3 * 60 * 60 * 1000, 6 * 60 * 60 * 1000];
+const REOPEN_FINE_CENTS = 50 * 100;
+const MAX_CLOSURES_BEFORE_PERMANENT_BAN = 3;
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS commission_payments (
@@ -41,6 +46,43 @@ const SCHEMA_SQL = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_confirmed_by INTEGER
     REFERENCES users(id) ON DELETE SET NULL;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_admin_confirmation_note TEXT;
+  CREATE TABLE IF NOT EXISTS commission_enforcement (
+    driver_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    cycle_key TEXT,
+    oldest_unpaid_at TIMESTAMPTZ,
+    warning_count INTEGER NOT NULL DEFAULT 0 CHECK (warning_count BETWEEN 0 AND 3),
+    warning_1_at TIMESTAMPTZ,
+    warning_2_at TIMESTAMPTZ,
+    warning_3_at TIMESTAMPTZ,
+    status TEXT NOT NULL DEFAULT 'active'
+      CHECK (status IN ('active','warning','closed','permanent')),
+    closure_count INTEGER NOT NULL DEFAULT 0 CHECK (closure_count >= 0),
+    fine_cents INTEGER NOT NULL DEFAULT 0 CHECK (fine_cents >= 0),
+    unpaid_at_closure_cents INTEGER NOT NULL DEFAULT 0 CHECK (unpaid_at_closure_cents >= 0),
+    closed_at TIMESTAMPTZ,
+    permanent_banned_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE IF NOT EXISTS commission_driver_bans (
+    id SERIAL PRIMARY KEY,
+    driver_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    full_name TEXT,
+    normalized_name TEXT,
+    phone TEXT,
+    email TEXT,
+    plate_number TEXT,
+    normalized_plate TEXT,
+    national_id_last4 TEXT,
+    license_last4 TEXT,
+    vehicle_model TEXT,
+    vehicle_color TEXT,
+    reason TEXT NOT NULL DEFAULT 'commission_overdue_3_times',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_commission_bans_name ON commission_driver_bans(normalized_name);
+  CREATE INDEX IF NOT EXISTS idx_commission_bans_plate ON commission_driver_bans(normalized_plate);
+  CREATE INDEX IF NOT EXISTS idx_commission_bans_phone ON commission_driver_bans(phone);
+  CREATE INDEX IF NOT EXISTS idx_commission_bans_email ON commission_driver_bans(lower(email));
 `;
 
 async function ensureCommissionSchema({ query }) {
@@ -60,6 +102,54 @@ function normalizePhone(v) {
   if (p.startsWith('+20')) p = '0' + p.slice(3);
   if (p.startsWith('20') && p.length === 12) p = '0' + p.slice(2);
   return p;
+}
+function normalizeIdentityName(v) {
+  return normalizeDigits(v).toLowerCase()
+    .replace(/[ً-ٰٟ]/g, '')
+    .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+function normalizePlate(v) {
+  return normalizeDigits(v).toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+async function findCommissionBan(one, { fullName, phone, email, plateNumber } = {}) {
+  const name = normalizeIdentityName(fullName);
+  const plate = normalizePlate(plateNumber);
+  const normalizedPhone = phone ? normalizePhone(phone) : '';
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  if (!name && !plate && !normalizedPhone && !normalizedEmail) return null;
+  try {
+    return await one(
+      `SELECT * FROM commission_driver_bans
+        WHERE ($1 <> '' AND normalized_name = $1)
+           OR ($2 <> '' AND normalized_plate = $2)
+           OR ($3 <> '' AND phone = $3)
+           OR ($4 <> '' AND lower(email) = $4)
+        LIMIT 1`,
+      [name, plate, normalizedPhone, normalizedEmail],
+    );
+  } catch (err) {
+    if (/commission_driver_bans/.test(String(err.message))) return null;
+    throw err;
+  }
+}
+function enforcementPayload(row) {
+  if (!row) return { status: 'active', warning_count: 0, closure_count: 0, fine_cents: 0, fine: 0 };
+  return {
+    status: row.status || 'active',
+    warning_count: Number(row.warning_count || 0),
+    closure_count: Number(row.closure_count || 0),
+    fine_cents: Number(row.fine_cents || 0),
+    fine: egp(row.fine_cents || 0),
+    unpaid_at_closure_cents: Number(row.unpaid_at_closure_cents || 0),
+    unpaid_at_closure: egp(row.unpaid_at_closure_cents || 0),
+    oldest_unpaid_at: row.oldest_unpaid_at || null,
+    warning_1_at: row.warning_1_at || null,
+    warning_2_at: row.warning_2_at || null,
+    warning_3_at: row.warning_3_at || null,
+    closed_at: row.closed_at || null,
+    permanent_banned_at: row.permanent_banned_at || null,
+  };
 }
 function payload(row, { admin = false } = {}) {
   if (!row) return null;
@@ -91,8 +181,7 @@ function payload(row, { admin = false } = {}) {
   };
 }
 
-function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }) {
-  const router = express.Router();
+function createCommissionService({ query, one, many, tx, notifier }) {
   const runTx = typeof tx === 'function' ? tx : async (fn) => fn(null);
   async function safeNotify(userId, body) {
     try { await notifier?.notifyUser?.(userId, body); } catch { /* اختياري */ }
@@ -135,6 +224,53 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
     const paid = Number(row?.paid_cents || 0);
     const pending = Number(row?.pending_cents || 0);
     const due = Math.max(0, total - paid);
+    let events = [];
+    try {
+      events = await many(
+        `SELECT kind, id, commission_cents, occurred_at FROM (
+           SELECT 'ride' AS kind, id, commission_cents,
+                  COALESCE(completed_at, created_at) AS occurred_at
+             FROM rides WHERE driver_id = $1 AND status = 'completed'
+              AND payment_method = 'cash' AND commission_cents > 0
+           UNION ALL
+           SELECT 'delivery' AS kind, id, commission_cents,
+                  COALESCE(delivered_at, created_at) AS occurred_at
+             FROM deliveries WHERE driver_id = $1 AND status = 'delivered'
+              AND payment_method = 'cash' AND commission_cents > 0
+         ) e ORDER BY occurred_at ASC, kind ASC, id ASC`,
+        [driverId], client,
+      );
+    } catch (err) {
+      if (!/deliveries/.test(String(err.message))) throw err;
+      events = await many(
+        `SELECT 'ride' AS kind, id, commission_cents,
+                COALESCE(completed_at, created_at) AS occurred_at
+           FROM rides WHERE driver_id = $1 AND status = 'completed'
+            AND payment_method = 'cash' AND commission_cents > 0
+          ORDER BY occurred_at ASC, id ASC`,
+        [driverId], client,
+      );
+    }
+    let allocation = Math.min(paid, total);
+    let oldestUnpaid = null;
+    for (const event of events) {
+      const amount = Number(event.commission_cents || 0);
+      if (allocation >= amount) { allocation -= amount; continue; }
+      oldestUnpaid = event;
+      break;
+    }
+    let enforcementRow = null;
+    try {
+      enforcementRow = await one(
+        'SELECT * FROM commission_enforcement WHERE driver_id = $1', [driverId], client,
+      );
+    } catch (err) {
+      if (!/commission_enforcement/.test(String(err.message))) throw err;
+    }
+    const enforcement = enforcementPayload(enforcementRow);
+    const fineCents = ['closed', 'permanent'].includes(enforcement.status)
+      ? enforcement.fine_cents : 0;
+    const payableCents = due + fineCents;
     return {
       commission_percent: COMMISSION_PERCENT,
       total_commission_cents: total,
@@ -145,11 +281,230 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
       pending: egp(pending),
       due_cents: due,
       due: egp(due),
+      fine_cents: fineCents,
+      fine: egp(fineCents),
+      payable_cents: payableCents,
+      payable: egp(payableCents),
+      oldest_unpaid_at: oldestUnpaid?.occurred_at || null,
+      oldest_unpaid_key: oldestUnpaid ? `${oldestUnpaid.kind}:${oldestUnpaid.id}` : null,
+      enforcement,
       completed_rides: Number(row?.completed_rides || 0),
       destinations: DESTINATIONS,
       methods: TRANSFER_METHODS,
     };
   }
+
+  async function upsertEnforcement(driverId, fields, client) {
+    const cols = Object.keys(fields);
+    const values = cols.map((c) => fields[c]);
+    const updates = cols.map((c, i) => `${c} = $${i + 2}`).join(', ');
+    return one(
+      `INSERT INTO commission_enforcement (driver_id, ${cols.join(', ')})
+       VALUES ($1, ${cols.map((_, i) => `$${i + 2}`).join(', ')})
+       ON CONFLICT (driver_id) DO UPDATE SET ${updates}, updated_at = NOW()
+       RETURNING *`,
+      [driverId, ...values], client,
+    );
+  }
+
+  async function reopenIfSettled(driverId) {
+    const summary = await dueFor(driverId);
+    if (summary.enforcement.status !== 'closed' || summary.payable_cents > 0) return false;
+    await upsertEnforcement(driverId, {
+      cycle_key: null, oldest_unpaid_at: null, warning_count: 0,
+      warning_1_at: null, warning_2_at: null, warning_3_at: null,
+      status: 'active', fine_cents: 0, unpaid_at_closure_cents: 0, closed_at: null,
+    });
+    await query('UPDATE users SET is_active = TRUE WHERE id = $1', [driverId]);
+    await safeNotify(driverId, {
+      type: 'commission_account_reopened',
+      message: 'اتفتح حسابك تاني بعد دفع غرامة إعادة التشغيل والأموال غير المحولة واعتماد الإدارة ✅',
+      dedupeKey: `commission_reopened:${driverId}:${Date.now()}`,
+      awaitPush: true,
+    });
+    return true;
+  }
+
+  async function closeDriver(driver, summary, now) {
+    const current = await one(
+      'SELECT * FROM commission_enforcement WHERE driver_id = $1', [driver.id],
+    );
+    const closureCount = Number(current?.closure_count || 0) + 1;
+    if (closureCount >= MAX_CLOSURES_BEFORE_PERMANENT_BAN) {
+      await upsertEnforcement(driver.id, {
+        status: 'permanent', closure_count: closureCount,
+        fine_cents: REOPEN_FINE_CENTS,
+        unpaid_at_closure_cents: summary.due_cents,
+        closed_at: now, permanent_banned_at: now, warning_count: 3,
+      });
+      const verification = await one(
+        'SELECT * FROM driver_verifications WHERE user_id = $1', [driver.id],
+      ).catch(() => null);
+      await query(
+        `INSERT INTO commission_driver_bans
+           (driver_id, full_name, normalized_name, phone, email, plate_number,
+            normalized_plate, national_id_last4, license_last4, vehicle_model, vehicle_color)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         ON CONFLICT (driver_id) DO UPDATE SET
+           full_name = EXCLUDED.full_name, normalized_name = EXCLUDED.normalized_name,
+           phone = EXCLUDED.phone, email = EXCLUDED.email,
+           plate_number = EXCLUDED.plate_number,
+           normalized_plate = EXCLUDED.normalized_plate,
+           national_id_last4 = EXCLUDED.national_id_last4,
+           license_last4 = EXCLUDED.license_last4,
+           vehicle_model = EXCLUDED.vehicle_model,
+           vehicle_color = EXCLUDED.vehicle_color`,
+        [driver.id, driver.full_name, normalizeIdentityName(driver.full_name),
+          normalizePhone(driver.phone), driver.email,
+          verification?.vehicle_plate || driver.plate_number,
+          normalizePlate(verification?.vehicle_plate || driver.plate_number),
+          verification?.national_id_last4 || null,
+          verification?.license_last4 || null,
+          driver.vehicle_model, driver.vehicle_color],
+      );
+      await query(
+        'UPDATE users SET is_active = FALSE, driver_online = FALSE WHERE id = $1',
+        [driver.id],
+      );
+      await safeNotify(driver.id, {
+        type: 'commission_permanent_ban',
+        message: 'اتغلق حسابك نهائيًا واتحظرت لوحة سيارتك واسمك وبياناتك تمامًا من المنصة بسبب تكرار عدم تحويل عمولة المنصة 3 مرات.',
+        dedupeKey: `commission_permanent_ban:${driver.id}`,
+        awaitPush: true,
+      });
+      return 'permanent';
+    }
+    await upsertEnforcement(driver.id, {
+      status: 'closed', closure_count: closureCount,
+      fine_cents: REOPEN_FINE_CENTS,
+      unpaid_at_closure_cents: summary.due_cents,
+      closed_at: now, warning_count: 3,
+    });
+    // الحساب مغلق عن الشغل، لكن يفضل يقدر يدخل يدفع الغرامة + المستحق بس.
+    await query('UPDATE users SET driver_online = FALSE WHERE id = $1', [driver.id]);
+    await safeNotify(driver.id, {
+      type: 'commission_account_closed',
+      message: `اتغلق حسابك بعد الإنذار الثالث لعدم تحويل عمولة المنصة. لتشغيله ادفع غرامة 50 جنيه + الأموال غير المحولة ${egp(summary.due_cents).toFixed(2)} جنيه، والإجمالي ${(egp(summary.due_cents) + 50).toFixed(2)} جنيه.`,
+      dedupeKey: `commission_closed:${driver.id}:${closureCount}`,
+      awaitPush: true,
+    });
+    return 'closed';
+  }
+
+  async function runCommissionEnforcement(nowInput = new Date()) {
+    const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+    const drivers = await many(
+      `SELECT id, full_name, phone, email, vehicle_model, vehicle_color, plate_number
+         FROM users
+        WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)`,
+    );
+    const result = { checked: drivers.length, warnings: 0, closed: 0, permanent: 0, reopened: 0 };
+    for (const driver of drivers) {
+      const summary = await dueFor(driver.id);
+      const enf = summary.enforcement;
+      if (enf.status === 'permanent') continue;
+      if (summary.payable_cents <= 0) {
+        if (enf.status === 'closed') {
+          if (await reopenIfSettled(driver.id)) result.reopened += 1;
+        } else if (enf.warning_count > 0 || enf.status === 'warning') {
+          await upsertEnforcement(driver.id, {
+            cycle_key: null, oldest_unpaid_at: null, warning_count: 0,
+            warning_1_at: null, warning_2_at: null, warning_3_at: null,
+            status: 'active', fine_cents: 0,
+          });
+        }
+        continue;
+      }
+      if (enf.status === 'closed' || summary.due_cents <= 0 || !summary.oldest_unpaid_at) continue;
+      const oldest = new Date(summary.oldest_unpaid_at);
+      const ageMs = now.getTime() - oldest.getTime();
+      const cycleKey = summary.oldest_unpaid_key;
+      let warningCount = enf.warning_count;
+      const currentRow = await one(
+        'SELECT * FROM commission_enforcement WHERE driver_id = $1', [driver.id],
+      );
+      if (!currentRow || currentRow.cycle_key !== cycleKey) {
+        warningCount = 0;
+        await upsertEnforcement(driver.id, {
+          cycle_key: cycleKey, oldest_unpaid_at: oldest, warning_count: 0,
+          warning_1_at: null, warning_2_at: null, warning_3_at: null,
+          status: 'active', fine_cents: 0,
+        });
+      }
+      if (ageMs < OVERDUE_AFTER_MS) continue;
+      // لو حوّل وبعت الإثبات ولسه قيد مراجعة الإدارة بمبلغ يغطي المستحق،
+      // ما ننذرش ولا نغلق لحد ما الإدارة تراجع.
+      if (summary.pending_cents >= summary.due_cents) continue;
+      const overdueMs = ageMs - OVERDUE_AFTER_MS;
+      const desired = WARNING_OFFSETS_MS.filter((offset) => overdueMs >= offset).length;
+      for (let n = warningCount + 1; n <= desired; n += 1) {
+        await safeNotify(driver.id, {
+          type: 'commission_overdue_warning',
+          message: `إنذار ${n} من 3: عدّى 48 ساعة على عمولة منصة مستحقة ${summary.due.toFixed(2)} جنيه من غير تحويل. حوّلها فورًا على أرقام المنصة؛ بعد الإنذار الثالث مباشرة هيتغلق حسابك، وتشغيله بغرامة 50 جنيه + الأموال غير المحولة. ولو تكرر الأمر 3 مرات هيتغلق حسابك نهائيًا وتتحظر لوحة سيارتك واسمك وبياناتك تمامًا من المنصة.`,
+          dedupeKey: `commission_warning:${driver.id}:${cycleKey}:${n}`,
+          awaitPush: true,
+          extra: { warning_number: n, due_cents: summary.due_cents },
+        });
+        result.warnings += 1;
+        const field = `warning_${n}_at`;
+        await upsertEnforcement(driver.id, {
+          cycle_key: cycleKey, oldest_unpaid_at: oldest,
+          warning_count: n, [field]: now,
+          status: n >= 3 ? 'warning' : 'warning',
+        });
+      }
+      if (desired >= 3) {
+        const closed = await closeDriver(driver, summary, now);
+        if (closed === 'permanent') result.permanent += 1;
+        else result.closed += 1;
+      }
+    }
+    return result;
+  }
+
+  async function runDriverConfirmationReminders(nowInput = new Date()) {
+    const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
+    const drivers = await many(
+      `SELECT id, full_name, phone, created_at
+         FROM users
+        WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+          AND driver_admin_confirmed_at IS NULL
+          AND created_at <= $1::timestamptz - INTERVAL '20 hours'`,
+      [now.toISOString()],
+    ).catch(() => []);
+    if (!drivers.length) return { reminded: 0 };
+    const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE");
+    let reminded = 0;
+    for (const driver of drivers) {
+      const deadline = new Date(driver.created_at).getTime() + 24 * 60 * 60 * 1000;
+      const overdue = now.getTime() >= deadline;
+      for (const admin of admins) {
+        await safeNotify(admin.id, {
+          type: overdue ? 'driver_confirmation_overdue' : 'driver_confirmation_due_soon',
+          message: overdue
+            ? `عدّت 24 ساعة وحساب السائق ${driver.full_name} (${driver.phone}) لسه ما اتأكدش من الإدارة. أكّده دلوقتي بعد التواصل معاه على واتساب.`
+            : `حساب السائق ${driver.full_name} (${driver.phone}) لازم يتأكد من الإدارة خلال 24 ساعة من تسجيله، والمهلة قربت تخلص.`,
+          dedupeKey: `driver_confirmation:${driver.id}:${overdue ? 'overdue' : 'soon'}:admin:${admin.id}`,
+          awaitPush: true,
+          extra: { driver_id: driver.id },
+        });
+        reminded += 1;
+      }
+    }
+    return { reminded };
+  }
+
+  return {
+    dueFor, safeNotify, reopenIfSettled,
+    runCommissionEnforcement, runDriverConfirmationReminders,
+  };
+}
+
+function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmin, notifier }) {
+  const router = express.Router();
+  const runTx = typeof tx === 'function' ? tx : async (fn) => fn(null);
+  const service = createCommissionService({ query, one, many, tx, notifier });
+  const { dueFor, safeNotify } = service;
 
   router.get('/driver/commission', requireAuth, async (req, res) => {
     if (req.user.role !== 'driver' && !req.user.is_driver) {
@@ -196,12 +551,15 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
       return res.status(400).json({ error: 'ارفع صورة التحويل (PNG أو JPG أو WebP صغيرة)' });
     }
     const summary = await dueFor(req.user.id);
-    if (summary.due_cents <= 0) {
+    if (summary.enforcement.status === 'permanent') {
+      return res.status(403).json({ error: 'حسابك مغلق نهائيًا ومحظور من المنصة' });
+    }
+    if (summary.payable_cents <= 0) {
       return res.status(400).json({ error: 'مفيش قيمة مستحقة عليك للمنصة دلوقتي' });
     }
-    if (amountCents > summary.due_cents) {
+    if (amountCents > summary.payable_cents) {
       return res.status(400).json({
-        error: `المبلغ أكبر من المستحق عليك (${summary.due.toFixed(2)} جنيه)`,
+        error: `المبلغ أكبر من المستحق عليك (${summary.payable.toFixed(2)} جنيه)`,
       });
     }
     let row;
@@ -299,6 +657,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
         dedupeKey: `commission_payment:${id}:${status}:driver`,
         extra: { commission_payment_id: id },
       });
+      if (status === 'approved') await service.reopenIfSettled(result.payment.driver_id);
     }
     return res.json({
       ok: true, already_processed: Boolean(result.already),
@@ -318,6 +677,11 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
               u.vehicle_model, u.vehicle_color, u.plate_number, u.vehicle_confirmed_at,
               u.driver_verification_status, u.driver_admin_confirmed_at,
               u.driver_admin_confirmation_note,
+              ce.status AS commission_enforcement_status,
+              ce.warning_count AS commission_warning_count,
+              ce.closure_count AS commission_closure_count,
+              ce.fine_cents AS commission_fine_cents,
+              ce.oldest_unpaid_at AS commission_oldest_unpaid_at,
               (SELECT COUNT(*)::int FROM rides r WHERE r.rider_id = u.id) AS rider_rides,
               (SELECT COUNT(*)::int FROM rides r
                 WHERE r.driver_id = u.id AND r.status = 'completed') AS completed_driver_rides,
@@ -327,6 +691,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
               COALESCE((SELECT SUM(amount_cents) FROM commission_payments p
                 WHERE p.driver_id = u.id AND p.status = 'approved'), 0)::bigint AS commission_paid_cents
          FROM users u
+         LEFT JOIN commission_enforcement ce ON ce.driver_id = u.id
         WHERE ${driverFilter}
           AND ($1 = '' OR u.full_name ILIKE '%' || $1 || '%'
                OR u.phone ILIKE '%' || $1 || '%'
@@ -343,6 +708,19 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
         commission_due: egp(Math.max(0,
           Number(u.commission_cents || 0) - Number(u.commission_paid_cents || 0))),
         whatsapp_url: `https://wa.me/2${normalizePhone(u.phone)}`,
+        driver_confirmation_deadline: kind === 'drivers'
+          ? new Date(new Date(u.created_at).getTime() + 24 * 60 * 60 * 1000).toISOString()
+          : null,
+        driver_confirmation_overdue: kind === 'drivers' && !u.driver_admin_confirmed_at
+          && Date.now() >= new Date(u.created_at).getTime() + 24 * 60 * 60 * 1000,
+        commission_enforcement: {
+          status: u.commission_enforcement_status || 'active',
+          warning_count: Number(u.commission_warning_count || 0),
+          closure_count: Number(u.commission_closure_count || 0),
+          fine_cents: Number(u.commission_fine_cents || 0),
+          fine: egp(u.commission_fine_cents || 0),
+          oldest_unpaid_at: u.commission_oldest_unpaid_at || null,
+        },
       })),
     });
   });
@@ -381,7 +759,31 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
   return router;
 }
 
+function startCommissionEnforcementScheduler(deps, { intervalMs = 5 * 60 * 1000 } = {}) {
+  const service = createCommissionService(deps);
+  let running = false;
+  async function run() {
+    if (running) return;
+    running = true;
+    try {
+      await service.runCommissionEnforcement();
+      await service.runDriverConfirmationReminders();
+    } catch (err) {
+      console.error('Commission enforcement failed:', err.message);
+    } finally { running = false; }
+  }
+  const initial = setTimeout(run, 1000);
+  if (typeof initial.unref === 'function') initial.unref();
+  const timer = setInterval(run, intervalMs);
+  if (typeof timer.unref === 'function') timer.unref();
+  return { run, stop: () => { clearTimeout(initial); clearInterval(timer); } };
+}
+
 module.exports = {
   COMMISSION_PERCENT, DESTINATIONS, TRANSFER_METHODS,
-  SCHEMA_SQL, ensureCommissionSchema, createCommissionRouter,
+  OVERDUE_AFTER_MS, WARNING_OFFSETS_MS, REOPEN_FINE_CENTS,
+  MAX_CLOSURES_BEFORE_PERMANENT_BAN,
+  normalizeIdentityName, normalizePlate, findCommissionBan,
+  SCHEMA_SQL, ensureCommissionSchema, createCommissionService,
+  createCommissionRouter, startCommissionEnforcementScheduler,
 };

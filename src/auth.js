@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { OtpError } = require('./otp');
 const { verificationState } = require('./verification');
+const { findCommissionBan } = require('./commission-payments');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -151,6 +152,10 @@ function createAuthRouter({
       return res.status(400).json({ error: 'نوع الحساب مش صحيح' });
     }
 
+    const ban = await findCommissionBan(one, { fullName: full_name, phone, email });
+    if (ban) {
+      return res.status(403).json({ error: 'الاسم أو البيانات دي محظورة تمامًا من منصة Sikka' });
+    }
     const byPhone = await one('SELECT * FROM users WHERE phone = $1', [phone]);
     const byEmail = await one('SELECT * FROM users WHERE lower(email) = $1', [email]);
 

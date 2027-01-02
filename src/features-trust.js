@@ -1,5 +1,6 @@
 const express = require('express');
 const { normalizePhone } = require('./auth');
+const { findCommissionBan } = require('./commission-payments');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 const ACTIVE_RIDE_STATUSES = ['accepted', 'arrived', 'started'];
@@ -220,6 +221,9 @@ function createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, no
       return res.status(400).json({ error: 'ملاحظة المستندات طويلة أو مش صحيحة' });
     }
 
+    if (await findCommissionBan(one, { plateNumber: vehiclePlate })) {
+      return res.status(403).json({ error: 'لوحة السيارة دي محظورة تمامًا من منصة Sikka' });
+    }
     const verification = await tx(async (client) => {
       const saved = await one(
         `INSERT INTO driver_verifications (

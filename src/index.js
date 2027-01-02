@@ -24,7 +24,7 @@ const { NOTIFICATION_BADGE_PNG } = require('./notification-badge');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
-const { createCommissionRouter, ensureCommissionSchema } = require('./commission-payments');
+const { createCommissionRouter, ensureCommissionSchema, startCommissionEnforcementScheduler } = require('./commission-payments');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) throw new Error('JWT_SECRET مش موجود في ملف .env');
@@ -458,6 +458,30 @@ async function requireAuth(req, res, next) {
     }
     if (!(await sessionService.verifyAccessSession(payload))) {
       return res.status(401).json({ error: 'الجلسة اتلغت، سجل دخولك تاني' });
+    }
+    if (user.role !== 'admin' && (user.role === 'driver' || user.is_driver)) {
+      const enforcement = await one(
+        'SELECT status FROM commission_enforcement WHERE driver_id = $1', [user.id],
+      ).catch(() => null);
+      if (enforcement?.status === 'permanent') {
+        return res.status(403).json({ error: 'حسابك مغلق نهائيًا ومحظور من المنصة' });
+      }
+      if (enforcement?.status === 'closed') {
+        const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];
+        const allowed = [
+          '/api/driver/commission',
+          '/api/driver/commission/payments',
+          '/api/auth/me',
+          '/api/account/notifications',
+          '/api/account/notifications/read-all',
+        ];
+        if (!allowed.includes(pathOnly) && !/^\/api\/account\/notifications\/\d+\/read$/.test(pathOnly)) {
+          return res.status(403).json({
+            error: 'حسابك مغلق لعدم تحويل عمولة المنصة. ادفع غرامة 50 جنيه + الأموال غير المحولة من كارت العمولة عشان يتشغل تاني.',
+            commission_closed: true,
+          });
+        }
+      }
     }
     req.user = { id: user.id, role: user.role };
     req.dbUser = user;
@@ -1979,6 +2003,7 @@ async function start() {
   await ensureGrowthSchema({ query });
   await ensureExpansionSchema({ query });
   await ensureCommissionSchema({ query });
+  startCommissionEnforcementScheduler({ query, one, many, tx, notifier });
   const server = app.listen(PORT, () => console.log(`سكة شغالة على http://localhost:${PORT}`));
   // عند نشر إصدار جديد يصل Push لكل المشتركين حتى لو التطبيق مغلق،
   // من غير تعطيل بدء السيرفر أو health check أثناء الإرسال.

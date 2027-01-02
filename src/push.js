@@ -270,6 +270,16 @@ const PUSH_TEXT_BY_TYPE = {
   rental_offer_accepted: 'تم قبول عرض تأجير العربية',
   rental_cancelled: 'طلب تأجير العربية اتلغى',
   rental_completed: 'طلب تأجير العربية خلص',
+  commission_payment_pending: 'وصل تحويل عمولة جديد محتاج مراجعة الإدارة',
+  commission_payment_approved: 'اتعتمد تحويل عمولة المنصة بتاعك',
+  commission_payment_rejected: 'اترفض تحويل عمولة المنصة، راجع الإدارة',
+  commission_overdue_warning: 'إنذار: حوّل عمولة المنصة المستحقة فورًا قبل إغلاق حسابك',
+  commission_account_closed: 'اتغلق حسابك لعدم تحويل عمولة المنصة، ادفع الغرامة والمستحق لتشغيله',
+  commission_permanent_ban: 'اتغلق حسابك نهائيًا واتحظرت بياناتك ولوحة سيارتك من المنصة',
+  commission_account_reopened: 'اتفتح حسابك تاني بعد دفع الغرامة وعمولة المنصة',
+  driver_admin_confirmed: 'الإدارة أكدت حسابك كسائق يدويًا',
+  driver_confirmation_due_soon: 'حساب سائق لازم يتأكد من الإدارة خلال 24 ساعة والمهلة قربت تخلص',
+  driver_confirmation_overdue: 'عدّت 24 ساعة وحساب سائق لسه ما اتأكدش من الإدارة',
 };
 
 function createPushService({

@@ -910,6 +910,89 @@ async function loadAdminCommissionTransfers() {
 }
 window.loadAdminCommissionTransfers = loadAdminCommissionTransfers;
 
+function adminAccountDetails(account, kind) {
+  const isDriver = kind === 'drivers';
+  const enforcement = account.commission_enforcement || {};
+  const enforcementText = {
+    active: 'شغال', warning: `إنذارات عمولة: ${enforcement.warning_count || 0} من 3`,
+    closed: 'مغلق لعدم تحويل العمولة', permanent: 'مغلق نهائيًا ومحظور',
+  }[enforcement.status] || enforcement.status || 'شغال';
+  return [
+    ['نوع الحساب', isDriver ? 'سائق' : 'راكب'],
+    ['رقم الحساب', account.id],
+    ['الاسم', account.full_name],
+    ['الموبايل', account.phone],
+    ['الإيميل', account.email || '—'],
+    ['حالة الحساب', account.is_active ? 'شغال' : 'متوقف'],
+    ['تأكيد الموبايل', account.phone_verified ? 'مؤكد' : 'غير مؤكد'],
+    ['تأكيد الإيميل', account.email_verified ? 'مؤكد' : 'غير مؤكد'],
+    ['تاريخ التسجيل', adminRideDate(account.created_at)],
+    ...(isDriver ? [
+      ['موديل العربية', account.vehicle_model || '—'],
+      ['لون العربية', account.vehicle_color || '—'],
+      ['رقم اللوحة', account.plate_number || '—'],
+      ['تأكيد العربية', account.vehicle_confirmed_at ? adminRideDate(account.vehicle_confirmed_at) : 'لسه'],
+      ['مشاوير مكتملة', account.completed_driver_rides || 0],
+      ['مستحق عمولة المنصة', `${Number(account.commission_due || 0).toFixed(2)} جنيه`],
+      ['حالة عمولة المنصة', enforcementText],
+      ['مرات إغلاق الحساب', enforcement.closure_count || 0],
+      ['غرامة إعادة التشغيل', `${Number(enforcement.fine || 0).toFixed(2)} جنيه`],
+      ['تأكيد الإدارة', account.driver_admin_confirmed_at
+        ? `مؤكد يدويًا ${adminRideDate(account.driver_admin_confirmed_at)}`
+        : 'لسه ما اتأكدش يدويًا'],
+      ['مهلة تأكيد الإدارة', account.driver_confirmation_deadline
+        ? `خلال 24 ساعة — آخر موعد ${adminRideDate(account.driver_confirmation_deadline)}${account.driver_confirmation_overdue ? ' (المهلة عدّت)' : ''}`
+        : 'خلال 24 ساعة'],
+      ['ملحوظة التأكيد', account.driver_admin_confirmation_note || '—'],
+    ] : [
+      ['رحلات الراكب', account.rider_rides || 0],
+    ]),
+  ];
+}
+window.adminAccountDetails = adminAccountDetails;
+
+function adminAccountReceiptHtml(account, kind, pdf) {
+  const rows = adminAccountDetails(account, kind).map(([label, value]) =>
+    `<div class="row"><span>${adminEscapeHtml(label)}</span><strong>${adminEscapeHtml(value ?? '—')}</strong></div>`).join('');
+  return `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>بيانات حساب ${kind === 'drivers' ? 'سائق' : 'راكب'} #${adminEscapeHtml(account.id)}${pdf ? ' PDF' : ''}</title>
+<style>
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body { width: 80mm; margin: 0; padding: 4mm 3mm; background: #fff; color: #000;
+    font-family: Arial, sans-serif; font-size: 13px; line-height: 1.55; }
+  h1 { margin: 0; text-align: center; font-size: 20px; }
+  .sub { text-align: center; margin: 2px 0 8px; font-size: 12px; }
+  .line { border-top: 2px dashed #000; margin: 8px 0; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0;
+    border-bottom: 1px dotted #000; overflow-wrap: anywhere; }
+  .row span { flex: 0 0 38%; } .row strong { flex: 1; text-align: left; }
+  .thanks { text-align: center; margin-top: 10px; font-weight: 700; }
+  @media print { body { width: 80mm; } }
+</style></head><body>
+  <h1>Sikka Safe Speed</h1>
+  <p class="sub">بيانات حساب ${kind === 'drivers' ? 'سائق' : 'راكب'} #${adminEscapeHtml(account.id)}</p>
+  <div class="line"></div>${rows}<div class="line"></div>
+  <p class="thanks">شكرًا لاستخدامك سكة</p>
+  <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},150);});<\/script>
+</body></html>`;
+}
+window.adminAccountReceiptHtml = adminAccountReceiptHtml;
+
+function printAdminAccount(account, kind, pdf) {
+  const win = window.open('', '_blank', 'width=420,height=720');
+  if (!win) { alert('اسمح بالنوافذ المنبثقة عشان تقدر تطبع بيانات الحساب.'); return; }
+  win.document.open();
+  win.document.write(adminAccountReceiptHtml(account, kind, pdf));
+  win.document.close();
+  win.focus();
+  if (pdf && typeof window.showToast === 'function') {
+    window.showToast('اختار «حفظ كـ PDF» من نافذة الطباعة');
+  }
+}
+window.printAdminAccount = printAdminAccount;
+
 async function loadAdminAccounts(kind) {
   if (window.currentUser?.role !== 'admin') return;
   adminAccountsKind = kind === 'drivers' ? 'drivers' : 'riders';
@@ -919,7 +1002,7 @@ async function loadAdminAccounts(kind) {
   });
   const hint = document.getElementById('adminAccountsHint');
   if (hint) hint.textContent = adminAccountsKind === 'drivers'
-    ? 'حسابات السائقين: تواصل مع السائق على واتساب الأول، وبعدين أكّد حسابه يدويًا من هنا.'
+    ? 'حسابات السائقين: أكّد حساب السائق من الإدارة خلال 24 ساعة من تسجيله، بعد التواصل معاه على واتساب الأول.'
     : 'حسابات الركاب المسجلين في المنصة.';
   const list = document.getElementById('adminAccountsList');
   if (!list) return;
@@ -954,13 +1037,27 @@ async function loadAdminAccounts(kind) {
         adminAccountsKind === 'drivers'
           ? (account.driver_admin_confirmed_at
             ? `مؤكد يدويًا من الإدارة ${adminRideDate(account.driver_admin_confirmed_at)}`
-            : 'لسه ما اتأكدش يدويًا من الإدارة')
+            : `لازم يتأكد من الإدارة خلال 24 ساعة — آخر موعد ${adminRideDate(account.driver_confirmation_deadline)}${account.driver_confirmation_overdue ? ' • المهلة عدّت' : ''}`)
+          : '',
+        adminAccountsKind === 'drivers' && account.commission_enforcement?.status !== 'active'
+          ? `حالة العمولة: ${account.commission_enforcement.status} • إنذارات ${account.commission_enforcement.warning_count || 0}/3 • إغلاقات ${account.commission_enforcement.closure_count || 0}/3`
           : '',
       ].filter(Boolean).join(' • ');
       card.append(title, meta);
-      if (adminAccountsKind === 'drivers') {
+      {
         const actions = document.createElement('div');
         actions.className = 'admin-completed-ride-actions';
+        const printBtn = document.createElement('button');
+        printBtn.type = 'button';
+        printBtn.className = 'btn-primary small';
+        printBtn.textContent = 'طباعة حرارية';
+        printBtn.addEventListener('click', () => printAdminAccount(account, adminAccountsKind, false));
+        const pdfBtn = document.createElement('button');
+        pdfBtn.type = 'button';
+        pdfBtn.className = 'btn-outline small';
+        pdfBtn.textContent = 'طباعة حرارية PDF';
+        pdfBtn.addEventListener('click', () => printAdminAccount(account, adminAccountsKind, true));
+        actions.append(printBtn, pdfBtn);
         const whatsapp = document.createElement('a');
         whatsapp.className = 'btn-outline small';
         whatsapp.href = account.whatsapp_url;
@@ -988,7 +1085,7 @@ async function loadAdminAccounts(kind) {
             confirmBtn.disabled = false;
           }
         });
-        actions.append(whatsapp, confirmBtn);
+        if (adminAccountsKind === 'drivers') actions.append(whatsapp, confirmBtn);
         card.appendChild(actions);
       }
       list.appendChild(card);
