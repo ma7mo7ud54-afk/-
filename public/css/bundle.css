@@ -5699,3 +5699,43 @@ body[data-sikka-role="rider"] .home-hero-rider{
 @media (max-width:560px){
   .sikka-data-card{padding:20px!important;border-radius:28px!important}
 }
+
+/* v89: أقسام تطبيق طبيعية بدل كروت جوه كروت.
+   القسم نفسه جزء من الشاشة بخط فاصل خفيف، والمحتوى اللي جواه
+   صفوف/عناصر مباشرة من غير حدود وظلال متداخلة. كارت البيانات
+   الكحلي وكارت الترحيب يفضلوا قسمين مميزين بلونهم بس من غير ظل. */
+body{background:#f6f8fc}
+.card,.home-card,.captain-card,.growth-card,.exp-card,
+.simple-group-card,.feat-subsection,.driver-earnings-card{
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+.card,.home-card{padding:20px 2px}
+.home-main,.home-dashboard{gap:0}
+.home-dashboard>.home-card,.home-main>.card{border-top:1px solid var(--line)}
+.home-welcome-card{border-radius:24px;box-shadow:none}
+.sikka-data-card{border-radius:24px!important;box-shadow:none!important}
+.sikka-data-card .acct-vehicle,.sikka-data-card .acct-subform,
+.sikka-data-card .home-profile-verify,.sikka-data-card .driver-terms,
+.sikka-data-card .acct-code-form{
+  border:0!important;border-radius:0;background:transparent!important;
+  padding:4px 0;
+}
+.home-service{background:transparent;border:0;box-shadow:none}
+.home-service:hover{box-shadow:none}
+.home-history-item{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px}
+.home-history-empty,.history-empty{background:transparent;border:0;border-radius:0}
+.commission-card{border:0}
+.commission-wallet{background:transparent;border:0;border-radius:0;padding:8px 4px}
+.commission-wallet img{width:58px;height:58px}
+/* شعارات طرق التحويل الثمانية: مستطيلات صغيرة على سطرين (4+4)
+   على الموبايل والديسكتوب، من غير ما تكبر وتزحم الشاشة. */
+.commission-method-logos{grid-template-columns:repeat(4,1fr);gap:7px}
+.commission-method-logo{min-height:48px;padding:6px 8px;border-radius:11px;box-shadow:none}
+.commission-method-logo img{height:36px}
+@media (max-width:560px){
+  .card,.home-card{padding:18px 2px}
+  .commission-wallet img{width:52px;height:52px}
+  .commission-method-logos{grid-template-columns:repeat(4,1fr);gap:6px}
+  .commission-method-logo{min-height:44px;padding:5px 6px;border-radius:10px}
+  .commission-method-logo img{height:32px}
+}
