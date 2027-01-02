@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=104" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=104" />
+  <link rel="preload" as="style" href="css/bundle.css?v=105" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=105" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=104" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=105" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=104"></script>
+  <script src="js/session-bootstrap.js?v=105"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -107,13 +107,13 @@
         <img class="whatsapp-share-icon" src="data:image/webp;base64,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" alt="" width="128" height="128" decoding="async" />
       </button>
       <button type="button" data-share-platform="facebook" aria-label="مشاركة عبر فيسبوك" title="مشاركة عبر فيسبوك">
-        <svg viewBox="0 0 24 24"><path d="M14.5 20v-6h2.4l.4-3h-2.8V9.1c0-.9.3-1.5 1.6-1.5h1.4V4.9c-.3 0-1.2-.1-2.2-.1-2.2 0-3.8 1.4-3.8 3.9V11H9v3h2.5v6Z"/></svg>
+        <svg class="brand-share-icon facebook-brand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.5 21v-7h2.35l.35-2.75H13.5V9.5c0-.8.22-1.34 1.37-1.34h1.47V5.7c-.25-.03-1.12-.11-2.13-.11-2.11 0-3.56 1.29-3.56 3.66v2H8.3V14h2.35v7Z"/></svg>
       </button>
       <button type="button" data-share-platform="telegram" aria-label="مشاركة عبر تيليجرام" title="مشاركة عبر تيليجرام">
-        <svg viewBox="0 0 24 24"><path d="M21 4.5 3.8 11.2c-.7.3-.7 1.3.1 1.6l4.3 1.3 1.7 5.2c.2.7 1.1.9 1.6.3l2.4-2.3 4.4 3.2c.6.4 1.5.1 1.7-.6l2.5-13.6c.2-.9-.7-1.6-1.5-1.2Z"/><path d="m8.2 14.1 9.6-6.1-7.6 7"/></svg>
+        <svg class="brand-share-icon telegram-brand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="telegramGradientDrawer" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse"><stop stop-color="#37AEE2"/><stop offset="1" stop-color="#1E96C8"/></linearGradient></defs><circle cx="12" cy="12" r="12" fill="url(#telegramGradientDrawer)"/><path fill="#fff" d="M18.55 5.25 4.9 10.48c-.9.35-.87 1.48.05 1.78l3.5 1.12 1.35 4.2c.18.56.92.75 1.37.32l1.95-1.82 3.63 2.68c.52.38 1.27.11 1.42-.53l2.27-11.9c.15-.78-.61-1.38-1.34-1.08Z"/><path fill="#C8E6F5" d="m9.2 13.68 7.72-5.2-6.12 6.08-.25 2.47Z"/></svg>
       </button>
       <button type="button" data-share-platform="copy" aria-label="نسخ رابط المنصة" title="نسخ رابط المنصة">
-        <svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 1 0-5.7-5.7L11.7 6.9"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 5.7 5.7l1.6-1.6"/></svg>
+        <svg class="brand-share-icon link-brand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="linkGradientDrawer" x1="4" y1="3" x2="20" y2="21" gradientUnits="userSpaceOnUse"><stop stop-color="#123B73"/><stop offset="1" stop-color="#D90429"/></linearGradient></defs><circle cx="12" cy="12" r="12" fill="url(#linkGradientDrawer)"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l2.2-2.2a3.6 3.6 0 1 0-5.1-5.1l-1.1 1.1"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-2.2 2.2a3.6 3.6 0 1 0 5.1 5.1l1.1-1.1"/></g></svg>
       </button>
     </div>
     <p class="drawer-foot">Sikka <span>Safe Speed</span></p>
@@ -987,7 +987,7 @@
         <p class="success" id="changePasswordInfo"></p>
         <button type="submit" class="btn-primary full">تغيير كلمة المرور</button>
       </form>
-      <button class="btn-outline full" id="settingsLogoutBtn" type="button" style="margin-top:14px;">تسجيل الخروج</button>
+      <button class="btn-outline full logout-action" id="settingsLogoutBtn" type="button" style="margin-top:14px;"><span class="logout-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span>تسجيل الخروج</span></button>
     </section>
 
     <!-- الشكاوى والدعم -->
@@ -1091,12 +1091,12 @@
       <p id="accountLockMessage"></p>
       <p id="accountLockMeta" class="account-lock-meta"></p>
       <button type="button" id="accountLockContactBtn" class="btn-primary full">التواصل مع الإدارة</button>
-      <button type="button" id="accountLockLogoutBtn" class="btn-outline full">الخروج من المنصة</button>
+      <button type="button" id="accountLockLogoutBtn" class="btn-outline full logout-action"><span class="logout-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span>الخروج من المنصة</span></button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=104"></script>
-  <script defer src="js/success-check.js?v=104"></script>
-  <script defer src="js/notification-sound.js?v=104"></script>
-  <script defer src="js/app.js?v=104"></script>
+  <script defer src="js/pwa.js?v=105"></script>
+  <script defer src="js/success-check.js?v=105"></script>
+  <script defer src="js/notification-sound.js?v=105"></script>
+  <script defer src="js/app.js?v=105"></script>
 </body>
 </html>

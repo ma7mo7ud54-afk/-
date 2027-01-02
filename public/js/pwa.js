@@ -259,6 +259,8 @@
   var pushBusy = false;
   var pushOperation = null;
   var pushOperationSilent = false;
+  var pushSubscribed = null;
+  var pushRefreshSequence = 0;
 
   function pushSupported() {
     return Boolean(
@@ -412,6 +414,23 @@
       .catch(function () { return null; });
   }
 
+  function requestNotificationPermission() {
+    // بعض المتصفحات القديمة بترجع undefined وبتستخدم callback بدل Promise.
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var done = function (permission) {
+        if (!settled) { settled = true; resolve(permission); }
+      };
+      try {
+        var result = window.Notification.requestPermission(done);
+        if (result && typeof result.then === 'function') result.then(done, reject);
+        else if (window.Notification.permission !== 'default') done(window.Notification.permission);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
   function enablePush() {
     if (!pushSupported()) {
       toast('المتصفح ده مش بيدعم إشعارات Web Push. على iPhone لازم تثبّت Sikka على الشاشة الرئيسية الأول.');
@@ -437,7 +456,7 @@
     }
     pushBusy = true;
     refreshPushButton();
-    pushOperation = window.Notification.requestPermission()
+    pushOperation = requestNotificationPermission()
       .then(function (permission) {
         if (permission !== 'granted') {
           throw new Error(permission === 'denied' ? 'denied' : 'dismissed');
@@ -447,6 +466,7 @@
       .then(function (results) { return subscribePush(results[0], results[1]); })
       .then(function (subscription) { return saveSubscription(subscription); })
       .then(function () {
+        pushSubscribed = true;
         toast('تمام، إشعارات Sikka اتفعّلت على الجهاز ده 🔔');
         return { enabled: true };
       })
@@ -459,6 +479,8 @@
           toast('الإشعارات لسه مش مفعّلة على السيرفر، هنشغّلها قريبًا.');
         } else if (error && error.status === 401) {
           toast('جلستك انتهت، سجّل دخولك تاني وفعّل الإشعارات.');
+        } else if (error && error.name === 'NotAllowedError') {
+          toast('المتصفح منع طلب الإشعارات. دوس الزر تاني واسمح بالإشعارات لما يظهر الطلب.');
         } else {
           toast('معرفناش نفعّل الإشعارات دلوقتي. اتأكد من النت وحاول تاني.');
         }
@@ -488,6 +510,7 @@
           .then(function () { return subscription.unsubscribe(); });
       })
       .then(function () {
+        pushSubscribed = false;
         toast('إشعارات Sikka اتقفلت على الجهاز ده.');
         return { enabled: false };
       })
@@ -531,9 +554,12 @@
       btn.textContent = 'جاري التنفيذ...';
       return;
     }
+    var refreshSequence = ++pushRefreshSequence;
     currentSubscription().then(function (subscription) {
-      if (!btn.isConnected || pushBusy) return;
-      if (subscription && window.Notification.permission === 'granted') {
+      if (!btn.isConnected || pushBusy || refreshSequence !== pushRefreshSequence) return;
+      pushSubscribed = Boolean(subscription && window.Notification.permission === 'granted');
+      btn.setAttribute('data-push-subscribed', pushSubscribed ? 'true' : 'false');
+      if (pushSubscribed) {
         btn.textContent = '🔔 إشعارات Sikka مفعّلة — دوس للإيقاف';
         btn.setAttribute('aria-pressed', 'true');
         if (hint) hint.textContent = 'هنبعتلك تنبيهات الرحلات والرسائل بس.';
@@ -558,17 +584,8 @@
     btn.textContent = '🔔 فعّل إشعارات Sikka';
     btn.addEventListener('click', function () {
       if (pushBusy || pushOperation) return;
-      pushBusy = true;
-      btn.disabled = true;
-      btn.textContent = 'جاري التنفيذ...';
-      currentSubscription().then(function (subscription) {
-        pushBusy = false;
-        if (subscription && window.Notification.permission === 'granted') disablePush();
-        else enablePush();
-      }).catch(function () {
-        pushBusy = false;
-        enablePush();
-      });
+      if (pushSubscribed && window.Notification.permission === 'granted') disablePush();
+      else enablePush();
     });
     var hint = document.createElement('small');
     hint.className = 'sikka-push-hint';
@@ -591,7 +608,7 @@
     pushOperation = Promise.all([serviceWorkerReady(), fetchVapidPublicKey()])
       .then(function (results) { return subscribePush(results[0], results[1]); })
       .then(saveSubscription)
-      .then(function () { return { enabled: true }; })
+      .then(function () { pushSubscribed = true; return { enabled: true }; })
       .catch(function () { return { enabled: false }; })
       .then(function (result) {
         pushOperation = null;
@@ -620,7 +637,7 @@
   /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
      لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
      وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
-  var CURRENT_UPDATE_VERSION = 'v104';
+  var CURRENT_UPDATE_VERSION = 'v105';
   function requestUpdateInfo(worker) {
     return new Promise(function (resolve) {
       var fallback = {

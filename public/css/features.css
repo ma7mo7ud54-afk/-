@@ -1438,6 +1438,39 @@
 
 .acct-logout:active { transform: scale(.99); }
 
+.logout-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.logout-icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(217, 4, 41, .12);
+  color: currentColor;
+}
+
+.acct-logout .logout-icon {
+  background: rgba(255, 255, 255, .16);
+}
+
+.logout-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: scaleX(-1);
+}
+
 /* Profile photo inside the existing drawer avatar slot. */
 #drawerAvatar img {
   width: 100%;

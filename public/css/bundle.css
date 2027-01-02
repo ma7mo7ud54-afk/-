@@ -2550,7 +2550,10 @@ html[data-expansion-theme="dark"] .exp-calc-net { color: #ff8fab; }
   width: 21px; height: 21px; flex: none; display: block;
   fill: currentColor; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .18));
 }
-img.exp-share-icon.whatsapp-share-icon { width: 24px; height: 24px; object-fit: contain; }
+img.exp-share-icon.whatsapp-share-icon { width: 28px; height: 28px; object-fit: contain; }
+.exp-share-icon.facebook-brand-icon,
+.exp-share-icon.telegram-brand-icon,
+.exp-share-icon.link-brand-icon { width: 28px; height: 28px; }
 .exp-share-icon-copy {
   fill: none; stroke: currentColor; stroke-width: 2;
   stroke-linecap: round; stroke-linejoin: round; filter: none;
@@ -4096,6 +4099,39 @@ img.exp-share-icon.whatsapp-share-icon { width: 24px; height: 24px; object-fit: 
 
 .acct-logout:active { transform: scale(.99); }
 
+.logout-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.logout-icon {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(217, 4, 41, .12);
+  color: currentColor;
+}
+
+.acct-logout .logout-icon {
+  background: rgba(255, 255, 255, .16);
+}
+
+.logout-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: scaleX(-1);
+}
+
 /* Profile photo inside the existing drawer avatar slot. */
 #drawerAvatar img {
   width: 100%;
@@ -5567,7 +5603,11 @@ body.sikka-drawer-open .admin-contact-bubble,
 body.sikka-drawer-open .sikka-bottom-nav { visibility: hidden; pointer-events: none; }
 
 /* أيقونة واتساب اللي بعتها المستخدم لأزرار المشاركة/التواصل */
-.drawer-social .whatsapp-share-icon{width:31px;height:31px;object-fit:contain;display:block;filter:drop-shadow(0 2px 5px rgba(37,211,102,.35))}
+/* أيقونات مشاركة أصلية بألوان كل منصة: واتساب وفيسبوك وتليجرام والرابط */
+.drawer-social button{padding:0;overflow:hidden;background:#fff;border-color:rgba(255,255,255,.35);box-shadow:0 8px 20px rgba(0,0,0,.28)}
+.drawer-social button:hover{background:#fff}
+.drawer-social .whatsapp-share-icon{width:38px;height:38px;object-fit:contain;display:block;filter:drop-shadow(0 2px 5px rgba(37,211,102,.35))}
+.drawer-social .brand-share-icon{width:50px;height:50px;display:block;fill:none;stroke:none}
 
 /* أيقونة الحقائب جنب السيارة في زر بين المدن بالرئيسية */
 .home-service-icon.home-service-icon-intercity{width:78px;display:flex;align-items:center;justify-content:center;gap:2px;padding:0 5px}
