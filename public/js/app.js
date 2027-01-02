@@ -857,10 +857,10 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=77',
-  'js/rides.js?v=77', 'js/driver.js?v=77', 'js/admin.js?v=77', 'js/drawer.js?v=77',
-  'js/features.js?v=77', 'js/growth.js?v=77', 'js/expansion.js?v=77',
-  'js/home-dashboard.js?v=77', 'js/simple-ui.js?v=77', 'js/notification-sound.js?v=77',
+  'js/leaflet.js?v=78',
+  'js/rides.js?v=78', 'js/driver.js?v=78', 'js/admin.js?v=78', 'js/drawer.js?v=78',
+  'js/features.js?v=78', 'js/growth.js?v=78', 'js/expansion.js?v=78',
+  'js/home-dashboard.js?v=78', 'js/simple-ui.js?v=78', 'js/notification-sound.js?v=78',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

@@ -4322,6 +4322,40 @@ img.exp-share-icon.whatsapp-share-icon { width: 24px; height: 24px; object-fit: 
 .home-profile-types label{display:flex;align-items:center;gap:6px}
 .home-profile-verify,.home-profile-driver{margin-top:12px}
 .home-profile-verify>summary,.home-profile-driver>summary{cursor:pointer;font-weight:800;color:var(--red-dark,#a30d24);padding:8px 0}
+/* كارت بيانات الرئيسية أبيض، فلا يرث ألوان نماذج المزايا الداكنة:
+   العناوين كحلية والحقول فاتحة بنص داكن واضح على الموبايل. */
+.home-profile-card{color:#12233d;color-scheme:light}
+.home-profile-card h4{color:#0a1f3d}
+.home-profile-card .feat-form label,
+.home-profile-card .home-profile-types label,
+.home-profile-card .acct-plate-photo{color:#12233d}
+.home-profile-card .feat-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.home-profile-card .feat-form select,
+.home-profile-card .feat-form textarea{
+  background:#fff;
+  color:#12233d;
+  border-color:#c7d3e6;
+  caret-color:#a50320;
+  box-shadow:inset 0 1px 2px rgba(10,31,61,.04);
+}
+.home-profile-card .feat-form input::placeholder,
+.home-profile-card .feat-form textarea::placeholder{color:#718096;opacity:1}
+.home-profile-card .feat-form select option{background:#fff;color:#12233d}
+.home-profile-card .feat-form input[type="checkbox"],
+.home-profile-card .feat-form input[type="radio"]{accent-color:#d90429}
+.home-profile-card .home-profile-photo small,
+.home-profile-card .acct-plate-photo small{color:#5f6f86;opacity:1}
+.home-profile-card .feat-btn:not(.feat-btn-primary){
+  background:#fff1f3;
+  color:#a50320;
+  border-color:rgba(217,4,41,.38);
+}
+.home-profile-card .feat-btn:not(.feat-btn-primary):hover,
+.home-profile-card .feat-btn:not(.feat-btn-primary):focus-visible{
+  background:#ffe4ea;
+  color:#7f0218;
+  border-color:#d90429;
+}
 
 /* ===== simple-ui.css ===== */
 /* Sikka simple UI — loaded immediately so controls never fall back to the
