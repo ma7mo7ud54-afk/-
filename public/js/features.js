@@ -3055,7 +3055,7 @@
         <button class="feat-back" id="acctBack" type="button" aria-label="رجوع">→</button>
         <div class="feat-hero-text">
           <span class="feat-eyebrow">Sikka Safe Speed</span>
-          <h2>حسابي</h2>
+          <h2 class="acct-title"><span class="acct-title-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.2" r="3.7"/><path d="M4.8 20c1.2-3.4 3.9-5 7.2-5s6 1.6 7.2 5"/></svg></span><span>حسابي</span></h2>
           <p>بياناتك المحفوظة هنا، ولو عايز تغيّر أي حاجة دوس «تغيير البيانات».</p>
         </div>
         <span id="acctVerifyPill"></span>
@@ -3064,9 +3064,9 @@
       <div id="acctLoadState"></div>
       <nav class="section-chips acct-links" aria-label="وظائف حسابي">
         <button type="button" data-drawer-action="saved" data-role-only="rider">أماكن محفوظة</button>
-        <button type="button" data-drawer-action="notifications">الإشعارات</button>
-        <button type="button" data-drawer-action="safety">الأمان</button>
-        <button type="button" data-acct-scroll="acctComplaintsCard">الشكاوى</button>
+        <button type="button" data-drawer-action="notifications"><span class="acct-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg></span><span>الإشعارات</span></button>
+        <button type="button" data-drawer-action="safety"><span class="acct-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 3l7 3v5c0 4.6-2.9 8-7 10-4.1-2-7-5.4-7-10V6Z"/><path d="m9 12 2 2 4-4"/></svg></span><span>الأمان</span></button>
+        <button type="button" data-acct-scroll="acctComplaintsCard"><span class="acct-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.6-.3-3.7-.8L3 21l1.8-5.8A8.5 8.5 0 1 1 21 11.5Z"/><path d="M12 7.5v5M12 16h.01"/></svg></span><span>الشكاوى</span></button>
       </nav>
 
       <section class="acct-card sikka-data-card acct-profile-card" aria-label="الصورة الشخصية">
