@@ -1364,15 +1364,16 @@ html[data-expansion-theme="dark"] .landing-card-icon{
   .sikka-bottom-nav-icon,.sikka-bottom-nav-center-btn{transition:none}
 }
 
-/* v106: على الهاتف الشريط ملتصق بحواف الشاشة من تحت والجوانب،
-   مع بقاء الشكل الحديث ومساحة أمان داخلية لعناصر التنقل. */
+/* v107: على الهاتف الشريط وأركانه ملتصقين بحواف الشاشة من تحت
+   والجوانب من غير تدوير أو فراغ عند الأركان، مع بقاء الشكل الحديث
+   ومساحة أمان داخلية لعناصر التنقل. */
 @media(max-width:767px){
   .sikka-bottom-nav{
-    left:0;right:0;bottom:0;width:auto;max-width:none;
+    left:0;right:0;bottom:0;width:auto;max-width:none;margin:0;
     transform:none;
     padding:6px calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
     border-right:0;border-bottom:0;border-left:0;
-    border-radius:28px 28px 0 0;
+    border-radius:0;
     box-shadow:0 -14px 38px rgba(10,31,61,.20),0 -3px 12px rgba(10,31,61,.10),inset 0 1px 0 #fff;
     animation-name:sikka-bottom-nav-in-mobile;
   }
