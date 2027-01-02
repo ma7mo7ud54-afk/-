@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { normalizePhone } = require('./auth');
 const { findCommissionBan } = require('./commission-payments');
-const { validNationalId } = require('./profile-completeness');
+const { validNationalId, validCompressedPhoto } = require('./profile-completeness');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 
@@ -32,24 +32,8 @@ function validId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-// صورة لوحة العربية: data URL صورة حقيقية (jpeg/png/webp) بحجم مضغوط،
-// مع فحص بصمة الملف نفسه عشان ما يتخزنش أي محتوى متنكر في صورة.
-const MAX_PLATE_PHOTO_BYTES = 380 * 1024;
-function validPlatePhoto(value) {
-  if (typeof value !== 'string') return null;
-  const match = value.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) return null;
-  let buffer;
-  try { buffer = Buffer.from(match[2], 'base64'); } catch { return null; }
-  if (!buffer.length || buffer.length > MAX_PLATE_PHOTO_BYTES) return null;
-  const kind = match[1];
-  const magicOk =
-    (kind === 'jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) ||
-    (kind === 'png' && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
-    (kind === 'webp' && buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      buffer.subarray(8, 12).toString('ascii') === 'WEBP');
-  return magicOk ? value : null;
-}
+// صورة لوحة العربية/رخصة القيادة: نفس فحص الصورة المضغوطة الحقيقية.
+const validPlatePhoto = validCompressedPhoto;
 
 function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, publicUser, signToken, issueAuth, notifier }) {
   const router = express.Router();
@@ -306,6 +290,16 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       }
       updates.national_id = nationalId;
     }
+    if (req.body?.driving_license_photo_data_url !== undefined) {
+      if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
+        return res.status(403).json({ error: 'صورة رخصة القيادة للسواقين بس، فعّل وضع السائق الأول' });
+      }
+      const licensePhoto = validPlatePhoto(req.body.driving_license_photo_data_url);
+      if (!licensePhoto) {
+        return res.status(400).json({ error: 'صورة رخصة القيادة مش صالحة، صوّر الرخصة صورة واضحة وحاول تاني' });
+      }
+      updates.driving_license_photo_data_url = licensePhoto;
+    }
     const vehicleFields = ['vehicle_model', 'vehicle_color', 'plate_number'];
     const wantsVehicle = vehicleFields.some((field) => req.body?.[field] !== undefined) ||
       req.body?.plate_photo_data_url !== undefined;
@@ -400,6 +394,11 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     if (!nationalId) {
       return res.status(400).json({ error: 'دخّل الرقم القومي الكامل (14 رقم) عشان تفعّل وضع السائق' });
     }
+    const licensePhoto = validPlatePhoto(req.body?.driving_license_photo_data_url)
+      || req.dbUser.driving_license_photo_data_url || null;
+    if (!licensePhoto) {
+      return res.status(400).json({ error: 'صوّر رخصة القيادة الأول عشان تفعّل وضع السائق' });
+    }
     if (await findCommissionBan(one, {
       fullName: req.dbUser.full_name, phone: req.dbUser.phone,
       email: req.dbUser.email, plateNumber,
@@ -412,9 +411,9 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
         `UPDATE users
          SET is_driver = TRUE, role = 'driver',
              vehicle_model = $1, vehicle_color = $2, plate_number = $3,
-             national_id = $4
-         WHERE id = $5 RETURNING *`,
-        [vehicleModel, vehicleColor, plateNumber, nationalId, req.user.id],
+             national_id = $4, driving_license_photo_data_url = $5
+         WHERE id = $6 RETURNING *`,
+        [vehicleModel, vehicleColor, plateNumber, nationalId, licensePhoto, req.user.id],
       );
     } catch (err) {
       if (err.code === '23505') {
@@ -453,13 +452,19 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     if (await findCommissionBan(one, { plateNumber })) {
       return res.status(403).json({ error: 'لوحة السيارة دي محظورة تمامًا من منصة Sikka' });
     }
+    const licensePhoto = validPlatePhoto(req.body?.driving_license_photo_data_url)
+      || req.dbUser.driving_license_photo_data_url || null;
+    if (!licensePhoto) {
+      return res.status(400).json({ error: 'صوّر رخصة القيادة الأول عشان تأكد بياناتك كسائق' });
+    }
     const user = await one(
       `UPDATE users
        SET vehicle_model = $1, vehicle_color = $2, plate_number = $3,
            plate_photo_data_url = COALESCE($4, plate_photo_data_url),
+           driving_license_photo_data_url = $5,
            vehicle_confirmed_at = COALESCE(vehicle_confirmed_at, NOW())
-       WHERE id = $5 RETURNING *`,
-      [vehicleModel, vehicleColor, plateNumber, platePhoto, req.user.id],
+       WHERE id = $6 RETURNING *`,
+      [vehicleModel, vehicleColor, plateNumber, platePhoto, licensePhoto, req.user.id],
     );
     return res.json({
       ok: true, user: publicUser(user),
@@ -610,4 +615,4 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
   return router;
 }
 
-module.exports = { createAccountRouter, maskPhone, maskEmail };
+module.exports = { createAccountRouter, maskPhone, maskEmail, validPlatePhoto };

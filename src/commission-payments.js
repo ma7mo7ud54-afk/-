@@ -16,6 +16,65 @@ const OVERDUE_AFTER_MS = 48 * 60 * 60 * 1000;
 const WARNING_OFFSETS_MS = [0, 3 * 60 * 60 * 1000, 6 * 60 * 60 * 1000];
 const REOPEN_FINE_CENTS = 50 * 100;
 const MAX_CLOSURES_BEFORE_PERMANENT_BAN = 3;
+// بعد الإنذار الثالث حساب السائق بيتقفل عن المنصة كلها: الرسالة اللي
+// بتظهر له فيها زرارين بس، التواصل مع الإدارة والخروج من المنصة.
+// نفس القفل في الإغلاق النهائي بعد تكرار تأخير الدفع 3 مرات.
+const ACCOUNT_LOCK_STATUSES = ['closed', 'permanent'];
+const ACCOUNT_LOCK_ALLOWED_PATHS = [
+  'GET /api/auth/me',
+  'GET /api/account/support',
+  'POST /api/account/support',
+];
+function isAccountLockedStatus(status) {
+  return ACCOUNT_LOCK_STATUSES.includes(status);
+}
+function accountLockPayload(row) {
+  if (!row || !isAccountLockedStatus(row.status)) return null;
+  const permanent = row.status === 'permanent';
+  return {
+    locked: true,
+    status: row.status,
+    permanent,
+    warning_count: Number(row.warning_count || 0),
+    closure_count: Number(row.closure_count || 0),
+    fine_cents: Number(row.fine_cents || 0),
+    fine: egp(row.fine_cents || 0),
+    unpaid_at_closure_cents: Number(row.unpaid_at_closure_cents || 0),
+    unpaid_at_closure: egp(row.unpaid_at_closure_cents || 0),
+    closed_at: row.closed_at || null,
+    permanent_banned_at: row.permanent_banned_at || null,
+    message: permanent
+      ? 'اتقفل حسابك نهائيًا بعد تكرار تأخير تحويل القيمة المستحقة 3 مرات، واتحظرت لوحة سيارتك وبياناتك من المنصة. مش هتقدر تستخدم أي حاجة في المنصة غير التواصل مع الإدارة أو الخروج منها.'
+      : 'اتقفل حسابك بعد 3 إنذارات لعدم تحويل القيمة المستحقة خلال 48 ساعة. مش هتقدر تستخدم أي حاجة في المنصة غير التواصل مع الإدارة أو الخروج منها، والإدارة هتقولك تسوّي الغرامة والمستحق إزاي عشان الحساب يفتح تاني.',
+    allowed_actions: ['contact_admin', 'logout'],
+  };
+}
+function attachAccountLock(user, row) {
+  if (!user) return user;
+  const lock = accountLockPayload(row);
+  user.commission_enforcement_status = row?.status || 'active';
+  user.commission_warning_count = Number(row?.warning_count || 0);
+  user.commission_closure_count = Number(row?.closure_count || 0);
+  user.commission_fine_cents = Number(row?.fine_cents || 0);
+  user.commission_unpaid_at_closure_cents = Number(row?.unpaid_at_closure_cents || 0);
+  user.account_lock = lock;
+  return user;
+}
+async function getAccountLock(one, user) {
+  if (!user || user.role === 'admin' || !(user.role === 'driver' || user.is_driver)) {
+    return attachAccountLock(user, null).account_lock;
+  }
+  let row = null;
+  try {
+    row = await one('SELECT * FROM commission_enforcement WHERE driver_id = $1', [user.id]);
+  } catch (err) {
+    if (!/commission_enforcement/.test(String(err.message))) throw err;
+  }
+  return attachAccountLock(user, row).account_lock;
+}
+function accountLockAllows(method, pathOnly) {
+  return ACCOUNT_LOCK_ALLOWED_PATHS.includes(`${String(method || '').toUpperCase()} ${pathOnly}`);
+}
 
 const SCHEMA_SQL = `
   CREATE TABLE IF NOT EXISTS commission_payments (
@@ -384,7 +443,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
       );
       await safeNotify(driver.id, {
         type: 'commission_permanent_ban',
-        message: 'اتغلق حسابك نهائيًا واتحظرت لوحة سيارتك واسمك وبياناتك تمامًا من المنصة بسبب تكرار عدم تحويل عمولة المنصة 3 مرات.',
+        message: 'اتقفل حسابك نهائيًا واتحظرت لوحة سيارتك واسمك وبياناتك تمامًا من المنصة بسبب تكرار تأخير تحويل القيمة المستحقة 3 مرات. مش هتقدر تستخدم أي حاجة في المنصة غير التواصل مع الإدارة أو الخروج منها.',
         dedupeKey: `commission_permanent_ban:${driver.id}`,
         awaitPush: true,
       });
@@ -396,11 +455,11 @@ function createCommissionService({ query, one, many, tx, notifier }) {
       unpaid_at_closure_cents: summary.due_cents,
       closed_at: now, warning_count: 3,
     });
-    // الحساب مغلق عن الشغل، لكن يفضل يقدر يدخل يدفع الغرامة + المستحق بس.
+    // الحساب مقفول عن المنصة كلها: التواصل مع الإدارة والخروج بس.
     await query('UPDATE users SET driver_online = FALSE WHERE id = $1', [driver.id]);
     await safeNotify(driver.id, {
       type: 'commission_account_closed',
-      message: `اتغلق حسابك بعد الإنذار الثالث لعدم تحويل عمولة المنصة. لتشغيله ادفع غرامة 50 جنيه + الأموال غير المحولة ${egp(summary.due_cents).toFixed(2)} جنيه، والإجمالي ${(egp(summary.due_cents) + 50).toFixed(2)} جنيه.`,
+      message: `اتقفل حسابك بعد الإنذار الثالث لعدم تحويل القيمة المستحقة. مش هتقدر تستخدم أي حاجة في المنصة غير التواصل مع الإدارة أو الخروج منها. لتشغيله سوّي مع الإدارة غرامة 50 جنيه + الأموال غير المحولة ${egp(summary.due_cents).toFixed(2)} جنيه، والإجمالي ${(egp(summary.due_cents) + 50).toFixed(2)} جنيه.`,
       dedupeKey: `commission_closed:${driver.id}:${closureCount}`,
       awaitPush: true,
     });
@@ -478,6 +537,60 @@ function createCommissionService({ query, one, many, tx, notifier }) {
     return result;
   }
 
+  // الإدارة تفتح قفل مؤقت بعد ما السائق يتواصل معاها ويسوّي الغرامة
+  // والمستحق بره شاشة القفل. التسوية بتتسجل تحويلًا معتمدًا بمبلغ
+  // الإجمالي، وعدد مرات الإغلاق يفضل محفوظ عشان التكرار الثالث نهائي.
+  async function reopenClosedDriverByAdmin(driverId, adminId, note) {
+    const driver = await one(
+      `SELECT id, full_name, phone FROM users
+        WHERE id = $1 AND role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)`,
+      [driverId],
+    );
+    if (!driver) return { status: 404, error: 'حساب السائق مش موجود' };
+    const summary = await dueFor(driverId);
+    if (summary.enforcement.status === 'permanent') {
+      return { status: 403, error: 'الحساب مقفول نهائيًا ومحظور، ما ينفعش يفتح تاني' };
+    }
+    if (summary.enforcement.status !== 'closed') {
+      return { status: 409, error: 'الحساب ده مش مقفول أصلًا' };
+    }
+    let payment = null;
+    if (summary.payable_cents > 0) {
+      payment = await one(
+        `INSERT INTO commission_payments
+           (driver_id, amount_cents, destination, destination_phone, method,
+            sender_phone, transaction_ref, proof_data_url, status, admin_note,
+            reviewed_by, reviewed_at)
+         VALUES ($1,$2,'e_money',$3,'تسوية يدوية مع الإدارة',$4,$5,$6,
+                 'approved',$7,$8,NOW())
+         RETURNING *`,
+        [driverId, summary.payable_cents, DESTINATIONS[0].phone,
+          normalizePhone(driver.phone),
+          `ADMIN-SETTLE-${driverId}-${Date.now()}`,
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+          note || 'تسوية الغرامة والقيمة المستحقة مع الإدارة وفتح الحساب',
+          adminId],
+      );
+    }
+    await upsertEnforcement(driverId, {
+      cycle_key: null, oldest_unpaid_at: null, warning_count: 0,
+      warning_1_at: null, warning_2_at: null, warning_3_at: null,
+      status: 'active', fine_cents: 0, unpaid_at_closure_cents: 0,
+      closed_at: null,
+    });
+    await query(
+      'UPDATE users SET is_active = TRUE, driver_online = FALSE WHERE id = $1',
+      [driverId],
+    );
+    await safeNotify(driverId, {
+      type: 'commission_account_reopened',
+      message: 'الإدارة سوّت معاك الغرامة والقيمة المستحقة وفتحت حسابك تاني ✅',
+      dedupeKey: `commission_reopened:${driverId}:${Date.now()}`,
+      awaitPush: true,
+    });
+    return { ok: true, payment: payment ? payload(payment, { admin: true }) : null };
+  }
+
   async function runDriverConfirmationReminders(nowInput = new Date()) {
     const now = nowInput instanceof Date ? nowInput : new Date(nowInput);
     const drivers = await many(
@@ -511,7 +624,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
   }
 
   return {
-    dueFor, safeNotify, reopenIfSettled,
+    dueFor, safeNotify, reopenIfSettled, reopenClosedDriverByAdmin,
     runCommissionEnforcement, runDriverConfirmationReminders,
   };
 }
@@ -695,6 +808,9 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
                    THEN u.national_id ELSE NULL END AS national_id,
               u.driver_verification_status, u.driver_admin_confirmed_at,
               u.driver_admin_confirmation_note,
+              (u.driving_license_photo_data_url IS NOT NULL) AS has_driving_license_photo,
+              COALESCE(u.cancellation_warning_count, 0) AS cancellation_warning_count,
+              u.cancellation_permanent_banned_at,
               ce.status AS commission_enforcement_status,
               ce.warning_count AS commission_warning_count,
               ce.closure_count AS commission_closure_count,
@@ -735,6 +851,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
           : null,
         driver_confirmation_overdue: kind === 'drivers' && !u.driver_admin_confirmed_at
           && Date.now() >= new Date(u.created_at).getTime() + 24 * 60 * 60 * 1000,
+        cancellation_warning_limit: 6,
         commission_enforcement: {
           status: u.commission_enforcement_status || 'active',
           warning_count: Number(u.commission_warning_count || 0),
@@ -746,6 +863,45 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
       })),
     });
   });
+
+  // صورة رخصة القيادة للإدارة بس، وما تطلعش في قائمة الحسابات كلها.
+  router.get('/admin/accounts/drivers/:id/driving-license-photo', requireAuth, requireAdmin, async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) return res.status(404).json({ error: 'حساب السائق مش موجود' });
+    const user = await one(
+      `SELECT id, full_name, driving_license_photo_data_url
+         FROM users WHERE id = $1 AND (role = 'driver' OR is_driver = TRUE)`,
+      [id],
+    );
+    if (!user) return res.status(404).json({ error: 'حساب السائق مش موجود' });
+    if (!user.driving_license_photo_data_url) {
+      return res.status(404).json({ error: 'السائق لسه ما صوّرش رخصة القيادة' });
+    }
+    return res.json({
+      driver_id: user.id,
+      full_name: user.full_name,
+      driving_license_photo_data_url: user.driving_license_photo_data_url,
+    });
+  });
+
+  // فتح قفل حساب سائق بعد تواصله مع الإدارة وتسوية الغرامة والمستحق.
+  router.patch('/admin/accounts/drivers/:id/reopen-commission-lock',
+    requireAuth, requireAdmin, async (req, res) => {
+      const id = validId(req.params.id);
+      if (!id || req.body?.settled !== true) {
+        return res.status(400).json({
+          error: 'أكد إن السائق سوّى الغرامة والقيمة المستحقة مع الإدارة الأول',
+        });
+      }
+      const note = req.body?.note == null ? null
+        : String(req.body.note).trim().slice(0, 500) || null;
+      const result = await service.reopenClosedDriverByAdmin(id, req.user.id, note);
+      if (result.error) return res.status(result.status).json({ error: result.error });
+      return res.json({
+        ok: true, payment: result.payment,
+        message: 'اتفتح حساب السائق بعد تسوية الغرامة والقيمة المستحقة',
+      });
+    });
 
   // تأكيد يدوي لحساب السائق بعد التواصل معاه على واتساب.
   router.patch('/admin/accounts/drivers/:id/confirm', requireAuth, requireAdmin, async (req, res) => {
@@ -805,6 +961,9 @@ module.exports = {
   COMMISSION_PERCENT, DESTINATIONS, TRANSFER_METHODS,
   OVERDUE_AFTER_MS, WARNING_OFFSETS_MS, REOPEN_FINE_CENTS,
   MAX_CLOSURES_BEFORE_PERMANENT_BAN,
+  ACCOUNT_LOCK_STATUSES, ACCOUNT_LOCK_ALLOWED_PATHS,
+  isAccountLockedStatus, accountLockPayload, attachAccountLock,
+  getAccountLock, accountLockAllows,
   normalizeIdentityName, normalizePlate, findCommissionBan,
   SCHEMA_SQL, ensureCommissionSchema, createCommissionService,
   createCommissionRouter, startCommissionEnforcementScheduler,

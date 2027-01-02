@@ -2681,6 +2681,7 @@
      كده من زر «تغيير البيانات» في حسابي. */
   let homeProfileSignature = '';
   let homePlatePhotoDataUrl = '';
+  let homeLicensePhotoDataUrl = '';
   let homeProfileLoadedFor = '';
 
   function homeProfileMissing(user) {
@@ -2694,6 +2695,7 @@
       if (!accountState.driverTypes.length) missing.push('طريقة الكسب');
       if (!user.vehicle_model || !user.vehicle_color || !user.plate_number) missing.push('بيانات العربية');
       if (!user.has_plate_photo) missing.push('صورة اللوحة');
+      if (!user.has_driving_license_photo) missing.push('صورة رخصة القيادة');
       if (!user.vehicle_confirmed) missing.push('تأكيد بيانات العربية');
     }
     return missing;
@@ -2709,8 +2711,9 @@
       accountState.city || user.city, accountState.avatar ? 'avatar' : '',
       user.emergency_contact_name, user.emergency_contact_phone,
       accountState.driverTypes.join(','), user.vehicle_model, user.vehicle_color,
-      user.plate_number, user.has_plate_photo, user.vehicle_confirmed,
-      user.has_national_id, user.national_id_last4].join(':');
+      user.plate_number, user.has_plate_photo, user.has_driving_license_photo,
+      user.vehicle_confirmed, user.has_national_id, user.national_id_last4,
+      user.cancellation_warning_count].join(':');
     if (!force && signature === homeProfileSignature && slot.children.length) return;
     // ما نعيدش بناء الفورم وهو بيكتب فيه إلا لو البيانات اتغيرت فعلًا.
     if (!force && slot.contains(document.activeElement) &&
@@ -2750,6 +2753,14 @@
                   <input id="homePlatePhotoInput" type="file" accept="image/*" capture="environment" hidden>
                 </label>
                 <small id="homePlateStatus">${user.has_plate_photo ? 'صورة اللوحة محفوظة في حسابك، تقدر تستبدلها لو غيّرت الرقم.' : 'لازم تصوّر اللوحة واضحة عشان بيانات عربيتك تتأكد.'}</small>
+              </div>
+              <div class="acct-plate-photo">
+                <span>صورة رخصة القيادة (مطلوبة)</span>
+                <img id="homeLicensePreview" alt="صورة رخصة القيادة" width="420" height="280" decoding="async" hidden>
+                <label class="feat-btn acct-plate-btn">صوّر رخصة القيادة
+                  <input id="homeLicensePhotoInput" type="file" accept="image/*" capture="environment" hidden>
+                </label>
+                <small id="homeLicenseStatus">${user.has_driving_license_photo ? 'صورة رخصة القيادة محفوظة في حسابك، تقدر تستبدلها من تغيير البيانات.' : 'لازم تصوّر رخصة القيادة واضحة، ومن غيرها بياناتك مش كاملة ومش هتقدر تقبل طلبات.'}</small>
               </div>
             </div>
             <details class="home-profile-verify">
@@ -2832,6 +2843,10 @@
       const preview = document.getElementById('homePlatePreview');
       if (preview) { preview.src = homePlatePhotoDataUrl; preview.hidden = false; }
     }
+    if (homeLicensePhotoDataUrl) {
+      const preview = document.getElementById('homeLicensePreview');
+      if (preview) { preview.src = homeLicensePhotoDataUrl; preview.hidden = false; }
+    }
     document.getElementById('homeAvatarInput')?.addEventListener('change', async (event) => {
       await handleAvatarFile(event.currentTarget);
       homeProfileSignature = '';
@@ -2848,6 +2863,21 @@
         preview.src = homePlatePhotoDataUrl;
         preview.hidden = false;
         document.getElementById('homePlateStatus').textContent = 'صورة اللوحة جاهزة، دوس حفظ البيانات.';
+      } catch (error) {
+        setAcctMsg('homeProfileMsg', error.message, true);
+      }
+    });
+    document.getElementById('homeLicensePhotoInput')?.addEventListener('change', async (event) => {
+      const input = event.currentTarget;
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      try {
+        homeLicensePhotoDataUrl = await fileToPlateDataUrl(file);
+        const preview = document.getElementById('homeLicensePreview');
+        preview.src = homeLicensePhotoDataUrl;
+        preview.hidden = false;
+        document.getElementById('homeLicenseStatus').textContent = 'صورة رخصة القيادة جاهزة، دوس حفظ البيانات.';
       } catch (error) {
         setAcctMsg('homeProfileMsg', error.message, true);
       }
@@ -2929,7 +2959,7 @@
     };
     const nationalId = normalizeDigits(value('homeNationalId')).replace(/[\s-]/g, '');
     const wantsDriver = wasDriver || Object.values(vehicle).some(Boolean) ||
-      Boolean(homePlatePhotoDataUrl) || Boolean(nationalId);
+      Boolean(homePlatePhotoDataUrl) || Boolean(homeLicensePhotoDataUrl) || Boolean(nationalId);
     if (wantsDriver && !Object.values(vehicle).every(Boolean)) {
       setAcctMsg('homeProfileMsg', 'بيانات العربية مطلوبة كاملة: الموديل واللون ورقم اللوحة.', true);
       return;
@@ -2946,6 +2976,10 @@
       setAcctMsg('homeProfileMsg', 'صوّر لوحة العربية الأول عشان بيانات السائق تتأكد.', true);
       return;
     }
+    if (wantsDriver && !homeLicensePhotoDataUrl && !user.has_driving_license_photo) {
+      setAcctMsg('homeProfileMsg', 'صوّر رخصة القيادة الأول، دي مطلوبة من السائق ومن غيرها بياناتك مش كاملة.', true);
+      return;
+    }
     const types = [];
     if (document.getElementById('homeTypeCity')?.checked) types.push('city');
     if (document.getElementById('homeTypeIntercity')?.checked) types.push('intercity');
@@ -2960,7 +2994,10 @@
         if (wantsDriver && !wasDriver) {
           const enabled = await api('/api/account/driver/enable', {
             method: 'POST',
-            body: Object.assign({}, vehicle, { national_id: nationalId || undefined }),
+            body: Object.assign({}, vehicle, {
+              national_id: nationalId || undefined,
+              driving_license_photo_data_url: homeLicensePhotoDataUrl || undefined,
+            }),
           });
           if (enabled.token) {
             try { localStorage.setItem('sikka_token', enabled.token); } catch (_) { /* ignore */ }
@@ -2975,6 +3012,9 @@
           Object.assign(settingsBody, vehicle);
           if (nationalId) settingsBody.national_id = nationalId;
           if (homePlatePhotoDataUrl) settingsBody.plate_photo_data_url = homePlatePhotoDataUrl;
+          if (homeLicensePhotoDataUrl) {
+            settingsBody.driving_license_photo_data_url = homeLicensePhotoDataUrl;
+          }
         }
         const settings = await api('/api/account/settings', { method: 'PATCH', body: settingsBody });
         current = settings.user || current;
@@ -2983,6 +3023,7 @@
             method: 'POST',
             body: Object.assign({}, vehicle, {
               plate_photo_data_url: homePlatePhotoDataUrl || undefined,
+              driving_license_photo_data_url: homeLicensePhotoDataUrl || undefined,
             }),
           });
           current = confirmed.user || current;
@@ -3007,6 +3048,7 @@
           current = emergency.user || current;
         }
         homePlatePhotoDataUrl = '';
+        homeLicensePhotoDataUrl = '';
         mergeAccountUser(current);
         if (typeof window.refreshDriverVehicleCard === 'function') window.refreshDriverVehicleCard();
         if (typeof window.showHome === 'function') window.showHome(window.currentUser);
@@ -3171,6 +3213,14 @@
                   <input id="acctPlatePhotoInput" type="file" accept="image/*" capture="environment" hidden>
                 </label>
                 <small id="acctPlateStatus">بعد تأكيد بيانات العربية، أي تعديل عليها من هنا بس. لو غيّرت رقم اللوحة لازم تصوّر اللوحة الجديدة.</small>
+              </div>
+              <div class="acct-plate-photo">
+                <span>صورة رخصة القيادة (مطلوبة)</span>
+                <img id="acctLicensePreview" alt="صورة رخصة القيادة" width="420" height="280" decoding="async" hidden>
+                <label class="feat-btn acct-plate-btn">صوّر / غيّر رخصة القيادة
+                  <input id="acctLicensePhotoInput" type="file" accept="image/*" capture="environment" hidden>
+                </label>
+                <small id="acctLicenseStatus">لازم تصوّر رخصة القيادة واضحة، ومن غيرها بياناتك مش كاملة ومش هتقدر تقبل طلبات.</small>
               </div>
             </div>
           </div>
@@ -3390,6 +3440,7 @@
 
     acct('acctSettingsForm').addEventListener('submit', submitAccountSettings);
     acct('acctPlatePhotoInput')?.addEventListener('change', handleAcctPlatePhoto);
+    acct('acctLicensePhotoInput')?.addEventListener('change', handleAcctLicensePhoto);
     acct('acctEmergencyForm').addEventListener('submit', submitEmergencyContact);
     acct('acctEmailForm').addEventListener('submit', (event) => { event.preventDefault(); sendEmailCode(event); });
     acct('acctEmailCodeForm').addEventListener('submit', confirmEmailCode);
@@ -3644,6 +3695,12 @@
     acct('acctVehicleModel').value = user.vehicle_model || '';
     acct('acctVehicleColor').value = user.vehicle_color || '';
     acct('acctPlateNumber').value = user.plate_number || '';
+    const licenseStatus = acct('acctLicenseStatus');
+    if (licenseStatus && !acctLicensePhotoDataUrl) {
+      licenseStatus.textContent = user.has_driving_license_photo
+        ? 'صورة رخصة القيادة محفوظة في حسابك، تقدر تستبدلها من هنا.'
+        : 'لازم تصوّر رخصة القيادة واضحة، ومن غيرها بياناتك مش كاملة ومش هتقدر تقبل طلبات.';
+    }
     const plateStatus = acct('acctPlateStatus');
     if (plateStatus && !acctPlatePhotoDataUrl) {
       plateStatus.textContent = user.vehicle_confirmed
@@ -3698,6 +3755,8 @@
         ['لون العربية', user.vehicle_color],
         ['رقم اللوحة', user.plate_number],
         ['صورة اللوحة', user.has_plate_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'],
+        ['صورة رخصة القيادة', user.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'],
+        ['إنذارات الإلغاء', `${user.cancellation_warning_count || 0} من 6`],
         ['تأكيد بيانات العربية', user.vehicle_confirmed ? 'مؤكدة' : 'لسه ما اتأكدتش'],
         ['حالة التوثيق', accountState.verificationStatus || user.driver_verification_status],
       );
@@ -3718,6 +3777,7 @@
 
   let drawerAvatarApplying = false;
   let acctPlatePhotoDataUrl = '';
+  let acctLicensePhotoDataUrl = '';
   function updateDrawerAvatar() {
     const avatarEl = document.getElementById('drawerAvatar');
     const user = accountState.user || window.currentUser || {};
@@ -3988,6 +4048,26 @@
     }
   }
 
+  async function handleAcctLicensePhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type || '')) {
+      setAcctMsg('acctSettingsMsg', 'اختار صورة رخصة القيادة بس.', true);
+      return;
+    }
+    try {
+      acctLicensePhotoDataUrl = await fileToPlateDataUrl(file);
+      const preview = acct('acctLicensePreview');
+      preview.src = acctLicensePhotoDataUrl;
+      preview.hidden = false;
+      acct('acctLicenseStatus').textContent = 'صورة رخصة القيادة الجديدة جاهزة، دوس حفظ البيانات.';
+    } catch (error) {
+      setAcctMsg('acctSettingsMsg', error.message, true);
+    }
+  }
+
   async function submitAccountSettings(event) {
     event.preventDefault();
     const name = acct('acctFullName').value.trim();
@@ -4012,12 +4092,20 @@
       body.vehicle_color = acct('acctVehicleColor').value.trim();
       body.plate_number = acct('acctPlateNumber').value.trim();
       if (acctPlatePhotoDataUrl) body.plate_photo_data_url = acctPlatePhotoDataUrl;
+      if (!acctLicensePhotoDataUrl && !user.has_driving_license_photo) {
+        setAcctMsg('acctSettingsMsg', 'صوّر رخصة القيادة الأول، دي مطلوبة من السائق.', true);
+        return;
+      }
+      if (acctLicensePhotoDataUrl) {
+        body.driving_license_photo_data_url = acctLicensePhotoDataUrl;
+      }
     }
     const submit = event.currentTarget.querySelector('[type="submit"]');
     await withBusy(submit, async () => {
       try {
         const data = await api('/api/account/settings', { method: 'PATCH', body });
         acctPlatePhotoDataUrl = '';
+        acctLicensePhotoDataUrl = '';
         mergeAccountUser(data.user);
         if (typeof window.refreshDriverVehicleCard === 'function') window.refreshDriverVehicleCard();
         setAcctMsg('acctSettingsMsg', 'بياناتك اتحفظت بنجاح.', false);

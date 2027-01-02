@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { getAccountLock } = require('./commission-payments');
 
 // جلسة محفوظة: توكن وصول طويل العمر (90 يوم) مربوط بجلسة في قاعدة
 // البيانات قابلة للإلغاء، وكوكي تحديث HttpOnly بنفس الجلسة عشان
@@ -132,7 +133,13 @@ function createSessionService({ query, one, jwt, secret, publicUser, verificatio
       return res.status(401).json({ error: 'الجلسة المحفوظة انتهت، سجل دخولك تاني' });
     }
     const user = await one('SELECT * FROM users WHERE id = $1', [payload.id]);
-    if (!user || user.is_active === false || !verificationState(user).verified) {
+    if (!user || !verificationState(user).verified) {
+      return res.status(401).json({ error: 'الجلسة المحفوظة انتهت، سجل دخولك تاني' });
+    }
+    // المقفول نهائيًا حسابه متوقف، لكن جلسته ترجع لشاشة القفل بس:
+    // التواصل مع الإدارة أو الخروج، وكل API تاني مقفول في requireAuth.
+    const accountLock = await getAccountLock(one, user).catch(() => null);
+    if (user.is_active === false && !accountLock) {
       return res.status(401).json({ error: 'الجلسة المحفوظة انتهت، سجل دخولك تاني' });
     }
     const token = issueAuth(res, user, payload.sid);

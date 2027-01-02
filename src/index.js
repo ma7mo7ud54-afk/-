@@ -26,10 +26,12 @@ const { incompleteProfileError } = require('./profile-completeness');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
-const { createCommissionRouter, ensureCommissionSchema, startCommissionEnforcementScheduler } = require('./commission-payments');
+const { createCommissionRouter, ensureCommissionSchema, startCommissionEnforcementScheduler, getAccountLock, accountLockAllows } = require('./commission-payments');
 const {
   validateCancelInput, haversineKm, chatSuggestsOffPlatform,
   assessCancellation, ensureCancellationSchema, CANCEL_REASON_LABELS,
+  pickupGeofence, recordDriverCancellationWarning,
+  removeDriverCancellationWarning, MAX_CANCELLATION_WARNINGS,
 } = require('./ride-cancellation');
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -271,6 +273,16 @@ function publicUser(u) {
     has_national_id: Boolean(u.national_id),
     national_id_last4: u.national_id ? String(u.national_id).slice(-4) : null,
     has_plate_photo: Boolean(u.plate_photo_data_url),
+    has_driving_license_photo: Boolean(u.driving_license_photo_data_url),
+    driver_terms_accepted_at: u.driver_terms_accepted_at || null,
+    driver_terms_version: u.driver_terms_version || null,
+    cancellation_warning_count: Number(u.cancellation_warning_count || 0),
+    cancellation_warning_limit: 6,
+    cancellation_permanent_banned: Boolean(u.cancellation_permanent_banned_at),
+    // قفل الحساب بعد إنذارات تأخير الدفع: الواجهة تعرض رسالة القفل
+    // بزرارين بس، التواصل مع الإدارة والخروج من المنصة.
+    account_locked: Boolean(u.account_lock?.locked),
+    account_lock: u.account_lock || null,
     vehicle_confirmed: Boolean(u.vehicle_confirmed_at),
     vehicle_confirmed_at: u.vehicle_confirmed_at || null,
     driver_online: u.driver_online !== false,
@@ -494,36 +506,37 @@ async function requireAuth(req, res, next) {
   try {
     const user = await one('SELECT * FROM users WHERE id = $1', [payload.id]);
     if (!user) return res.status(401).json({ error: 'المستخدم مش موجود' });
-    if (user.is_active === false) return res.status(403).json({ error: 'الحساب متوقف، تواصل مع الإدارة' });
-    if (!verificationState(user).verified) {
-      return res.status(403).json({ error: 'لازم تأكد الموبايل والإيميل الأول', needs_verification: true, phone: user.phone, email: user.email, verification: verificationState(user) });
-    }
     if (!(await sessionService.verifyAccessSession(payload))) {
       return res.status(401).json({ error: 'الجلسة اتلغت، سجل دخولك تاني' });
     }
-    if (user.role !== 'admin' && (user.role === 'driver' || user.is_driver)) {
-      const enforcement = await one(
-        'SELECT status FROM commission_enforcement WHERE driver_id = $1', [user.id],
-      ).catch(() => null);
-      if (enforcement?.status === 'permanent') {
-        return res.status(403).json({ error: 'حسابك مغلق نهائيًا ومحظور من المنصة' });
+    // قفل تأخير الدفع يمنع المنصة كلها من السيرفر نفسه، مش الواجهة بس:
+    // المسموح فقط معرفة حالة الحساب والتواصل مع الإدارة، والخروج من
+    // مساره المستقل. لا مشاوير ولا كارت عمولة ولا إشعارات ولا أي قسم تاني.
+    const accountLock = await getAccountLock(one, user);
+    if (accountLock) {
+      const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];
+      if (!accountLockAllows(req.method, pathOnly)) {
+        return res.status(403).json({
+          error: accountLock.message,
+          account_locked: true,
+          commission_closed: accountLock.status === 'closed',
+          account_lock: accountLock,
+        });
       }
-      if (enforcement?.status === 'closed') {
-        const pathOnly = String(req.originalUrl || req.url || '').split('?')[0];
-        const allowed = [
-          '/api/driver/commission',
-          '/api/driver/commission/payments',
-          '/api/auth/me',
-          '/api/account/notifications',
-          '/api/account/notifications/read-all',
-        ];
-        if (!allowed.includes(pathOnly) && !/^\/api\/account\/notifications\/\d+\/read$/.test(pathOnly)) {
-          return res.status(403).json({
-            error: 'حسابك مغلق لعدم تحويل عمولة المنصة. ادفع غرامة 50 جنيه + الأموال غير المحولة من كارت العمولة عشان يتشغل تاني.',
-            commission_closed: true,
-          });
-        }
-      }
+      req.user = { id: user.id, role: user.role };
+      req.dbUser = user;
+      req.sessionId = payload.sid || null;
+      req.tokenExp = payload.exp || null;
+      return next();
+    }
+    if (user.cancellation_permanent_banned_at) {
+      return res.status(403).json({
+        error: 'حسابك محظور نهائيًا بعد 6 إنذارات إلغاء، واتحظرت لوحة سيارتك وبياناتك من المنصة',
+      });
+    }
+    if (user.is_active === false) return res.status(403).json({ error: 'الحساب متوقف، تواصل مع الإدارة' });
+    if (!verificationState(user).verified) {
+      return res.status(403).json({ error: 'لازم تأكد الموبايل والإيميل الأول', needs_verification: true, phone: user.phone, email: user.email, verification: verificationState(user) });
     }
     req.user = { id: user.id, role: user.role };
     req.dbUser = user;
@@ -554,9 +567,16 @@ app.get('/api/events', async (req, res, next) => {
   } catch { return res.status(401).json({ error: 'تذكرة الإشعارات غير صالحة أو منتهية' }); }
   let user;
   try {
-    user = await one('SELECT id, role, is_active, verified, phone_verified, email_verified FROM users WHERE id = $1', [payload.id]);
+    user = await one('SELECT id, role, is_driver, is_active, verified, phone_verified, email_verified FROM users WHERE id = $1', [payload.id]);
   } catch (err) { return next(err); }
-  if (!user || user.is_active === false || !verificationState(user).verified) return res.status(403).json({ error: 'الحساب غير متاح' });
+  if (!user || !verificationState(user).verified) return res.status(403).json({ error: 'الحساب غير متاح' });
+  const accountLock = await getAccountLock(one, user).catch(() => null);
+  if (accountLock || user.is_active === false) {
+    return res.status(403).json({
+      error: accountLock?.message || 'الحساب غير متاح',
+      account_locked: Boolean(accountLock), account_lock: accountLock,
+    });
+  }
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -841,6 +861,60 @@ app.get('/api/admin/rides/completed', requireAuth, requireAdmin, async (req, res
 });
 
 
+// تتبع السائقين في حساب الإدارة: كل مشوار جاري بعد القبول، ومكان
+// السائق الحالي وبُعده الدقيق عن العميل وحداثة/دقة GPS، حتى لو
+// السائق ما ضغطش «وصلت». الوصول الجغرافي 20 متر أو أقل، والتحذير
+// الخاص نطاق 10–20 متر.
+app.get('/api/admin/driver-tracking', requireAuth, requireAdmin, async (req, res) => {
+  const rows = await many(
+    `SELECT r.*, rider.full_name AS rider_name, rider.phone AS rider_phone,
+            driver.full_name AS driver_name, driver.phone AS driver_phone,
+            driver.vehicle_model, driver.vehicle_color, driver.plate_number,
+            COALESCE(driver.cancellation_warning_count, 0) AS cancellation_warning_count,
+            (driver.driving_license_photo_data_url IS NOT NULL) AS has_driving_license_photo,
+            loc.lat AS tracking_lat, loc.lng AS tracking_lng,
+            loc.accuracy_m AS tracking_accuracy_m,
+            loc.recorded_at AS tracking_recorded_at,
+            loc.updated_at AS tracking_updated_at,
+            loc.rejected_count AS tracking_rejected_count,
+            loc.last_rejected_reason AS tracking_last_rejected_reason
+       FROM rides r
+       JOIN users rider ON rider.id = r.rider_id
+       JOIN users driver ON driver.id = r.driver_id
+       LEFT JOIN ride_locations loc ON loc.ride_id = r.id
+      WHERE r.status IN ('accepted', 'arrived', 'started')
+      ORDER BY CASE r.status WHEN 'arrived' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END,
+               COALESCE(loc.recorded_at, r.accepted_at, r.created_at) DESC, r.id DESC
+      LIMIT 300`,
+  );
+  const rides = (await enrichRidesAddresses(rows)).map((ride) => {
+    const lat = ride.tracking_lat ?? ride.driver_lat;
+    const lng = ride.tracking_lng ?? ride.driver_lng;
+    const distanceKm = lat == null || lng == null ? null
+      : haversineKm(lat, lng, ride.pickup_lat, ride.pickup_lng);
+    const distanceM = distanceKm === null ? null : Math.round(distanceKm * 1000);
+    const recordedAt = ride.tracking_recorded_at || ride.tracking_updated_at || ride.location_at;
+    const ageSeconds = recordedAt
+      ? Math.max(0, Math.round((Date.now() - new Date(recordedAt).getTime()) / 1000))
+      : null;
+    const geofence = pickupGeofence(distanceM, ride.tracking_accuracy_m);
+    return {
+      ...ride,
+      tracking_lat: lat == null ? null : Number(lat),
+      tracking_lng: lng == null ? null : Number(lng),
+      distance_to_pickup_m: distanceM,
+      tracking_age_seconds: ageSeconds,
+      tracking_stale: ageSeconds === null || ageSeconds > 60,
+      geofence_band: ride.driver_geofence_band || geofence?.band || null,
+      geofence_warning: Boolean(geofence?.warning
+        || ride.driver_geofence_band === 'warning_10_20'),
+      arrived_by_tracking: Boolean(ride.driver_geofence_arrived_at),
+      cancellation_warning_limit: MAX_CANCELLATION_WARNINGS,
+    };
+  });
+  return res.json({ rides, generated_at: new Date().toISOString() });
+});
+
 // المشاوير الملغية بعد قبول الكابتن لمراجعة الإدارة ومنع التحايل على العمولة.
 app.get('/api/admin/rides/cancelled', requireAuth, requireAdmin, async (req, res) => {
   const days = Math.min(90, Math.max(1, Number(req.query.days) || 30));
@@ -850,11 +924,17 @@ app.get('/api/admin/rides/cancelled', requireAuth, requireAdmin, async (req, res
     `SELECT r.*, rider.full_name AS rider_name, rider.phone AS rider_phone,
             driver.full_name AS driver_name, driver.phone AS driver_phone,
             driver.vehicle_model, driver.vehicle_color, driver.plate_number,
-            canceller.full_name AS cancelled_by_name
+            COALESCE(driver.cancellation_warning_count, 0) AS cancellation_warning_count,
+            (driver.driving_license_photo_data_url IS NOT NULL) AS has_driving_license_photo,
+            canceller.full_name AS cancelled_by_name,
+            requester.full_name AS cancel_requested_by_name,
+            due_user.full_name AS cancel_due_user_name
      FROM rides r
      JOIN users rider ON rider.id = r.rider_id
      LEFT JOIN users driver ON driver.id = r.driver_id
      LEFT JOIN users canceller ON canceller.id = r.cancelled_by
+     LEFT JOIN users requester ON requester.id = r.cancel_requested_by
+     LEFT JOIN users due_user ON due_user.id = r.cancel_due_user_id
      WHERE r.status = 'cancelled' AND r.driver_id IS NOT NULL
        AND r.cancel_status IN ('accepted', 'arrived')
        AND COALESCE(r.cancelled_at, r.created_at) >= NOW() - ($1::int * INTERVAL '1 day')
@@ -868,12 +948,15 @@ app.get('/api/admin/rides/cancelled', requireAuth, requireAdmin, async (req, res
   return res.json({ rides: await enrichRidesAddresses(rows), days });
 });
 
-// قرار الإدارة في إلغاء مشبوه: فرض عمولة المنصة على الكابتن أو إعفاؤه.
+// قرار الإدارة في طلب إلغاء بعد تأكيد المشوار: سبب مقنع = إعفاء
+// ورسالة «معفي» لصاحب الطلب؛ سبب مش مقنع = قيمة مستحقة على صاحب
+// الطلب ورسالة بالمبلغ. لو ثبت المشوار بره المنصة، القيمة والإنذار
+// على السائق. إنذارات الإلغاء 6 مستقلة عن إنذارات تأخير العمولة 3.
 app.patch('/api/admin/rides/:id/cancel-review', requireAuth, requireAdmin, async (req, res) => {
   const rideId = validId(req.params.id);
   const action = req.body?.action;
   if (!rideId || !['charge_commission', 'waive'].includes(action)) {
-    return res.status(400).json({ error: 'اختار فرض العمولة أو الإعفاء' });
+    return res.status(400).json({ error: 'اختار: السبب مقنع وإعفاء، أو السبب مش مقنع وقيمة مستحقة' });
   }
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : null;
   const result = await tx(async (client) => {
@@ -884,33 +967,113 @@ app.patch('/api/admin/rides/:id/cancel-review', requireAuth, requireAdmin, async
       return { status: 409, error: 'المشوار ده مش ملغي بعد قبول الكابتن' };
     }
     const fare = ride.final_price ?? ride.price;
-    const commissionCents = action === 'charge_commission'
+    const amountCents = action === 'charge_commission'
       ? (ride.commission_offer_applied
         ? 0 : rules.commissionSplit(fare, COMMISSION_PERCENT).commissionCents)
       : 0;
+    const requesterId = ride.cancel_requested_by || ride.cancelled_by;
+    const rodeAnyway = ride.cancel_other_response === 'rode_anyway';
+    const dueUserId = action === 'charge_commission'
+      ? (rodeAnyway ? ride.driver_id : requesterId) : null;
+    const driverDue = action === 'charge_commission' && dueUserId === ride.driver_id;
     const updated = await one(
-      `UPDATE rides SET cancel_review_status = $2, cancel_commission_cents = $3,
-              cancel_reviewed_by = $4, cancel_reviewed_at = NOW(),
-              cancel_review_note = $5
+      `UPDATE rides SET cancel_review_status = $2,
+              cancel_commission_cents = $3,
+              cancel_request_status = $4,
+              cancel_due_user_id = $5,
+              cancel_due_cents = $6,
+              cancel_reviewed_by = $7, cancel_reviewed_at = NOW(),
+              cancel_review_note = $8
        WHERE id = $1 RETURNING *`,
-      [ride.id, action === 'charge_commission' ? 'commission_charged' : 'waived',
-        commissionCents, req.user.id, note],
+      [ride.id,
+        action === 'charge_commission' ? 'commission_charged' : 'waived',
+        driverDue ? amountCents : 0,
+        action === 'charge_commission' ? 'due' : 'exempt',
+        dueUserId, amountCents, req.user.id, note],
       client,
     );
-    return { ride: updated, action, commissionCents };
+    let warning = null;
+    if (driverDue) {
+      warning = await recordDriverCancellationWarning({
+        query, one, client, ride: updated, createdBy: req.user.id,
+        reason: rodeAnyway ? 'rode_anyway_off_platform' : 'admin_rejected_cancellation',
+      });
+    } else {
+      warning = await removeDriverCancellationWarning({
+        query, one, client, ride: updated,
+      });
+    }
+    return {
+      ride: updated, action, amountCents, requesterId, dueUserId, warning,
+    };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
-  await notifier.notifyUser(result.ride.driver_id, {
-    type: result.action === 'charge_commission'
-      ? 'ride_cancel_commission_charged' : 'ride_cancel_commission_waived',
-    message: result.action === 'charge_commission'
-      ? `الإدارة فرضت عمولة المنصة ${(result.commissionCents / 100).toFixed(2)} جنيه على مشوار ملغي #${result.ride.id} بعد المراجعة، وهتظهر في مستحقاتك.`
-      : `الإدارة راجعت إلغاء مشوار #${result.ride.id} وأعفتك من عمولته.`,
-    rideId: result.ride.id,
-    dedupeKey: `ride:${result.ride.id}:cancel_review:${result.action}:${Date.now()}`,
-    extra: { cancel_commission_cents: result.commissionCents },
+  const amount = (result.amountCents / 100).toFixed(2);
+  if (result.action === 'waive') {
+    await notifier.notifyUser(result.requesterId, {
+      type: 'ride_cancel_exempt',
+      message: `✅ الإدارة راجعت سبب إلغاء مشوار #${result.ride.id} ولقيته مقنع، وإنت معفي من أي قيمة مستحقة عن الإلغاء ده.`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_exempt:${Date.now()}`,
+      extra: { cancel_request_status: 'exempt' },
+    });
+    if (result.ride.driver_id !== result.requesterId) {
+      await notifier.notifyUser(result.ride.driver_id, {
+        type: 'ride_cancel_exempt',
+        message: `الإدارة راجعت إلغاء مشوار #${result.ride.id} وأعفت صاحب طلب الإلغاء، ومفيش عمولة إلغاء عليك في المشوار ده.`,
+        rideId: result.ride.id,
+        dedupeKey: `ride:${result.ride.id}:cancel_exempt_driver:${Date.now()}`,
+        extra: { cancel_request_status: 'exempt' },
+      });
+    }
+  } else {
+    await notifier.notifyUser(result.dueUserId, {
+      type: result.dueUserId === result.ride.driver_id
+        ? 'ride_cancel_warning' : 'ride_cancel_due',
+      message: result.dueUserId === result.ride.driver_id
+        ? `⚠️ الإدارة راجعت سبب إلغاء مشوار #${result.ride.id} ولقيته مش مقنع. عليك قيمة مستحقة ${amount} جنيه هتظهر في مستحقاتك، واتحسب لك إنذار إلغاء ${result.warning?.count || 0} من ${MAX_CANCELLATION_WARNINGS}. بعد الإنذار السادس هيحصل حرمان نهائي للوحة والبيانات.`
+        : `الإدارة راجعت سبب إلغاء مشوار #${result.ride.id} ولقيته مش مقنع. عليك قيمة مستحقة ${amount} جنيه عن الإلغاء ده، تواصل مع الإدارة لتسويتها.`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_due:${result.dueUserId}:${Date.now()}`,
+      extra: {
+        cancel_request_status: 'due', cancel_due_cents: result.amountCents,
+        cancellation_warning_count: result.warning?.count || 0,
+      },
+    });
+    if (result.requesterId !== result.dueUserId) {
+      await notifier.notifyUser(result.requesterId, {
+        type: 'ride_cancel_due',
+        message: `الإدارة راجعت إلغاء مشوار #${result.ride.id} وفرضت القيمة المستحقة على السائق بعد ثبوت المشوار بره المنصة.`,
+        rideId: result.ride.id,
+        dedupeKey: `ride:${result.ride.id}:cancel_due_requester:${Date.now()}`,
+        extra: { cancel_request_status: 'due' },
+      });
+    }
+    if (result.warning?.permanent) {
+      await notifier.notifyUser(result.ride.driver_id, {
+        type: 'cancellation_permanent_ban',
+        message: '⛔ خلصت 6 إنذارات إلغاء، فحصل حرمان نهائي لحسابك ولوحة سيارتك وبياناتك من منصة Sikka.',
+        rideId: result.ride.id,
+        dedupeKey: `driver:${result.ride.driver_id}:cancellation_permanent_ban`,
+        extra: { cancellation_warning_count: MAX_CANCELLATION_WARNINGS },
+      });
+      const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE")
+        .catch(() => []);
+      await Promise.all(admins.map((a) => notifier.notifyUser(a.id, {
+        type: 'cancellation_permanent_ban',
+        message: `السائق في مشوار #${result.ride.id} خلص 6 إنذارات إلغاء واتحظر نهائيًا هو ولوحته وبياناته.`,
+        rideId: result.ride.id,
+        dedupeKey: `ride:${result.ride.id}:cancellation_permanent_ban:admin:${a.id}`,
+        extra: { cancellation_warning_count: MAX_CANCELLATION_WARNINGS },
+      })));
+    }
+  }
+  return res.json({
+    ride: result.ride,
+    cancellation_warning: result.warning,
+    cancel_due_cents: result.amountCents,
+    cancel_due_user_id: result.dueUserId,
   });
-  return res.json({ ride: result.ride });
 });
 
 app.patch('/api/admin/users/:id/active', requireAuth, requireAdmin, async (req, res) => {
@@ -1943,10 +2106,12 @@ app.post('/api/rides/:id/complete', requireAuth, async (req, res) => {
   return res.json({ ride: result.ride, already_completed: Boolean(result.already) });
 });
 
-// إلغاء مشوار بأسباب: العميل أو السائق يقدر يلغي لسبب حقيقي
-// (عطل عربية، ظرف طارئ...)، والإلغاء بعد القبول/الوصول بيتسجل
-// وبيتحسب له اشتباه تحايل على العمولة ويروح لمراجعة الإدارة لو مشبوه.
-app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
+// إلغاء مشوار بعد تأكيده بزر «تواصل مع الإدارة»: العميل أو السائق
+// يبعت السبب، الإلغاء يتنفذ فورًا عشان محدش يفضل محبوس في مشوار
+// بايظ، لكن الطلب يفضل عند الإدارة للمراجعة: سبب مقنع = إعفاء،
+// سبب مش مقنع = قيمة مستحقة على صاحب الطلب. الوصول بالتتبع أو
+// القرب من العميل يفرض قيمة مؤقتة لحد ما الإدارة تقرر.
+app.post(['/api/rides/:id/cancel', '/api/rides/:id/cancel-request'], requireAuth, async (req, res) => {
   const rideId = validId(req.params.id);
   if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
 
@@ -2028,6 +2193,20 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
         trackingAccuracyM: locationAccuracyM,
         hasTracking: ride.driver_lat != null && ride.driver_lng != null,
       });
+      if (ride.driver_geofence_arrived_at) {
+        assessment = {
+          ...assessment,
+          score: Math.max(assessment.score, 70),
+          automaticCommission: true,
+          needsReview: true,
+          flags: [...new Set([
+            ...assessment.flags,
+            'driver_geofence_arrived',
+            ...(ride.driver_geofence_band === 'warning_10_20'
+              ? ['driver_geofence_warning_10_20'] : []),
+          ])],
+        };
+      }
       if (assessment.automaticCommission) {
         const fare = ride.final_price ?? ride.price;
         automaticCommissionCents = ride.commission_offer_applied
@@ -2054,16 +2233,33 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
               cancel_commission_cents = $15,
               cancel_reviewed_at = CASE WHEN $14 THEN NOW() ELSE cancel_reviewed_at END,
               cancel_review_note = CASE WHEN $14
-                THEN 'عمولة تلقائية بعد الوصول/القرب من العميل، والإدارة تقدر تعفي الكابتن لو الإلغاء حقيقي'
-                ELSE cancel_review_note END
+                THEN 'قيمة مؤقتة بعد الوصول/القرب من العميل، والإدارة تقدر تعفي صاحب الطلب لو السبب مقنع'
+                ELSE cancel_review_note END,
+              cancel_request_status = $16,
+              cancel_requested_by = $17,
+              cancel_requested_by_role = $18,
+              cancel_request_reason = $19,
+              cancel_request_note = $20,
+              cancel_requested_at = CASE WHEN $16 = 'pending' THEN NOW() ELSE NULL END,
+              cancel_request_distance_m = $21,
+              cancel_due_user_id = $22,
+              cancel_due_cents = $23
        WHERE id = $1 AND status = ANY($2::text[]) RETURNING *`,
       [ride.id, allowed, req.user.id, role, validated.reason, validated.note,
         ride.status, driverDistanceM, assessment.score,
         JSON.stringify(assessment.flags),
         assessment.automaticCommission ? 'commission_charged'
-          : assessment.needsReview ? 'pending' : 'none',
+          : ['accepted', 'arrived'].includes(ride.status) ? 'pending' : 'none',
         locationAgeSeconds, locationAccuracyM,
-        assessment.automaticCommission === true, automaticCommissionCents],
+        assessment.automaticCommission === true, automaticCommissionCents,
+        ['accepted', 'arrived'].includes(ride.status) ? 'pending' : 'none',
+        ['accepted', 'arrived'].includes(ride.status) ? req.user.id : null,
+        ['accepted', 'arrived'].includes(ride.status) ? role : null,
+        ['accepted', 'arrived'].includes(ride.status) ? validated.reason : null,
+        ['accepted', 'arrived'].includes(ride.status) ? validated.note : null,
+        driverDistanceM,
+        assessment.automaticCommission ? ride.driver_id : null,
+        assessment.automaticCommission ? automaticCommissionCents : 0],
       client,
     );
     if (!updated) return { status: 409, error: 'حالة الرحلة اتغيرت، حدّث الصفحة' };
@@ -2122,6 +2318,10 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
       assessment,
       automaticCommissionCents,
       reason: validated.reason,
+      note: validated.note,
+      requesterId: req.user.id,
+      requesterRole: role,
+      driverDistanceM,
       ride: await rideWithParties(updated, client, req.user.id),
     };
   });
@@ -2140,27 +2340,50 @@ app.post('/api/rides/:id/cancel', requireAuth, async (req, res) => {
       extra: { status: 'cancelled' },
     });
   }
-  if (result.assessment?.automaticCommission && result.ride.driver_id) {
+  if (['accepted', 'arrived'].includes(result.previousStatus)) {
+    await notifier.notifyUser(result.requesterId, {
+      type: 'ride_cancel_review',
+      message: result.assessment?.automaticCommission
+        ? `وصل طلب إلغاء مشوار #${result.ride.id} للإدارة وسببك هيتراجع. لأن السائق كان وصل أو قريب من العميل، في قيمة مؤقتة ${(result.automaticCommissionCents / 100).toFixed(2)} جنيه لحد ما الإدارة تقرر: لو السبب مقنع هتوصلك رسالة إنك معفي، ولو مش مقنع هتوصلك رسالة بالقيمة المستحقة.`
+        : `وصل طلب إلغاء مشوار #${result.ride.id} للإدارة وسببك هيتراجع. لو السبب مقنع هتوصلك رسالة إنك معفي، ولو مش مقنع هتوصلك رسالة بالقيمة المستحقة عليك.`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_request:requester`,
+      extra: { cancel_request_status: 'pending' },
+    });
+    const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE")
+      .catch(() => []);
+    const distanceText = result.driverDistanceM === null
+      ? 'مسافة السائق عن العميل مش معروفة من التتبع'
+      : `السائق كان على بعد ${result.driverDistanceM} متر من العميل`;
+    await Promise.all(admins.map((a) => notifier.notifyUser(a.id, {
+      type: 'ride_cancel_review',
+      message: `طلب إلغاء مشوار #${result.ride.id} من ${result.requesterRole === 'driver' ? 'السائق' : 'العميل'} محتاج مراجعة إدارة — السبب: ${reasonLabel}${result.note ? ` — ${result.note}` : ''}. ${distanceText}. اشتباه التحايل ${result.assessment?.score || 0}/100.`,
+      rideId: result.ride.id,
+      dedupeKey: `ride:${result.ride.id}:cancel_request:admin:${a.id}`,
+      extra: {
+        cancel_suspicion_score: result.assessment?.score || 0,
+        cancel_request_status: 'pending',
+        distance_to_pickup_m: result.driverDistanceM,
+      },
+    })));
+  }
+  if (result.assessment?.automaticCommission && result.ride.driver_id
+    && result.requesterId !== result.ride.driver_id) {
     await notifier.notifyUser(result.ride.driver_id, {
       type: 'ride_cancel_commission_charged',
-      message: `اتفرضت عمولة المنصة ${(result.automaticCommissionCents / 100).toFixed(2)} جنيه تلقائيًا على مشوار ملغي #${result.ride.id} لأن الإلغاء حصل بعد الوصول أو وانت جنب العميل. لو الإلغاء حقيقي، الإدارة تقدر تعفيك بعد المراجعة.`,
+      message: `اتفرضت قيمة مؤقتة ${(result.automaticCommissionCents / 100).toFixed(2)} جنيه على مشوار ملغي #${result.ride.id} لأن الإلغاء حصل بعد وصولك أو وانت جنب العميل، وطلب الإلغاء عند الإدارة للمراجعة والإعفاء لو السبب مقنع.`,
       rideId: result.ride.id,
       dedupeKey: `ride:${result.ride.id}:cancel_auto_commission:driver`,
       extra: { cancel_commission_cents: result.automaticCommissionCents },
     });
   }
-  if (result.assessment?.needsReview) {
-    const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE")
-      .catch(() => []);
-    await Promise.all(admins.map((a) => notifier.notifyUser(a.id, {
-      type: 'ride_cancel_review',
-      message: `إلغاء مشوار #${result.ride.id} محتاج مراجعة إدارة (اشتباه تحايل على العمولة ${result.assessment.score}/100) — السبب: ${reasonLabel}`,
-      rideId: result.ride.id,
-      dedupeKey: `ride:${result.ride.id}:cancel_review:admin:${a.id}`,
-      extra: { cancel_suspicion_score: result.assessment.score },
-    })));
-  }
-  return res.json({ ride: result.ride });
+  return res.json({
+    ride: result.ride,
+    cancel_request_status: result.ride.cancel_request_status || 'none',
+    message: ['accepted', 'arrived'].includes(result.previousStatus)
+      ? 'وصل طلب الإلغاء وسببك للإدارة، وهيتراجع ويوصلك قرار الإعفاء أو القيمة المستحقة.'
+      : 'اتلغى المشوار.',
+  });
 });
 
 // رد الطرف التاني على الإلغاء: ركبت فعلًا ولا لأ؟
@@ -2201,10 +2424,12 @@ app.post('/api/rides/:id/cancel-response', requireAuth, async (req, res) => {
       reviewStatus = 'commission_charged';
       score = Math.min(100, score + 50);
       if (!flags.includes('other_party_rode_anyway')) flags = [...flags, 'other_party_rode_anyway'];
-    } else if (reviewStatus === 'pending' && !ride.cancel_commission_auto && score < 70
+    } else if (reviewStatus === 'pending' && ride.cancel_request_status !== 'pending'
+      && !ride.cancel_commission_auto && score < 70
       && !flags.includes('same_pair_repeated_cancels')
       && !flags.includes('chat_off_platform')) {
-      // الطرف التاني أكد إنه ما ركبش والاشتباه مش عالي: إعفاء تلقائي.
+      // طلبات «تواصل مع الإدارة» الجديدة ما تتعفيش تلقائيًا: الإدارة
+      // لازم تراجع السبب بنفسها وتبعت قرار الإعفاء أو القيمة.
       reviewStatus = 'waived';
     }
     const updated = await one(
@@ -2214,23 +2439,51 @@ app.post('/api/rides/:id/cancel-response', requireAuth, async (req, res) => {
               cancel_suspicion_score = $6, cancel_suspicion_flags = $7::jsonb,
               cancel_reviewed_at = CASE WHEN $5 = 'commission_charged' THEN NOW() ELSE cancel_reviewed_at END,
               cancel_review_note = CASE WHEN $5 = 'commission_charged'
-                THEN 'اتفرضت العمولة بعد تأكيد الطرف التاني إنه ركب ودفع بره المنصة'
-                ELSE cancel_review_note END
+                THEN 'اتفرضت القيمة بعد تأكيد الطرف التاني إنه ركب ودفع بره المنصة'
+                ELSE cancel_review_note END,
+              cancel_request_status = CASE WHEN $2 = 'rode_anyway'
+                THEN 'due' ELSE cancel_request_status END,
+              cancel_due_user_id = CASE WHEN $2 = 'rode_anyway'
+                THEN driver_id ELSE cancel_due_user_id END,
+              cancel_due_cents = CASE WHEN $2 = 'rode_anyway'
+                THEN $4 ELSE cancel_due_cents END
        WHERE id = $1 RETURNING *`,
       [ride.id, response, note, commissionCents, reviewStatus, score, JSON.stringify(flags)],
       client,
     );
-    return { ride: await rideWithParties(updated, client, req.user.id), response, commissionCents };
+    let warning = null;
+    if (response === 'rode_anyway') {
+      warning = await recordDriverCancellationWarning({
+        query, one, client, ride: updated,
+        reason: 'rode_anyway_off_platform',
+      });
+    }
+    return {
+      ride: await rideWithParties(updated, client, req.user.id),
+      response, commissionCents, warning,
+    };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
   if (result.response === 'rode_anyway') {
     await notifier.notifyUser(result.ride.driver_id, {
-      type: 'ride_cancel_commission_charged',
-      message: `اتفرضت عمولة المنصة ${(result.commissionCents / 100).toFixed(2)} جنيه على مشوار ملغي #${result.ride.id} بعد تأكيد إن المشوار تم بره المنصة، وهتظهر في مستحقاتك.`,
+      type: 'ride_cancel_warning',
+      message: `⚠️ اتفرضت عليك قيمة مستحقة ${(result.commissionCents / 100).toFixed(2)} جنيه على مشوار ملغي #${result.ride.id} بعد تأكيد إن المشوار تم بره المنصة، واتحسب لك إنذار إلغاء ${result.warning?.count || 0} من ${MAX_CANCELLATION_WARNINGS}. بعد الإنذار السادس هيحصل حرمان نهائي للوحة والبيانات.`,
       rideId: result.ride.id,
       dedupeKey: `ride:${result.ride.id}:cancel_commission:driver`,
-      extra: { cancel_commission_cents: result.commissionCents },
+      extra: {
+        cancel_commission_cents: result.commissionCents,
+        cancellation_warning_count: result.warning?.count || 0,
+      },
     });
+    if (result.warning?.permanent) {
+      await notifier.notifyUser(result.ride.driver_id, {
+        type: 'cancellation_permanent_ban',
+        message: '⛔ خلصت 6 إنذارات إلغاء، فحصل حرمان نهائي لحسابك ولوحة سيارتك وبياناتك من منصة Sikka.',
+        rideId: result.ride.id,
+        dedupeKey: `driver:${result.ride.driver_id}:cancellation_permanent_ban`,
+        extra: { cancellation_warning_count: MAX_CANCELLATION_WARNINGS },
+      });
+    }
     const admins = await many("SELECT id FROM users WHERE role = 'admin' AND is_active = TRUE")
       .catch(() => []);
     await Promise.all(admins.map((a) => notifier.notifyUser(a.id, {
@@ -2241,7 +2494,7 @@ app.post('/api/rides/:id/cancel-response', requireAuth, async (req, res) => {
       extra: { cancel_commission_cents: result.commissionCents },
     })));
   }
-  return res.json({ ride: result.ride });
+  return res.json({ ride: result.ride, cancellation_warning: result.warning || null });
 });
 
 // تقييم الكابتن بعد رحلة مكتملة: نجوم + تعليق اختياري (الراكب بس، مرة واحدة)

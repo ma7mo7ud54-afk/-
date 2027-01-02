@@ -286,6 +286,12 @@ const PUSH_TEXT_BY_TYPE = {
   driver_admin_confirmed: 'الإدارة أكدت حسابك كسائق يدويًا',
   driver_confirmation_due_soon: 'حساب سائق لازم يتأكد من الإدارة خلال 24 ساعة والمهلة قربت تخلص',
   driver_confirmation_overdue: 'عدّت 24 ساعة وحساب سائق لسه ما اتأكدش من الإدارة',
+  driver_arrived_geofence: 'السائق وصل مكان العميل واتسجل الوصول بالتتبع',
+  driver_near_pickup_warning: 'تحذير: السائق بقى على بعد 10–20 متر من العميل',
+  ride_cancel_warning: 'إنذار إلغاء من إدارة سكة، راجع الإشعار',
+  ride_cancel_exempt: 'الإدارة راجعت سبب الإلغاء وأعفتك من القيمة المستحقة',
+  ride_cancel_due: 'الإدارة راجعت سبب الإلغاء وعليك قيمة مستحقة',
+  cancellation_permanent_ban: 'اتحظرت نهائيًا بعد 6 إنذارات إلغاء، واتحظرت لوحتك وبياناتك',
 };
 
 // إنذارات عمولة المنصة وتبعاتها: أيقونة وصوت إنذار مخصوصين.
@@ -293,6 +299,9 @@ const WARNING_PUSH_TYPES = new Set([
   'commission_overdue_warning',
   'commission_account_closed',
   'commission_permanent_ban',
+  'driver_near_pickup_warning',
+  'ride_cancel_warning',
+  'cancellation_permanent_ban',
 ]);
 
 function createPushService({

@@ -23,6 +23,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { PUSH_SCHEMA_SQL, createPushService } = require('./push');
+const { pickupGeofence } = require('./ride-cancellation');
 
 const ACTIVE_RIDE_STATUSES = ['accepted', 'arrived', 'started'];
 const CHAT_MAX_LENGTH = 1000;
@@ -312,7 +313,7 @@ function createCommsRouter({
   tx,
   requireAuth,
   requireAdmin, // للتوافق مع عقد بقية الـrouters؛ لا endpoints إدارية هنا
-  notifier, // للتوافق مع العقد؛ الشات/المكالمات SSE+Push فقط (انظر أعلى الملف)
+  notifier, // إشعارات وصول السائق لنقطة العميل للإدارة والطرفين
   emitToUser,
   pushService,
   env = process.env,
@@ -321,7 +322,6 @@ function createCommsRouter({
   limits = {},
 } = {}) {
   void requireAdmin;
-  void notifier;
   const router = express.Router();
   const runTx = typeof tx === 'function' ? tx : async (fn) => fn(null);
   const push = pushService || createPushService({ query, one, many, env, fetchImpl, now });
@@ -1018,6 +1018,14 @@ function createCommsRouter({
       target: { type: targetType, ...target },
       eta,
       eta_minutes: eta ? eta.eta_minutes : null,
+      distance_to_pickup_m: driver && ride.pickup_lat != null && ride.pickup_lng != null
+        ? Math.round(haversineKm(driver, {
+          lat: Number(ride.pickup_lat), lng: Number(ride.pickup_lng),
+        }) * 1000)
+        : null,
+      driver_geofence_arrived_at: toIso(ride.driver_geofence_arrived_at),
+      driver_geofence_distance_m: ride.driver_geofence_distance_m ?? null,
+      driver_geofence_band: ride.driver_geofence_band || null,
       computed_at: stamp(),
     };
   }
@@ -1222,7 +1230,48 @@ function createCommsRouter({
           );
         }
       } catch { /* التتبع الحي أهم من أثر الدليل */ }
-      return { location };
+      // وصول جغرافي تلقائي: لو التتبع أثبت إن السائق بقى على بعد
+      // 20 متر أو أقل من العميل بدقة GPS مقبولة، الرحلة تبقى «وصل»
+      // حتى لو ما ضغطش الزرار. نطاق 10–20 متر تحذير خاص، وكل نطاق
+      // يتنبه مرة واحدة بس عشان تحديثات الموقع ما تغرقش الإدارة.
+      let geofenceEvent = null;
+      let rideStatus = lockedRide.status;
+      if (['accepted', 'arrived'].includes(lockedRide.status)
+        && lockedRide.pickup_lat != null && lockedRide.pickup_lng != null) {
+        const distanceM = haversineKm(
+          { lat, lng },
+          { lat: Number(lockedRide.pickup_lat), lng: Number(lockedRide.pickup_lng) },
+        ) * 1000;
+        const geofence = pickupGeofence(distanceM, accuracyM);
+        if (geofence) {
+          const claimed = await one(
+            `UPDATE rides
+                SET driver_geofence_arrived_at =
+                      COALESCE(driver_geofence_arrived_at, $2),
+                    driver_geofence_distance_m = $3,
+                    driver_geofence_accuracy_m = $4,
+                    driver_geofence_band = $5,
+                    status = CASE WHEN status = 'accepted' THEN 'arrived' ELSE status END,
+                    arrived_at = COALESCE(arrived_at, $2)
+              WHERE id = $1
+                AND status IN ('accepted', 'arrived')
+                AND (driver_geofence_band IS NULL
+                  OR (driver_geofence_band = 'warning_10_20'
+                      AND $5 = 'arrived_0_10'))
+              RETURNING *`,
+            [ride.id, recordedAt, geofence.distance_m,
+              accuracyM == null ? null : Math.round(accuracyM), geofence.band],
+            client,
+          ).catch(() => null);
+          if (claimed) {
+            rideStatus = claimed.status;
+            geofenceEvent = { ...geofence, accuracy_m: accuracyM };
+          } else if (lockedRide.driver_geofence_band) {
+            rideStatus = lockedRide.status === 'accepted' ? 'arrived' : lockedRide.status;
+          }
+        }
+      }
+      return { location, geofenceEvent, rideStatus };
     });
     if (result.error) {
       return res.status(result.status).json({ error: result.error, code: result.code || null });
@@ -1234,8 +1283,60 @@ function createCommsRouter({
         if (now() - at > 60 * 1000) lastLocationAt.delete(key);
       }
     }
-    const payload = locationPayload(ride, result.location);
+    const effectiveRide = { ...ride, status: result.rideStatus || ride.status };
+    const payload = locationPayload(effectiveRide, result.location);
     safeEmit(ride.rider_id, 'ride_location', { type: 'ride_location', ...payload });
+    if (result.geofenceEvent) {
+      const event = result.geofenceEvent;
+      payload.geofence = event;
+      payload.driver_arrived_by_tracking = true;
+      const people = await many(
+        `SELECT id, full_name, role FROM users
+          WHERE id = ANY($1::int[]) OR role = 'admin'`,
+        [[ride.rider_id, ride.driver_id].filter(Boolean)],
+      ).catch(() => []);
+      const driverName = people.find((u) => u.id === ride.driver_id)?.full_name || 'السائق';
+      const riderName = people.find((u) => u.id === ride.rider_id)?.full_name || 'العميل';
+      const admins = people.filter((u) => u.role === 'admin');
+      if (notifier && typeof notifier.notifyUser === 'function') {
+        const adminType = event.warning
+          ? 'driver_near_pickup_warning' : 'driver_arrived_geofence';
+        const adminMessage = event.warning
+          ? `⚠️ تحذير تتبع: السائق ${driverName} بقى على بعد ${event.distance_m} متر من العميل ${riderName} في المشوار #${ride.id} (نطاق 10–20 متر)، والرحلة اتسجلت وصول بالتتبع حتى لو ما ضغطش «وصلت».`
+          : `📍 السائق ${driverName} وصل مكان العميل ${riderName} في المشوار #${ride.id} وبقى على بعد ${event.distance_m} متر منه، واتسجل الوصول بالتتبع حتى لو ما ضغطش «وصلت».`;
+        await Promise.all(admins.map((admin) => notifier.notifyUser(admin.id, {
+          type: adminType,
+          message: adminMessage,
+          rideId: ride.id,
+          dedupeKey: `ride:${ride.id}:geofence:${event.band}:admin:${admin.id}`,
+          extra: { status: 'arrived', distance_m: event.distance_m, geofence_band: event.band },
+        })));
+        await notifier.notifyUser(ride.driver_id, {
+          type: event.warning ? 'ride_cancel_warning' : 'driver_arrived_geofence',
+          message: event.warning
+            ? `⚠️ تحذير: إنت على بعد ${event.distance_m} متر من العميل واتسجل وصولك بالتتبع. لو لغيت دلوقتي السبب هيتراجع من الإدارة، ولو مش مقنع هتتحسب عليك قيمة مستحقة وإنذار إلغاء.`
+            : `📍 وصلت مكان العميل وبقيت على بعد ${event.distance_m} متر منه، واتسجل وصولك بالتتبع.`,
+          rideId: ride.id,
+          dedupeKey: `ride:${ride.id}:geofence:${event.band}:driver`,
+          extra: { status: 'arrived', distance_m: event.distance_m, geofence_band: event.band },
+        });
+        await notifier.notifyUser(ride.rider_id, {
+          type: 'driver_arrived_geofence',
+          message: `📍 الكابتن وصل مكانك وبقى على بعد ${event.distance_m} متر منك.`,
+          rideId: ride.id,
+          dedupeKey: `ride:${ride.id}:geofence:${event.band}:rider`,
+          extra: { status: 'arrived', distance_m: event.distance_m, geofence_band: event.band },
+        });
+      }
+      safeEmit(ride.rider_id, 'ride', {
+        type: 'driver_arrived_geofence', ride_id: ride.id, status: 'arrived',
+        distance_m: event.distance_m,
+      });
+      safeEmit(ride.driver_id, 'ride', {
+        type: event.warning ? 'ride_cancel_warning' : 'driver_arrived_geofence',
+        ride_id: ride.id, status: 'arrived', distance_m: event.distance_m,
+      });
+    }
     return res.json({ ok: true, ...payload });
   });
 

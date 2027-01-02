@@ -664,7 +664,7 @@ function buildDriverRideCard(ride) {
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'btn-outline full';
     cancelBtn.style.marginTop = '10px';
-    cancelBtn.textContent = 'إلغاء الرحلة';
+    cancelBtn.textContent = '💬 تواصل مع الإدارة للإلغاء';
     cancelBtn.addEventListener('click', () => cancelDriverRide(ride.id, cancelBtn));
     if (ride.status !== 'started') card.appendChild(cancelBtn);
   }
@@ -784,10 +784,10 @@ async function cancelDriverRide(id, btn) {
 
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
-  btn.textContent = 'جاري الإلغاء...';
+  btn.textContent = 'جاري إرسال السبب للإدارة...';
 
   try {
-    const res = await fetch(`/api/rides/${id}/cancel`, {
+    const res = await fetch(`/api/rides/${id}/cancel-request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify(choice),
@@ -796,11 +796,12 @@ async function cancelDriverRide(id, btn) {
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
     if (sharingRideId === id) stopSharing();
+    if (data.message) window.showToast?.(data.message);
     loadDriverRides();
   } catch (err) {
     alert(err.message);
     btn.disabled = false;
-    btn.textContent = 'إلغاء الرحلة';
+    btn.textContent = '💬 تواصل مع الإدارة للإلغاء';
   }
 }
 // كارت أرباح الكابتن من مشاويره المكتملة
@@ -829,9 +830,11 @@ async function loadDriverEarnings(token){
 // والكارت يختفي نهائيًا، وأي تعديل بعد كده من زر «حسابي» بس.
 let vehicleCardSignature = '';
 let vehicleCardPlatePhoto = '';
+let vehicleCardLicensePhoto = '';
 
 function vehicleCardNeeded(user) {
-  return Boolean(user && (user.is_driver || user.role === 'driver') && !user.vehicle_confirmed);
+  return Boolean(user && (user.is_driver || user.role === 'driver')
+    && (!user.vehicle_confirmed || !user.has_driving_license_photo));
 }
 
 function compressPlatePhoto(file) {
@@ -876,7 +879,7 @@ function buildVehicleCard(user) {
   card.innerHTML = `
     <p class="home-kicker">بيانات العربية</p>
     <h3>أكّد بيانات سيارتك</h3>
-    <p class="muted">املأ بيانات العربية وصوّر اللوحة ودوس تأكيد، والكارت ده هيختفي. أي تعديل بعد كده من زر «حسابي».</p>
+    <p class="muted">املأ بيانات العربية وصوّر اللوحة ورخصة القيادة ودوس تأكيد، والكارت ده هيختفي. أي تعديل بعد كده من زر «حسابي».</p>
     <form class="driver-vehicle-form">
       <label>موديل العربية<input name="vehicle_model" type="text" required maxlength="60" placeholder="مثال: هيونداي فيرنا"></label>
       <label>لون العربية<input name="vehicle_color" type="text" required maxlength="60" placeholder="مثال: أبيض"></label>
@@ -888,6 +891,14 @@ function buildVehicleCard(user) {
           <input name="plate_photo" type="file" accept="image/*" capture="environment" hidden>
         </label>
         <small class="driver-plate-status">${user.has_plate_photo ? 'صورة اللوحة محفوظة، تقدر تستبدلها لو عايز' : 'لازم تصوّر اللوحة واضحة قبل التأكيد'}</small>
+      </div>
+      <div class="driver-plate-photo">
+        <span>صورة رخصة القيادة (مطلوبة)</span>
+        <img class="driver-license-preview" alt="صورة رخصة القيادة" width="420" height="280" decoding="async" hidden>
+        <label class="btn-outline driver-plate-btn">صوّر رخصة القيادة
+          <input name="license_photo" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <small class="driver-license-status">${user.has_driving_license_photo ? 'صورة رخصة القيادة محفوظة' : 'لازم تصوّر رخصة القيادة واضحة قبل التأكيد'}</small>
       </div>
       <p class="error driver-vehicle-error" role="alert"></p>
       <button type="submit" class="btn-primary full">تأكيد بيانات سيارتك</button>
@@ -905,6 +916,30 @@ function buildVehicleCard(user) {
     preview.hidden = false;
     status.textContent = 'صورة اللوحة جاهزة، دوس تأكيد';
   }
+  const licenseInput = form.license_photo;
+  const licensePreview = card.querySelector('.driver-license-preview');
+  const licenseStatus = card.querySelector('.driver-license-status');
+  if (vehicleCardLicensePhoto) {
+    licensePreview.src = vehicleCardLicensePhoto;
+    licensePreview.hidden = false;
+    licenseStatus.textContent = 'صورة رخصة القيادة جاهزة، دوس تأكيد';
+  }
+  licenseInput.addEventListener('change', async () => {
+    const file = licenseInput.files && licenseInput.files[0];
+    licenseInput.value = '';
+    if (!file) return;
+    errorEl.textContent = '';
+    licenseStatus.textContent = 'جاري تجهيز صورة رخصة القيادة...';
+    try {
+      vehicleCardLicensePhoto = await compressPlatePhoto(file);
+      licensePreview.src = vehicleCardLicensePhoto;
+      licensePreview.hidden = false;
+      licenseStatus.textContent = 'صورة رخصة القيادة جاهزة، دوس تأكيد';
+    } catch (err) {
+      licenseStatus.textContent = 'لازم تصوّر رخصة القيادة واضحة قبل التأكيد';
+      errorEl.textContent = err.message;
+    }
+  });
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files && fileInput.files[0];
     fileInput.value = '';
@@ -932,6 +967,10 @@ function buildVehicleCard(user) {
       errorEl.textContent = 'صوّر لوحة العربية الأول عشان تأكد بيانات سيارتك';
       return;
     }
+    if (!vehicleCardLicensePhoto && !window.currentUser?.has_driving_license_photo) {
+      errorEl.textContent = 'صوّر رخصة القيادة الأول، دي مطلوبة من السائق';
+      return;
+    }
     const btn = form.querySelector('button[type="submit"]');
     btn.disabled = true;
     btn.textContent = 'جاري التأكيد...';
@@ -944,11 +983,13 @@ function buildVehicleCard(user) {
           vehicle_color: form.vehicle_color.value.trim(),
           plate_number: form.plate_number.value.trim(),
           plate_photo_data_url: vehicleCardPlatePhoto || undefined,
+          driving_license_photo_data_url: vehicleCardLicensePhoto || undefined,
         }),
       });
       window.currentUser = Object.assign({}, window.currentUser || {}, data.user || {},
-        { vehicle_confirmed: true, has_plate_photo: true });
+        { vehicle_confirmed: true, has_plate_photo: true, has_driving_license_photo: true });
       vehicleCardPlatePhoto = '';
+      vehicleCardLicensePhoto = '';
       vehicleCardSignature = '';
       renderDriverVehicleCard(true);
       if (typeof window.showToast === 'function') {
@@ -967,7 +1008,8 @@ function renderDriverVehicleCard(force) {
   const user = window.currentUser || null;
   const signature = user
     ? [user.id, user.role, user.is_driver, user.vehicle_confirmed,
-       user.vehicle_model, user.vehicle_color, user.plate_number, user.has_plate_photo].join(':')
+       user.vehicle_model, user.vehicle_color, user.plate_number, user.has_plate_photo,
+       user.has_driving_license_photo, user.cancellation_warning_count].join(':')
     : '';
   if (!force && signature === vehicleCardSignature) return;
   vehicleCardSignature = signature;

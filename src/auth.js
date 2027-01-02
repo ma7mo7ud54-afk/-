@@ -2,8 +2,9 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { OtpError } = require('./otp');
 const { verificationState } = require('./verification');
-const { findCommissionBan } = require('./commission-payments');
-const { validNationalId } = require('./profile-completeness');
+const { findCommissionBan, getAccountLock } = require('./commission-payments');
+const { validNationalId, validCompressedPhoto } = require('./profile-completeness');
+const { DRIVER_TERMS_VERSION } = require('./driver-terms');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -160,6 +161,20 @@ function createAuthRouter({
         error: 'دخّل الرقم القومي الكامل (14 رقم) عشان تسجل كسائق',
       });
     }
+    const drivingLicensePhoto = role === 'driver'
+      ? validCompressedPhoto(req.body?.driving_license_photo_data_url) : null;
+    if (role === 'driver' && !drivingLicensePhoto) {
+      return res.status(400).json({
+        error: 'صوّر رخصة القيادة صورة واضحة عشان تسجل كسائق',
+      });
+    }
+    if (role === 'driver' && (req.body?.driver_terms_accepted !== true
+      || req.body?.driver_terms_version !== DRIVER_TERMS_VERSION)) {
+      return res.status(400).json({
+        error: 'اقرأ شروط السائق واضغط «أنا أوافق على هذه الشروط» عشان تسجل كسائق',
+        driver_terms_version: DRIVER_TERMS_VERSION,
+      });
+    }
 
     const ban = await findCommissionBan(one, { fullName: full_name, phone, email });
     if (ban) {
@@ -185,9 +200,16 @@ function createAuthRouter({
                 verified = FALSE,
                 role = CASE WHEN $5 THEN 'driver' ELSE role END,
                 is_driver = CASE WHEN $5 THEN TRUE ELSE is_driver END,
-                national_id = COALESCE($6, national_id)
+                national_id = COALESCE($6, national_id),
+                driving_license_photo_data_url =
+                  COALESCE($7, driving_license_photo_data_url),
+                driver_terms_accepted_at = CASE WHEN $5 THEN NOW()
+                  ELSE driver_terms_accepted_at END,
+                driver_terms_version = CASE WHEN $5 THEN $8
+                  ELSE driver_terms_version END
           WHERE id = $3 RETURNING *`,
-        [email, sameEmail, byPhone.id, role, role === 'driver', nationalId],
+        [email, sameEmail, byPhone.id, role, role === 'driver', nationalId,
+          drivingLicensePhoto, DRIVER_TERMS_VERSION],
       );
       try {
         await sendPendingCodes(user, req.ip);
@@ -213,12 +235,17 @@ function createAuthRouter({
         const created = await one(
           `INSERT INTO users
              (full_name, phone, email, password_hash, role, is_driver, verified,
-              phone_verified, email_verified, referred_by, referral_code, national_id)
+              phone_verified, email_verified, referred_by, referral_code, national_id,
+              driving_license_photo_data_url, driver_terms_accepted_at,
+              driver_terms_version)
            VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, FALSE, $7,
-                   'SIKKA-' || upper(substr(md5(random()::text || $2), 1, 6)), $8)
+                   'SIKKA-' || upper(substr(md5(random()::text || $2), 1, 6)), $8, $9,
+                   CASE WHEN $6 THEN NOW() ELSE NULL END,
+                   CASE WHEN $6 THEN $10 ELSE NULL END)
            RETURNING *`,
           [String(full_name).trim(), phone, email, hash, role, role === 'driver',
-            referrer ? referrer.id : null, nationalId],
+            referrer ? referrer.id : null, nationalId, drivingLicensePhoto,
+            DRIVER_TERMS_VERSION],
           client,
         );
         if (referrer) {
@@ -334,7 +361,10 @@ function createAuthRouter({
     const ok = user && typeof password === 'string'
       && (await bcrypt.compare(password, user.password_hash));
     if (!ok) return res.status(401).json({ error: 'الموبايل أو الإيميل أو كلمة السر غلط' });
-    if (user.is_active === false) return res.status(403).json({ error: 'الحساب متوقف، تواصل مع الإدارة' });
+    const accountLock = await getAccountLock(one, user).catch(() => null);
+    if (user.is_active === false && !accountLock) {
+      return res.status(403).json({ error: 'الحساب متوقف، تواصل مع الإدارة' });
+    }
     if (!verificationState(user).verified) {
       let sendError = null;
       try {
@@ -421,6 +451,7 @@ function createAuthRouter({
       return saved;
     });
     if (!updated) return res.status(400).json({ error: 'الكود غلط' });
+    await getAccountLock(one, updated).catch(() => null);
     return res.json({
       ok: true,
       message: 'تم تعيين كلمة مرور جديدة وتسجيل دخولك بنجاح',
@@ -444,7 +475,7 @@ function createAuthRouter({
   });
 
   router.get('/me', requireAuth, async (req, res) => {
-    const user = await one('SELECT * FROM users WHERE id = $1', [req.user.id]);
+    const user = req.dbUser || await one('SELECT * FROM users WHERE id = $1', [req.user.id]);
     if (!user) return res.status(404).json({ error: 'المستخدم مش موجود' });
     // تجديد منزلق: توكن جديد قبل ما القديم يقرب ينتهي.
     const token = typeof renewAuth === 'function' ? await renewAuth(req, res, user) : null;

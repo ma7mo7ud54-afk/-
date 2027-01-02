@@ -1766,3 +1766,28 @@ body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
 .ride-intercity-icons .ride-car-slot{width:min(104px,72%);height:54px;flex:0 1 104px}
 .ride-bags-icon{width:42px;height:37px;object-fit:contain;display:block;flex:0 0 auto}
 @media(max-width:767px){.ride-intercity-icons{height:34px;flex-basis:34px}.ride-intercity-icons .ride-car-slot{height:34px;flex-basis:88px}.ride-bags-icon{width:31px;height:27px}}
+
+/* قفل الحساب بعد 3 إنذارات تأخير دفع: فوق المنصة كلها، زرارين بس */
+.account-lock-overlay{position:fixed;inset:0;z-index:10070;display:grid;place-items:center;padding:20px;background:rgba(20,8,14,.88);backdrop-filter:blur(6px)}
+.account-lock-overlay[hidden]{display:none!important}
+.account-lock-card{width:min(100%,430px);background:#fff;color:#24131c;border:3px solid #f5b301;border-radius:26px;padding:28px 22px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+.account-lock-icon{width:86px;height:86px;object-fit:contain}
+.account-lock-card h2{margin:10px 0;font-size:28px;color:#9f1239}
+.account-lock-card p{line-height:1.9;font-weight:700}
+.account-lock-meta{color:#6b5560;font-size:14px}
+.account-lock-card .btn-primary,.account-lock-card .btn-outline{margin-top:12px;min-height:54px;font-size:17px}
+body.sikka-account-locked{overflow:hidden}
+body.sikka-account-locked #sikkaBottomNav,
+body.sikka-account-locked #adminContactBubble,
+body.sikka-account-locked .drawer,
+body.sikka-account-locked .drawer-backdrop{display:none!important}
+
+/* شروط السائق عند إنشاء الحساب */
+.driver-terms{border:2px solid #f5b301;background:#fffaf0;border-radius:18px;padding:16px}
+.driver-terms h3{margin:0 0 8px;color:#9f1239;font-size:20px}
+.driver-terms p{line-height:1.8}
+.driver-terms ol{margin:10px 0;padding-inline-start:22px;line-height:1.9;font-weight:600}
+.driver-terms li{margin:8px 0}
+.driver-terms-agree{min-height:54px;font-size:17px}
+.driver-terms-agree.is-agreed{background:#15803d!important;border-color:#15803d!important;color:#fff!important}
+#registerForm button[type="submit"]:disabled{opacity:.45;cursor:not-allowed}

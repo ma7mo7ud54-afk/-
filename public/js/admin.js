@@ -933,6 +933,8 @@ function adminAccountDetails(account, kind) {
       ['لون العربية', account.vehicle_color || '—'],
       ['رقم اللوحة', account.plate_number || '—'],
       ['تأكيد العربية', account.vehicle_confirmed_at ? adminRideDate(account.vehicle_confirmed_at) : 'لسه'],
+      ['صورة رخصة القيادة', account.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'],
+      ['إنذارات الإلغاء', `${account.cancellation_warning_count || 0} من 6${account.cancellation_permanent_banned_at ? ' — محظور نهائيًا' : ''}`],
       ['مشاوير مكتملة', account.completed_driver_rides || 0],
       ['مستحق عمولة المنصة', `${Number(account.commission_due || 0).toFixed(2)} جنيه`],
       ['حالة عمولة المنصة', enforcementText],
@@ -1044,7 +1046,10 @@ async function loadAdminAccounts(kind) {
             : `لازم يتأكد من الإدارة خلال 24 ساعة — آخر موعد ${adminRideDate(account.driver_confirmation_deadline)}${account.driver_confirmation_overdue ? ' • المهلة عدّت' : ''}`)
           : '',
         adminAccountsKind === 'drivers' && account.commission_enforcement?.status !== 'active'
-          ? `حالة العمولة: ${account.commission_enforcement.status} • إنذارات ${account.commission_enforcement.warning_count || 0}/3 • إغلاقات ${account.commission_enforcement.closure_count || 0}/3`
+          ? `حالة العمولة: ${account.commission_enforcement.status} • إنذارات عمولة ${account.commission_enforcement.warning_count || 0}/3 • إغلاقات ${account.commission_enforcement.closure_count || 0}/3`
+          : '',
+        adminAccountsKind === 'drivers'
+          ? `إنذارات إلغاء ${account.cancellation_warning_count || 0}/6 • صورة رخصة القيادة ${account.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'}${account.cancellation_permanent_banned_at ? ' • محظور نهائيًا' : ''}`
           : '',
       ].filter(Boolean).join(' • ');
       card.append(title, meta);
@@ -1089,7 +1094,50 @@ async function loadAdminAccounts(kind) {
             confirmBtn.disabled = false;
           }
         });
-        if (adminAccountsKind === 'drivers') actions.append(whatsapp, confirmBtn);
+        if (adminAccountsKind === 'drivers') {
+          const licenseBtn = document.createElement('button');
+          licenseBtn.type = 'button';
+          licenseBtn.className = 'btn-outline small';
+          licenseBtn.textContent = account.has_driving_license_photo
+            ? 'عرض صورة رخصة القيادة' : 'صورة الرخصة لسه ناقصة';
+          licenseBtn.disabled = !account.has_driving_license_photo;
+          licenseBtn.addEventListener('click', async () => {
+            licenseBtn.disabled = true;
+            try {
+              const data = await adminFetch(
+                `/api/admin/accounts/drivers/${account.id}/driving-license-photo`);
+              const win = window.open('', '_blank', 'width=720,height=900');
+              if (!win) throw new Error('اسمح بالنوافذ المنبثقة عشان تشوف صورة الرخصة');
+              win.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>رخصة قيادة ${adminEscapeHtml(account.full_name)}</title></head><body style="margin:0;background:#111;display:grid;place-items:center;min-height:100vh"><img alt="صورة رخصة القيادة" style="max-width:100%;max-height:100vh" src="${data.driving_license_photo_data_url}"></body></html>`);
+              win.document.close();
+            } catch (err) {
+              alert(err.message);
+            } finally {
+              licenseBtn.disabled = false;
+            }
+          });
+          actions.append(whatsapp, confirmBtn, licenseBtn);
+          if (account.commission_enforcement?.status === 'closed') {
+            const reopenBtn = document.createElement('button');
+            reopenBtn.type = 'button';
+            reopenBtn.className = 'btn-primary small';
+            reopenBtn.textContent = 'فتح الحساب بعد التسوية';
+            reopenBtn.addEventListener('click', async () => {
+              if (!confirm(`السائق ${account.full_name} تواصل مع الإدارة وسوّى الغرامة والقيمة المستحقة؟ هيتفتح حسابه المقفول.`)) return;
+              reopenBtn.disabled = true;
+              try {
+                await adminSend('PATCH',
+                  `/api/admin/accounts/drivers/${account.id}/reopen-commission-lock`,
+                  { settled: true, note: 'تسوية الغرامة والقيمة المستحقة مع الإدارة وفتح الحساب' });
+                await loadAdminAccounts('drivers');
+              } catch (err) {
+                alert(err.message);
+                reopenBtn.disabled = false;
+              }
+            });
+            actions.appendChild(reopenBtn);
+          }
+        }
         card.appendChild(actions);
       }
       list.appendChild(card);
@@ -1104,7 +1152,97 @@ async function loadAdminAccounts(kind) {
 window.loadAdminAccounts = loadAdminAccounts;
 
 
-// ---------- المشاوير الملغية: مراجعة منع التحايل على العمولة ----------
+// ---------- تتبع السائقين في حساب الإدارة ----------
+let adminDriverTrackingTimer = null;
+function adminTrackingDistanceText(ride) {
+  if (ride.distance_to_pickup_m == null) return 'المسافة عن العميل مش معروفة لسه';
+  const m = Number(ride.distance_to_pickup_m);
+  return m < 1000 ? `يبعد ${m} متر عن العميل` : `يبعد ${(m / 1000).toFixed(2)} كم عن العميل`;
+}
+function buildAdminDriverTrackingCard(ride) {
+  const card = document.createElement('article');
+  card.className = 'card admin-completed-ride-card admin-driver-tracking-card';
+  const title = document.createElement('h3');
+  const state = ride.geofence_warning
+    ? '⚠️ تحذير 10–20 متر'
+    : ride.arrived_by_tracking ? '📍 وصل بالتتبع'
+      : ride.status === 'arrived' ? 'وصل'
+        : ride.status === 'started' ? 'المشوار بدأ' : 'في الطريق للعميل';
+  title.textContent = `مشوار #${ride.id} — ${ride.driver_name || 'سائق'} ← ${ride.rider_name || 'عميل'} — ${state}`;
+  const meta = document.createElement('p');
+  meta.className = 'muted';
+  meta.textContent = [
+    adminTrackingDistanceText(ride),
+    ride.tracking_age_seconds == null
+      ? 'مفيش موقع تتبع لسه'
+      : `آخر موقع من ${ride.tracking_age_seconds} ثانية${ride.tracking_stale ? ' (التتبع واقف/قديم)' : ''}`,
+    ride.tracking_accuracy_m == null ? 'دقة GPS مش معروفة' : `دقة GPS ±${Math.round(ride.tracking_accuracy_m)} متر`,
+    [ride.vehicle_model, ride.vehicle_color, ride.plate_number].filter(Boolean).join(' • '),
+    `إنذارات إلغاء السائق ${ride.cancellation_warning_count || 0}/6`,
+    ride.has_driving_license_photo ? 'صورة رخصة القيادة محفوظة' : 'صورة رخصة القيادة ناقصة',
+  ].filter(Boolean).join(' • ');
+  const route = document.createElement('p');
+  route.className = 'muted';
+  route.textContent = `${window.sikkaRidePlaceLabel(ride, 'pickup')} ← ${window.sikkaRidePlaceLabel(ride, 'dest')} • ${ride.final_price ?? ride.price} جنيه كاش`;
+  const actions = document.createElement('div');
+  actions.className = 'admin-completed-ride-actions';
+  if (ride.tracking_lat != null && ride.tracking_lng != null) {
+    const mapLink = document.createElement('a');
+    mapLink.className = 'btn-primary small';
+    mapLink.target = '_blank';
+    mapLink.rel = 'noopener';
+    mapLink.href = `https://www.google.com/maps?q=${encodeURIComponent(ride.tracking_lat + ',' + ride.tracking_lng)}`;
+    mapLink.textContent = 'مكان السائق على الخريطة';
+    actions.appendChild(mapLink);
+  }
+  const pickupLink = document.createElement('a');
+  pickupLink.className = 'btn-outline small';
+  pickupLink.target = '_blank';
+  pickupLink.rel = 'noopener';
+  pickupLink.href = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent((ride.tracking_lat ?? '') + ',' + (ride.tracking_lng ?? ''))}&destination=${encodeURIComponent(ride.pickup_lat + ',' + ride.pickup_lng)}`;
+  pickupLink.textContent = 'الطريق من السائق للعميل';
+  actions.appendChild(pickupLink);
+  card.append(title, meta, route, actions);
+  return card;
+}
+async function loadAdminDriverTracking() {
+  if (window.currentUser?.role !== 'admin') return;
+  const list = document.getElementById('adminDriverTrackingList');
+  if (!list) return;
+  try {
+    const data = await adminFetch('/api/admin/driver-tracking');
+    const rides = Array.isArray(data.rides) ? data.rides : [];
+    list.replaceChildren();
+    if (!rides.length) {
+      list.innerHTML = '<p class="muted center">مفيش سائقين في مشاوير جارية دلوقتي.</p>';
+    } else {
+      rides.forEach((ride) => list.appendChild(buildAdminDriverTrackingCard(ride)));
+    }
+    const updated = document.getElementById('adminDriverTrackingUpdated');
+    if (updated) updated.textContent = `آخر تحديث ${new Date().toLocaleTimeString('ar-EG')}`;
+  } catch (err) {
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'error center';
+    p.textContent = err.message;
+    list.appendChild(p);
+  }
+}
+window.loadAdminDriverTracking = loadAdminDriverTracking;
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-go="adminDriverTracking"]')) {
+    setTimeout(loadAdminDriverTracking, 50);
+    clearInterval(adminDriverTrackingTimer);
+    adminDriverTrackingTimer = setInterval(() => {
+      const screen = document.getElementById('adminDriverTracking');
+      if (screen?.classList.contains('active')) loadAdminDriverTracking();
+      else clearInterval(adminDriverTrackingTimer);
+    }, 10000);
+  }
+  if (e.target.closest('#adminDriverTrackingRefresh')) loadAdminDriverTracking();
+});
+
+// ---------- طلبات الإلغاء: مراجعة الإدارة ----------
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-go="adminCancelledRides"]')) {
     setTimeout(loadAdminCancelledRides, 50);
@@ -1125,17 +1263,25 @@ const ADMIN_CANCEL_FLAG_LABELS = {
   tracking_missing_before_cancel: 'مفيش موقع تتبع للسائق قبل الإلغاء',
   tracking_stale_before_cancel: 'تتبع السائق وقف أو قدم قبل الإلغاء',
   tracking_poor_accuracy: 'دقة موقع السائق كانت ضعيفة قبل الإلغاء',
-  automatic_commission_hold: 'عمولة تلقائية بعد الوصول/القرب من العميل',
+  automatic_commission_hold: 'قيمة مؤقتة بعد الوصول/القرب من العميل',
+  driver_geofence_arrived: 'التتبع أثبت وصول السائق لنقطة العميل (20 متر أو أقل)',
+  driver_geofence_warning_10_20: 'السائق دخل نطاق التحذير 10–20 متر من العميل',
 };
 
 function adminCancelledRideDetails(ride) {
   const reason = (window.SIKKA_CANCEL_REASON_LABELS || {})[ride.cancel_reason] || ride.cancel_reason || '—';
-  const review = {
-    pending: 'مستنية مراجعة الإدارة',
-    commission_charged: 'اتفرضت العمولة على الكابتن',
-    waived: 'اتعفى من العمولة',
-    none: 'إلغاء عادي، مفيش اشتباه',
-  }[ride.cancel_review_status] || ride.cancel_review_status;
+  const review = ride.cancel_request_status === 'pending'
+    ? 'طلب الإلغاء مستني مراجعة الإدارة'
+    : ride.cancel_request_status === 'exempt'
+      ? 'الإدارة أعفت صاحب طلب الإلغاء'
+      : ride.cancel_request_status === 'due'
+        ? `الإدارة فرضت قيمة مستحقة على ${ride.cancel_due_user_name || 'صاحب الطلب'}`
+        : {
+          pending: 'مستنية مراجعة الإدارة',
+          commission_charged: 'اتفرضت القيمة',
+          waived: 'اتعفى',
+          none: 'إلغاء عادي',
+        }[ride.cancel_review_status] || ride.cancel_review_status;
   const flags = (Array.isArray(ride.cancel_suspicion_flags) ? ride.cancel_suspicion_flags : [])
     .map((f) => ADMIN_CANCEL_FLAG_LABELS[f] || f).join(' • ') || 'مفيش علامات اشتباه';
   return [
@@ -1150,7 +1296,13 @@ function adminCancelledRideDetails(ride) {
     ['بُعد الكابتن عن العميل وقت الإلغاء', ride.cancel_driver_distance_m == null ? 'مش معروف' : `${ride.cancel_driver_distance_m} متر`],
     ['عمر آخر موقع تتبع وقت الإلغاء', ride.cancel_location_age_seconds == null ? 'مفيش تتبع' : `${ride.cancel_location_age_seconds} ثانية`],
     ['دقة آخر موقع تتبع', ride.cancel_location_accuracy_m == null ? 'مش معروفة' : `${ride.cancel_location_accuracy_m} متر`],
-    ['عمولة تلقائية', ride.cancel_commission_auto ? 'أيوه، وتقدر تعفي الكابتن لو الإلغاء حقيقي' : 'لا'],
+    ['قيمة مؤقتة تلقائية', ride.cancel_commission_auto ? 'أيوه، وتقدر تعفي صاحب الطلب لو السبب مقنع' : 'لا'],
+    ['وصول السائق بالتتبع', ride.driver_geofence_arrived_at
+      ? `أيوه، كان على بعد ${ride.driver_geofence_distance_m ?? '—'} متر${ride.driver_geofence_band === 'warning_10_20' ? ' (تحذير 10–20 متر)' : ''}`
+      : 'لا'],
+    ['صاحب طلب الإلغاء', `${ride.cancel_requested_by_name || ride.cancelled_by_name || '—'} (${ride.cancel_requested_by_role === 'driver' ? 'السائق' : 'العميل'})`],
+    ['إنذارات إلغاء السائق', `${ride.cancellation_warning_count || 0} من 6`],
+    ['صورة رخصة قيادة السائق', ride.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'],
     ['رد الطرف التاني', ride.cancel_other_response === 'rode_anyway'
       ? 'أكد إنه ركب ودفع بره المنصة'
       : ride.cancel_other_response === 'not_ridden' ? 'أكد إنه ما ركبش' : 'لسه ما ردش'],
@@ -1160,7 +1312,7 @@ function adminCancelledRideDetails(ride) {
     ['من', window.sikkaRidePlaceLabel(ride, 'pickup')],
     ['إلى', window.sikkaRidePlaceLabel(ride, 'dest')],
     ['السعر المتفق عليه', `${ride.final_price ?? ride.price ?? '—'} جنيه`],
-    ['عمولة الإلغاء المفروضة', `${(Number(ride.cancel_commission_cents || 0) / 100).toFixed(2)} جنيه`],
+    ['القيمة المستحقة', `${(Number(ride.cancel_due_cents || ride.cancel_commission_cents || 0) / 100).toFixed(2)} جنيه${ride.cancel_due_user_name ? ' على ' + ride.cancel_due_user_name : ''}`],
     ['ملحوظة المراجعة', ride.cancel_review_note || '—'],
   ];
 }
@@ -1169,10 +1321,10 @@ function buildAdminCancelledRideCard(ride) {
   const card = document.createElement('article');
   card.className = 'card admin-completed-ride-card';
   const title = document.createElement('h3');
-  const reviewBadge = ride.cancel_review_status === 'pending'
-    ? '⚠️ مستنية مراجعة'
-    : ride.cancel_review_status === 'commission_charged' ? 'اتفرضت العمولة'
-      : ride.cancel_review_status === 'waived' ? 'اتعفى' : 'إلغاء عادي';
+  const reviewBadge = ride.cancel_request_status === 'pending'
+    ? '⚠️ طلب إلغاء مستني مراجعة'
+    : ride.cancel_request_status === 'due' ? 'اتفرضت قيمة مستحقة'
+      : ride.cancel_request_status === 'exempt' ? 'اتعفى صاحب الطلب' : 'إلغاء عادي';
   title.textContent = `مشوار ملغي #${ride.id} — ${ride.final_price ?? ride.price} جنيه — اشتباه ${Number(ride.cancel_suspicion_score || 0)}/100 — ${reviewBadge}`;
   const meta = document.createElement('p');
   meta.className = 'muted';
@@ -1202,7 +1354,9 @@ function buildAdminCancelledRideCard(ride) {
   });
   actions.appendChild(detailsBtn);
   const decide = async (action, btn) => {
-    const label = action === 'charge_commission' ? 'فرض عمولة المنصة على الكابتن' : 'إعفاء الكابتن من عمولة المشوار ده';
+    const label = action === 'charge_commission'
+      ? 'السبب مش مقنع وفرض قيمة مستحقة على صاحب طلب الإلغاء'
+      : 'السبب مقنع وإعفاء صاحب طلب الإلغاء';
     if (!confirm(`متأكد من ${label} لمشوار #${ride.id}؟`)) return;
     btn.disabled = true;
     try {
@@ -1213,19 +1367,19 @@ function buildAdminCancelledRideCard(ride) {
       btn.disabled = false;
     }
   };
-  if (ride.cancel_review_status !== 'commission_charged') {
+  if (ride.cancel_request_status !== 'due') {
     const chargeBtn = document.createElement('button');
     chargeBtn.type = 'button';
     chargeBtn.className = 'btn-primary small';
-    chargeBtn.textContent = 'فرض العمولة على الكابتن';
+    chargeBtn.textContent = 'السبب مش مقنع — قيمة مستحقة';
     chargeBtn.addEventListener('click', () => decide('charge_commission', chargeBtn));
     actions.appendChild(chargeBtn);
   }
-  if (ride.cancel_review_status !== 'waived') {
+  if (ride.cancel_request_status !== 'exempt') {
     const waiveBtn = document.createElement('button');
     waiveBtn.type = 'button';
     waiveBtn.className = 'btn-outline small';
-    waiveBtn.textContent = 'إعفاء من العمولة';
+    waiveBtn.textContent = 'السبب مقنع — إعفاء';
     waiveBtn.addEventListener('click', () => decide('waive', waiveBtn));
     actions.appendChild(waiveBtn);
   }

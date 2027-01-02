@@ -1,7 +1,7 @@
 'use strict';
 /* اكتمال البيانات المطلوبة قبل أي طلب أو قبول:
    - الراكب: الاسم، الصورة الشخصية، المدينة، جهة الطوارئ (اسم ورقم).
-   - السائق: بيانات الراكب نفسها + الرقم القومي الكامل (14 رقم) +
+   - السائق: بيانات الراكب نفسها + الرقم القومي الكامل (14 رقم) + صورة رخصة القيادة +
      طريقة الكسب + بيانات العربية (الموديل واللون ورقم اللوحة) +
      صورة اللوحة + تأكيد بيانات العربية.
    دي نفس قائمة «ناقص» اللي بتظهر في كارت البيانات في الصفحة الرئيسية،
@@ -40,6 +40,24 @@ function validNationalId(value) {
   return id;
 }
 
+// صورة مضغوطة حقيقية (لوحة/رخصة): data URL مع فحص بصمة الملف.
+const MAX_DRIVER_PHOTO_BYTES = 380 * 1024;
+function validCompressedPhoto(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) return null;
+  let buffer;
+  try { buffer = Buffer.from(match[2], 'base64'); } catch { return null; }
+  if (!buffer.length || buffer.length > MAX_DRIVER_PHOTO_BYTES) return null;
+  const kind = match[1];
+  const magicOk =
+    (kind === 'jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) ||
+    (kind === 'png' && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (kind === 'webp' && buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP');
+  return magicOk ? value : null;
+}
+
 function parseDriverTypes(value) {
   let list = value;
   if (typeof value === 'string') {
@@ -72,6 +90,7 @@ function missingProfileData(user, { asDriver = false, asRider = false } = {}) {
       missing.push('بيانات العربية (الموديل واللون ورقم اللوحة)');
     }
     if (!clean(user.plate_photo_data_url)) missing.push('صورة اللوحة');
+    if (!clean(user.driving_license_photo_data_url)) missing.push('صورة رخصة القيادة');
     if (!user.vehicle_confirmed_at) missing.push('تأكيد بيانات العربية');
   }
   return missing;
@@ -101,6 +120,7 @@ function incompleteProfileError(user, { who = 'self', ...options } = {}) {
 module.exports = {
   normalizeNationalId,
   validNationalId,
+  validCompressedPhoto,
   missingProfileData,
   profileComplete,
   incompleteProfileError,

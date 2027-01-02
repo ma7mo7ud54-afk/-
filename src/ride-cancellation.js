@@ -125,6 +125,15 @@ function assessCancellation({
     score += 40;
     flags.push('cancelled_after_arrival');
   }
+  const geofence = pickupGeofence(
+    driverDistanceToPickupKm === null ? null : driverDistanceToPickupKm * 1000,
+    trackingAccuracyM,
+  );
+  if (geofence) {
+    score += 40;
+    flags.push('driver_geofence_arrived');
+    if (geofence.warning) flags.push('driver_geofence_warning_10_20');
+  }
   if (driverDistanceToPickupKm !== null && driverDistanceToPickupKm <= 0.3) {
     score += 30;
     flags.push('driver_near_pickup');
@@ -182,11 +191,34 @@ function assessCancellation({
     && driverDistanceToPickupKm <= 0.3
     && (trackingAgeSeconds === null || trackingAgeSeconds <= 60)
     && (trackingAccuracyM === null || trackingAccuracyM <= 100);
-  const automaticCommission = statusAtCancel === 'arrived' || freshAccurateNearPickup;
+  const automaticCommission = statusAtCancel === 'arrived' || freshAccurateNearPickup || Boolean(geofence);
   return {
     score, level, flags,
     needsReview: score >= 40 || automaticCommission,
     automaticCommission,
+  };
+}
+
+// نطاق الوصول الجغرافي: 20 متر أو أقل يعني السائق وصل فعليًا لنقطة
+// العميل حتى لو ما ضغطش «وصلت»، ونطاق 10–20 متر تحذير خاص. الدقة
+// الضعيفة ما تثبتش الوصول، فلا تحذير ولا وصول تلقائي فوق 50 متر دقة.
+const PICKUP_ARRIVAL_RADIUS_M = 20;
+const PICKUP_WARNING_MIN_M = 10;
+const PICKUP_WARNING_MAX_M = 20;
+const PICKUP_GEOFENCE_MAX_ACCURACY_M = 50;
+const MAX_CANCELLATION_WARNINGS = 6;
+
+function pickupGeofence(distanceM, accuracyM = null) {
+  const distance = Number(distanceM);
+  if (!Number.isFinite(distance) || distance < 0) return null;
+  const accuracy = accuracyM == null ? null : Number(accuracyM);
+  const reliable = accuracy === null
+    || (Number.isFinite(accuracy) && accuracy <= PICKUP_GEOFENCE_MAX_ACCURACY_M);
+  if (!reliable || distance > PICKUP_ARRIVAL_RADIUS_M) return null;
+  return {
+    distance_m: Math.round(distance),
+    band: distance > PICKUP_WARNING_MIN_M ? 'warning_10_20' : 'arrived_0_10',
+    warning: distance > PICKUP_WARNING_MIN_M && distance <= PICKUP_WARNING_MAX_M,
   };
 }
 
@@ -205,6 +237,8 @@ const FLAG_LABELS = {
   tracking_stale_before_cancel: 'تتبع السائق وقف أو قدم قبل الإلغاء',
   tracking_poor_accuracy: 'دقة موقع السائق كانت ضعيفة قبل الإلغاء',
   automatic_commission_hold: 'عمولة اتفرضت تلقائيًا بعد الوصول/القرب من العميل وبانتظار إعفاء الإدارة لو الإلغاء حقيقي',
+  driver_geofence_arrived: 'التتبع أثبت وصول السائق لنقطة العميل (20 متر أو أقل) حتى لو ما ضغطش وصلت',
+  driver_geofence_warning_10_20: 'السائق دخل نطاق التحذير 10–20 متر من العميل',
 };
 
 const CANCELLATION_SCHEMA_SQL = `
@@ -229,6 +263,33 @@ const CANCELLATION_SCHEMA_SQL = `
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_location_age_seconds INTEGER;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_location_accuracy_m INTEGER;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_commission_auto BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_geofence_arrived_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_geofence_distance_m INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_geofence_accuracy_m INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS driver_geofence_band TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_request_status TEXT NOT NULL DEFAULT 'none';
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_requested_by_role TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_request_reason TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_request_note TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_requested_at TIMESTAMPTZ;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_request_distance_m INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_due_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS cancel_due_cents INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driving_license_photo_data_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS cancellation_warning_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS cancellation_permanent_banned_at TIMESTAMPTZ;
+  CREATE TABLE IF NOT EXISTS ride_cancellation_warnings (
+    id SERIAL PRIMARY KEY,
+    ride_id INTEGER NOT NULL UNIQUE REFERENCES rides(id) ON DELETE CASCADE,
+    driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    warning_number INTEGER NOT NULL CHECK (warning_number BETWEEN 1 AND 6),
+    reason TEXT NOT NULL DEFAULT 'admin_rejected_cancellation',
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_ride_cancellation_warnings_driver
+    ON ride_cancellation_warnings(driver_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_rides_cancel_review
     ON rides(cancel_review_status, cancelled_at DESC)
     WHERE status = 'cancelled';
@@ -236,6 +297,131 @@ const CANCELLATION_SCHEMA_SQL = `
     ON rides(rider_id, driver_id, cancelled_at DESC)
     WHERE status = 'cancelled';
 `;
+
+function normalizeBanName(value) {
+  return String(value || '').toLowerCase()
+    .replace(/[ً-ٰٟ]/g, '')
+    .replace(/[إأآا]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
+}
+function normalizeBanPlate(value) {
+  return String(value || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .toUpperCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+// إنذار موضوع الإلغاء مستقل تمامًا عن إنذارات تأخير تحويل العمولة
+// الثلاثة: 6 إنذارات هنا، وبعد السادس حظر نهائي للوحة والبيانات.
+// الإنذار لا يتحسب لمجرد الوصول؛ يتحسب لما الإدارة ترفض سبب الإلغاء
+// أو يثبت إن المشوار تم بره المنصة. كل مشوار إنذار واحد بس.
+async function recordDriverCancellationWarning({
+  query, one, client = null, ride, createdBy = null,
+  reason = 'admin_rejected_cancellation',
+} = {}) {
+  if (!ride?.id || !ride?.driver_id) return null;
+  const inserted = await one(
+    `INSERT INTO ride_cancellation_warnings
+       (ride_id, driver_id, warning_number, reason, created_by)
+     SELECT $1, $2,
+            LEAST(${MAX_CANCELLATION_WARNINGS},
+              (SELECT COUNT(*)::int + 1 FROM ride_cancellation_warnings
+                WHERE driver_id = $2)),
+            $3, $4
+     ON CONFLICT (ride_id) DO NOTHING
+     RETURNING *`,
+    [ride.id, ride.driver_id, reason, createdBy], client,
+  );
+  const countRow = await one(
+    `SELECT COUNT(*)::int AS count FROM ride_cancellation_warnings
+      WHERE driver_id = $1`,
+    [ride.driver_id], client,
+  );
+  const count = Math.min(MAX_CANCELLATION_WARNINGS, Number(countRow?.count || 0));
+  const permanent = count >= MAX_CANCELLATION_WARNINGS;
+  await query(
+    `UPDATE users
+        SET cancellation_warning_count = $2,
+            cancellation_permanent_banned_at = CASE
+              WHEN $3 THEN COALESCE(cancellation_permanent_banned_at, NOW())
+              ELSE cancellation_permanent_banned_at END,
+            is_active = CASE WHEN $3 THEN FALSE ELSE is_active END,
+            driver_online = CASE WHEN $3 THEN FALSE ELSE driver_online END
+      WHERE id = $1`,
+    [ride.driver_id, count, permanent], client,
+  );
+  if (permanent) {
+    const driver = await one('SELECT * FROM users WHERE id = $1', [ride.driver_id], client);
+    const verification = await one(
+      'SELECT * FROM driver_verifications WHERE user_id = $1', [ride.driver_id], client,
+    ).catch(() => null);
+    await query(
+      `INSERT INTO commission_driver_bans
+         (driver_id, full_name, normalized_name, phone, email, plate_number,
+          normalized_plate, national_id_last4, license_last4, vehicle_model,
+          vehicle_color, reason)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'cancellation_warnings_6')
+       ON CONFLICT (driver_id) DO UPDATE SET
+         full_name = EXCLUDED.full_name,
+         normalized_name = EXCLUDED.normalized_name,
+         phone = EXCLUDED.phone, email = EXCLUDED.email,
+         plate_number = EXCLUDED.plate_number,
+         normalized_plate = EXCLUDED.normalized_plate,
+         national_id_last4 = EXCLUDED.national_id_last4,
+         license_last4 = EXCLUDED.license_last4,
+         vehicle_model = EXCLUDED.vehicle_model,
+         vehicle_color = EXCLUDED.vehicle_color,
+         reason = EXCLUDED.reason`,
+      [ride.driver_id, driver?.full_name || null,
+        normalizeBanName(driver?.full_name), driver?.phone || null,
+        driver?.email || null, driver?.plate_number || null,
+        normalizeBanPlate(driver?.plate_number),
+        driver?.national_id ? String(driver.national_id).slice(-4)
+          : verification?.national_id_last4 || null,
+        verification?.license_last4 || null,
+        driver?.vehicle_model || null, driver?.vehicle_color || null],
+      client,
+    ).catch(() => {});
+  }
+  return { count, permanent, inserted: Boolean(inserted), warning: inserted || null };
+}
+
+// لو الإدارة صححت قرارها وأعفت السائق بعد فرض قيمة، يتشال إنذار
+// المشوار ده ويتعدل العداد. الحظر النهائي يتشال بس لو كان سببه
+// إنذارات الإلغاء الستة والعدد نزل تحت 6 بعد التصحيح.
+async function removeDriverCancellationWarning({ query, one, client = null, ride } = {}) {
+  if (!ride?.id || !ride?.driver_id) return null;
+  await query('DELETE FROM ride_cancellation_warnings WHERE ride_id = $1', [ride.id], client)
+    .catch(() => {});
+  const countRow = await one(
+    `SELECT COUNT(*)::int AS count FROM ride_cancellation_warnings
+      WHERE driver_id = $1`,
+    [ride.driver_id], client,
+  ).catch(() => ({ count: 0 }));
+  const count = Math.min(MAX_CANCELLATION_WARNINGS, Number(countRow?.count || 0));
+  let unbanned = false;
+  if (count < MAX_CANCELLATION_WARNINGS) {
+    const ban = await one(
+      `SELECT * FROM commission_driver_bans
+        WHERE driver_id = $1 AND reason = 'cancellation_warnings_6'`,
+      [ride.driver_id], client,
+    ).catch(() => null);
+    if (ban) {
+      await query('DELETE FROM commission_driver_bans WHERE driver_id = $1', [ride.driver_id], client)
+        .catch(() => {});
+      unbanned = true;
+    }
+  }
+  await query(
+    `UPDATE users
+        SET cancellation_warning_count = $2,
+            cancellation_permanent_banned_at = CASE WHEN $3 THEN NULL
+              ELSE cancellation_permanent_banned_at END,
+            is_active = CASE WHEN $3 THEN TRUE ELSE is_active END
+      WHERE id = $1`,
+    [ride.driver_id, count, unbanned], client,
+  ).catch(() => {});
+  return { count, permanent: count >= MAX_CANCELLATION_WARNINGS, unbanned };
+}
 
 async function ensureCancellationSchema({ query }) {
   await query(CANCELLATION_SCHEMA_SQL);
@@ -252,5 +438,12 @@ module.exports = {
   haversineKm,
   chatSuggestsOffPlatform,
   assessCancellation,
+  pickupGeofence,
+  PICKUP_ARRIVAL_RADIUS_M,
+  PICKUP_WARNING_MIN_M,
+  PICKUP_WARNING_MAX_M,
+  MAX_CANCELLATION_WARNINGS,
+  recordDriverCancellationWarning,
+  removeDriverCancellationWarning,
   ensureCancellationSchema,
 };

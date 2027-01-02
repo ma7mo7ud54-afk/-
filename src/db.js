@@ -193,6 +193,9 @@ const SCHEMA_SQL = `
   CREATE UNIQUE INDEX IF NOT EXISTS idx_users_national_id_unique
     ON users(national_id) WHERE national_id IS NOT NULL;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_photo_data_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driving_license_photo_data_url TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_terms_accepted_at TIMESTAMPTZ;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_terms_version TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_confirmed_at TIMESTAMPTZ;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_online BOOLEAN NOT NULL DEFAULT TRUE;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;

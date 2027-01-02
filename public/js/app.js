@@ -13,6 +13,77 @@ let pendingEmail = null;
 let pendingVerification = { phone_verified: false, email_verified: false };
 window.currentUser = null;
 
+// قفل الحساب بعد إنذارات تأخير الدفع: رسالة فوق المنصة كلها فيها
+// زرارين بس، التواصل مع الإدارة والخروج من المنصة. السيرفر بيقفل
+// كل API تاني، والواجهة هنا تمنع أي تنقل غير شاشة التواصل.
+let sikkaAccountLock = null;
+let sikkaAccountLockCheckAt = 0;
+function accountLockMeta(lock) {
+  const parts = [];
+  if (lock?.closure_count) parts.push(`مرات الإغلاق: ${lock.closure_count} من 3`);
+  if (Number(lock?.fine) > 0) parts.push(`غرامة إعادة التشغيل: ${Number(lock.fine).toFixed(2)} جنيه`);
+  if (Number(lock?.unpaid_at_closure) > 0) {
+    parts.push(`القيمة غير المحولة وقت القفل: ${Number(lock.unpaid_at_closure).toFixed(2)} جنيه`);
+  }
+  return parts.join(' • ');
+}
+function applyAccountLock(lock, options = {}) {
+  if (!lock?.locked) return false;
+  sikkaAccountLock = lock;
+  if (window.currentUser) {
+    window.currentUser.account_locked = true;
+    window.currentUser.account_lock = lock;
+  }
+  document.body.classList.add('sikka-account-locked');
+  const overlay = document.getElementById('accountLockOverlay');
+  const title = document.getElementById('accountLockTitle');
+  const message = document.getElementById('accountLockMessage');
+  const meta = document.getElementById('accountLockMeta');
+  if (title) title.textContent = lock.permanent ? 'حسابك مقفول نهائيًا' : 'حسابك مقفول';
+  if (message) message.textContent = lock.message ||
+    'مش هتقدر تستخدم أي حاجة في المنصة غير التواصل مع الإدارة أو الخروج منها.';
+  if (meta) meta.textContent = accountLockMeta(lock);
+  if (overlay) overlay.hidden = Boolean(options.supportOpen);
+  const nav = document.getElementById('sikkaBottomNav');
+  if (nav) nav.hidden = true;
+  if (typeof window.closeDrawer === 'function') window.closeDrawer();
+  if (!options.supportOpen) {
+    document.getElementById('accountLockContactBtn')?.focus?.();
+  }
+  return true;
+}
+function clearAccountLock() {
+  sikkaAccountLock = null;
+  document.body.classList.remove('sikka-account-locked');
+  const overlay = document.getElementById('accountLockOverlay');
+  if (overlay) overlay.hidden = true;
+  if (window.currentUser) {
+    window.currentUser.account_locked = false;
+    window.currentUser.account_lock = null;
+  }
+}
+async function refreshAccountLock() {
+  const now = Date.now();
+  if (!sikkaAccountLock || now - sikkaAccountLockCheckAt < 5000) return;
+  sikkaAccountLockCheckAt = now;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return;
+  try {
+    const res = await fetch(API + '/me', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.user && !data.user.account_lock?.locked) {
+      clearAccountLock();
+      showHome(data.user);
+    } else if (data.user?.account_lock?.locked) {
+      applyAccountLock(data.user.account_lock);
+    }
+  } catch { /* القفل يفضل ظاهر لحد ما السيرفر يرد */ }
+}
+window.applySikkaAccountLock = applyAccountLock;
+window.clearSikkaAccountLock = clearAccountLock;
+
 // الدفع كاش فقط حاليًا: المحفظة والدفع أونلاين «قريبًا» ومش شغالين في الواجهة.
 // كود السيرفر وصفحة المحفظة زي ما هما عشان يرجعوا بعدين بتغيير العلم ده بس.
 const SIKKA_CASH_ONLY = true;
@@ -49,6 +120,16 @@ let eventReconnectTimer = null;
 // ---------- التنقل بين الشاشات ----------
 let bottomNavWalletActive = false;
 function showScreen(id) {
+  // الحساب المقفول ما يتنقلش لأي حتة غير التواصل مع الإدارة.
+  if (sikkaAccountLock && id !== 'support') {
+    applyAccountLock(sikkaAccountLock);
+    refreshAccountLock();
+    return;
+  }
+  if (sikkaAccountLock && id === 'support') {
+    const overlay = document.getElementById('accountLockOverlay');
+    if (overlay) overlay.hidden = true;
+  }
   // المحفظة مقفولة حاليًا (كاش بس): أي طريق يوصلها يرجع للرئيسية برسالة
   // بدل شاشة فاضية لأن CSS بيخفي صفحة المحفظة بالكامل.
   if (SIKKA_CASH_ONLY && id === 'walletPage') {
@@ -93,7 +174,7 @@ function updateBottomNav(screenId) {
   const nav = document.getElementById('sikkaBottomNav');
   if (!nav) return;
   const id = screenId || document.querySelector('.screen.active')?.id;
-  const visible = Boolean(window.currentUser) && !BOTTOM_NAV_HIDDEN_SCREENS.has(id);
+  const visible = Boolean(window.currentUser) && !sikkaAccountLock && !BOTTOM_NAV_HIDDEN_SCREENS.has(id);
   nav.hidden = !visible;
   document.body.classList.toggle('sikka-has-bottom-nav', visible);
   if (!visible) return;
@@ -177,6 +258,7 @@ document.addEventListener('click', (e) => {
     }
     bottomNavWalletActive = false;
     showScreen(target.dataset.go);
+    if (target.dataset.go === 'register') syncRegisterNationalId();
   }
 });
 
@@ -296,15 +378,86 @@ function prefillIdentifier(identifier) {
 }
 
 // ---------- إنشاء حساب ----------
-// الرقم القومي الكامل يظهر ويبقى مطلوب لما يختار «أنا سائق» بس.
+// الرقم القومي وصورة رخصة القيادة يظهروا ويبقوا مطلوبين لما يختار
+// «أنا سائق» بس.
+let registerLicensePhotoDataUrl = '';
+const DRIVER_TERMS_VERSION = '2027-01-02-v1';
+let driverTermsAccepted = false;
+async function registerLicenseFileToDataUrl(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('معرفناش نقرا صورة الرخصة، جرّب صورة تانية.'));
+      img.src = url;
+    });
+    let scale = Math.min(1, 1280 / Math.max(image.naturalWidth || 1, image.naturalHeight || 1));
+    let quality = 0.82;
+    let dataUrl = '';
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || 1) * scale));
+      canvas.height = Math.max(1, Math.round((image.naturalHeight || 1) * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+      const bytes = Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * 3 / 4);
+      if (bytes <= 350 * 1024) break;
+      if (quality > 0.45) quality -= 0.12; else scale *= 0.75;
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 function syncRegisterNationalId() {
   const form = document.getElementById('registerForm');
   const field = document.getElementById('registerNationalIdField');
+  const licenseField = document.getElementById('registerLicenseField');
+  const termsSection = document.getElementById('driverTermsSection');
   if (!form || !field) return;
   const isDriver = form.role.value === 'driver';
   field.hidden = !isDriver;
+  if (licenseField) licenseField.hidden = !isDriver;
+  if (termsSection) termsSection.hidden = !isDriver;
   if (form.national_id) form.national_id.required = isDriver;
+  const submit = form.querySelector('button[type="submit"]');
+  if (submit) submit.disabled = isDriver && !driverTermsAccepted;
 }
+document.getElementById('driverTermsAgreeBtn')?.addEventListener('click', (event) => {
+  driverTermsAccepted = !driverTermsAccepted;
+  const button = event.currentTarget;
+  button.classList.toggle('is-agreed', driverTermsAccepted);
+  button.setAttribute('aria-pressed', String(driverTermsAccepted));
+  button.textContent = driverTermsAccepted
+    ? '✓ وافقت على هذه الشروط' : 'أنا أوافق على هذه الشروط';
+  const status = document.getElementById('driverTermsStatus');
+  if (status) status.textContent = driverTermsAccepted
+    ? 'تمام، تقدر تكمل إنشاء حساب السائق.'
+    : 'لازم توافق على الشروط عشان تقدر تنشأ حساب سائق.';
+  document.getElementById('registerError').textContent = '';
+  syncRegisterNationalId();
+});
+document.getElementById('registerLicensePhotoInput')?.addEventListener('change', async (event) => {
+  const input = event.currentTarget;
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    registerLicensePhotoDataUrl = await registerLicenseFileToDataUrl(file);
+    const preview = document.getElementById('registerLicensePreview');
+    preview.src = registerLicensePhotoDataUrl;
+    preview.hidden = false;
+    document.getElementById('registerLicenseStatus').textContent =
+      'صورة رخصة القيادة جاهزة، كمّل إنشاء الحساب.';
+    document.getElementById('registerError').textContent = '';
+  } catch (err) {
+    document.getElementById('registerError').textContent = err.message;
+  }
+});
 document.querySelectorAll('#registerForm input[name="role"]').forEach((radio) => {
   radio.addEventListener('change', syncRegisterNationalId);
 });
@@ -328,7 +481,22 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
       ? form.national_id.value.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\s-]/g, '')
       : undefined,
     referral_code: form.referral_code?.value.trim() || undefined,
+    driving_license_photo_data_url: form.role.value === 'driver'
+      ? registerLicensePhotoDataUrl || undefined : undefined,
+    driver_terms_accepted: form.role.value === 'driver'
+      ? driverTermsAccepted : undefined,
+    driver_terms_version: form.role.value === 'driver'
+      ? DRIVER_TERMS_VERSION : undefined,
   };
+  if (form.role.value === 'driver' && !registerLicensePhotoDataUrl) {
+    errorEl.textContent = 'صوّر رخصة القيادة الأول عشان تسجل كسائق';
+    return;
+  }
+  if (form.role.value === 'driver' && !driverTermsAccepted) {
+    errorEl.textContent = 'اقرأ شروط السائق واضغط «أنا أوافق على هذه الشروط» الأول';
+    document.getElementById('driverTermsSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
 
   const submitButton = form.querySelector('button[type="submit"]');
   await runOnce(form, submitButton, 'جاري إنشاء الحساب وإرسال الأكواد...', async () => {
@@ -574,6 +742,7 @@ function persistStorage() {
 
 const SIKKA_WARNING_TYPES = [
   'commission_overdue_warning', 'commission_account_closed', 'commission_permanent_ban',
+          'driver_near_pickup_warning', 'ride_cancel_warning', 'cancellation_permanent_ban',
 ];
 window.SIKKA_WARNING_TYPES = SIKKA_WARNING_TYPES;
 window.SIKKA_WARNING_ICON = '/assets/sikka-warning-v79.png';
@@ -604,7 +773,12 @@ async function authFetch(path, options = {}) {
     headers: { ...(options.headers || {}), Authorization: 'Bearer ' + localStorage.getItem(TOKEN_KEY) },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
+  if (!res.ok) {
+    if (data.account_lock?.locked) applyAccountLock(data.account_lock);
+    const err = new Error(data.error || 'حصلت مشكلة، حاول تاني');
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 window.authFetch = authFetch;
@@ -749,6 +923,15 @@ async function connectEvents() {
         if (warning && typeof window.playSikkaWarningSound === 'function') window.playSikkaWarningSound();
         else if (typeof window.playSikkaNotificationSound === 'function') window.playSikkaNotificationSound();
       }
+      if (['commission_account_closed', 'commission_permanent_ban'].includes(data.type)) {
+        applyAccountLock(data.account_lock || {
+          locked: true,
+          status: data.type === 'commission_permanent_ban' ? 'permanent' : 'closed',
+          permanent: data.type === 'commission_permanent_ban',
+          message: data.message,
+        });
+        disconnectEvents();
+      }
       if (typeof window.updateNotifBadge === 'function' && data.unread_count !== undefined) window.updateNotifBadge(data.unread_count);
       if (typeof loadRides === 'function' && document.getElementById('rides').classList.contains('active')) loadRides();
       if (typeof loadAvailableRides === 'function' && document.getElementById('drivers').classList.contains('active')) loadAvailableRides();
@@ -782,6 +965,11 @@ function showHome(user) {
   // العنصر قد يغيب مع كاش HTML أقدم/أحدث؛ غيابه لا يجب أن يكسر الدخول أو الاستعادة.
   const adminActions = document.getElementById('adminActions');
   if (adminActions) adminActions.style.display = user.role === 'admin' ? '' : 'none';
+  if (user.account_lock?.locked) {
+    applyAccountLock(user.account_lock);
+    return;
+  }
+  clearAccountLock();
   showScreen('home');
   loadWallet();
   connectEvents();
@@ -789,10 +977,82 @@ function showHome(user) {
 }
 
 async function logout() {
+  clearAccountLock();
   if (typeof window.closeDrawer === 'function') window.closeDrawer();
   disconnectEvents();
   const token = localStorage.getItem(TOKEN_KEY);
   window.currentUser = null;
+
+// قفل الحساب بعد إنذارات تأخير الدفع: رسالة فوق المنصة كلها فيها
+// زرارين بس، التواصل مع الإدارة والخروج من المنصة. السيرفر بيقفل
+// كل API تاني، والواجهة هنا تمنع أي تنقل غير شاشة التواصل.
+let sikkaAccountLock = null;
+let sikkaAccountLockCheckAt = 0;
+function accountLockMeta(lock) {
+  const parts = [];
+  if (lock?.closure_count) parts.push(`مرات الإغلاق: ${lock.closure_count} من 3`);
+  if (Number(lock?.fine) > 0) parts.push(`غرامة إعادة التشغيل: ${Number(lock.fine).toFixed(2)} جنيه`);
+  if (Number(lock?.unpaid_at_closure) > 0) {
+    parts.push(`القيمة غير المحولة وقت القفل: ${Number(lock.unpaid_at_closure).toFixed(2)} جنيه`);
+  }
+  return parts.join(' • ');
+}
+function applyAccountLock(lock, options = {}) {
+  if (!lock?.locked) return false;
+  sikkaAccountLock = lock;
+  if (window.currentUser) {
+    window.currentUser.account_locked = true;
+    window.currentUser.account_lock = lock;
+  }
+  document.body.classList.add('sikka-account-locked');
+  const overlay = document.getElementById('accountLockOverlay');
+  const title = document.getElementById('accountLockTitle');
+  const message = document.getElementById('accountLockMessage');
+  const meta = document.getElementById('accountLockMeta');
+  if (title) title.textContent = lock.permanent ? 'حسابك مقفول نهائيًا' : 'حسابك مقفول';
+  if (message) message.textContent = lock.message ||
+    'مش هتقدر تستخدم أي حاجة في المنصة غير التواصل مع الإدارة أو الخروج منها.';
+  if (meta) meta.textContent = accountLockMeta(lock);
+  if (overlay) overlay.hidden = Boolean(options.supportOpen);
+  const nav = document.getElementById('sikkaBottomNav');
+  if (nav) nav.hidden = true;
+  if (typeof window.closeDrawer === 'function') window.closeDrawer();
+  if (!options.supportOpen) {
+    document.getElementById('accountLockContactBtn')?.focus?.();
+  }
+  return true;
+}
+function clearAccountLock() {
+  sikkaAccountLock = null;
+  document.body.classList.remove('sikka-account-locked');
+  const overlay = document.getElementById('accountLockOverlay');
+  if (overlay) overlay.hidden = true;
+  if (window.currentUser) {
+    window.currentUser.account_locked = false;
+    window.currentUser.account_lock = null;
+  }
+}
+async function refreshAccountLock() {
+  const now = Date.now();
+  if (!sikkaAccountLock || now - sikkaAccountLockCheckAt < 5000) return;
+  sikkaAccountLockCheckAt = now;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return;
+  try {
+    const res = await fetch(API + '/me', {
+      headers: { Authorization: 'Bearer ' + token },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.user && !data.user.account_lock?.locked) {
+      clearAccountLock();
+      showHome(data.user);
+    } else if (data.user?.account_lock?.locked) {
+      applyAccountLock(data.user.account_lock);
+    }
+  } catch { /* القفل يفضل ظاهر لحد ما السيرفر يرد */ }
+}
+window.applySikkaAccountLock = applyAccountLock;
+window.clearSikkaAccountLock = clearAccountLock;
   delete document.body.dataset.sikkaRole;
   localStorage.removeItem(TOKEN_KEY);
   showScreen('landing');
@@ -891,15 +1151,27 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
   else showScreen('support');
 });
 
+document.getElementById('accountLockContactBtn')?.addEventListener('click', async () => {
+  if (!sikkaAccountLock) return;
+  applyAccountLock(sikkaAccountLock, { supportOpen: true });
+  await loadSikkaSecondary();
+  if (typeof window.openSikkaDrawerAction === 'function') {
+    window.openSikkaDrawerAction('support');
+  } else {
+    showScreen('support');
+  }
+});
+document.getElementById('accountLockLogoutBtn')?.addEventListener('click', logout);
+
 // ---------- تحميل أسرع: الأساسي أولًا والثانوي عند الحاجة/الخمول ----------
 // شاشة الدخول والاستعادة تحتاج app.js فقط. باقي الملفات (~620KB قبل الضغط)
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=82',
-  'js/rides.js?v=82', 'js/driver.js?v=82', 'js/admin.js?v=82', 'js/drawer.js?v=82',
-  'js/features.js?v=82', 'js/growth.js?v=82', 'js/expansion.js?v=82',
-  'js/home-dashboard.js?v=82', 'js/simple-ui.js?v=82', 'js/notification-sound.js?v=82',
+  'js/leaflet.js?v=84',
+  'js/rides.js?v=84', 'js/driver.js?v=84', 'js/admin.js?v=84', 'js/drawer.js?v=84',
+  'js/features.js?v=84', 'js/growth.js?v=84', 'js/expansion.js?v=84',
+  'js/home-dashboard.js?v=84', 'js/simple-ui.js?v=84', 'js/notification-sound.js?v=84',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

@@ -356,7 +356,8 @@
         card.className = 'card list-card notif-item' + (item.read_at ? '' : ' unread');
         const top = document.createElement('div'); top.className = 'ride-top';
         const warningTypes = window.SIKKA_WARNING_TYPES
-          || ['commission_overdue_warning', 'commission_account_closed', 'commission_permanent_ban'];
+          || ['commission_overdue_warning', 'commission_account_closed', 'commission_permanent_ban',
+          'driver_near_pickup_warning', 'ride_cancel_warning', 'cancellation_permanent_ban'];
         if (warningTypes.includes(item.type)) {
           card.classList.add('notif-warning');
           const icon = document.createElement('img');

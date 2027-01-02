@@ -1,7 +1,7 @@
 
 // ---------- إلغاء المشوار بأسباب + رد الطرف التاني ----------
-// السبب إلزامي بعد قبول الكابتن، والإلغاء المشبوه بيروح لمراجعة الإدارة
-// عشان العميل والكابتن ما يتفقوش بره المنصة ويهربوا من العمولة.
+// بعد تأكيد المشوار، زرار الإلغاء هو «تواصل مع الإدارة للإلغاء»:
+// السبب يتبعت للإدارة، وهي تقرر إعفاء أو قيمة مستحقة على صاحب الطلب.
 const SIKKA_CANCEL_REASONS = {
   rider: [
     ['changed_mind', 'غيّرت رأيي / مش محتاج المشوار'],
@@ -35,12 +35,12 @@ function askCancelReason(role) {
     const box = document.createElement('div');
     box.className = 'cancel-reason-box';
     const title = document.createElement('h3');
-    title.textContent = 'ليه عايز تلغي المشوار؟';
+    title.textContent = 'تواصل مع الإدارة للإلغاء';
     const hint = document.createElement('p');
     hint.className = 'muted';
     hint.textContent = role === 'driver'
-      ? 'اختار السبب الحقيقي، وهيوصل للعميل. الإلغاء بعد الوصول أو وانت جنب العميل بيفرض عمولة المنصة تلقائيًا، والإدارة تعفيك لو السبب حقيقي.'
-      : 'اختار السبب الحقيقي، وهيوصل للكابتن. الإلغاء بعد ما الكابتن يوصل بيتراجع من الإدارة.';
+      ? 'ابعت سبب الإلغاء للإدارة. لو السبب مقنع هتوصلك رسالة إنك معفي، ولو مش مقنع هتوصلك رسالة بالقيمة المستحقة وإنذار إلغاء. الوصول بالتتبع أو القرب 10–20 متر من العميل بيخلي المراجعة أشد.'
+      : 'ابعت سبب الإلغاء للإدارة. لو السبب مقنع هتوصلك رسالة إنك معفي، ولو مش مقنع هتوصلك رسالة بالقيمة المستحقة عليك.';
     box.append(title, hint);
     let selected = '';
     const list = document.createElement('div');
@@ -74,7 +74,7 @@ function askCancelReason(role) {
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'btn-primary';
-    confirmBtn.textContent = 'تأكيد الإلغاء';
+    confirmBtn.textContent = 'ابعت السبب للإدارة وألغي';
     const backBtn = document.createElement('button');
     backBtn.type = 'button';
     backBtn.className = 'btn-outline';
@@ -166,7 +166,14 @@ function cancelReasonLine(ride) {
   const label = SIKKA_CANCEL_REASON_LABELS[ride.cancel_reason] || ride.cancel_reason;
   const p = document.createElement('p');
   p.className = 'muted cancel-reason-line';
-  p.textContent = `${who} المشوار — السبب: ${label}${ride.cancel_note ? ' — ' + ride.cancel_note : ''}`;
+  const requestText = ride.cancel_request_status === 'pending'
+    ? ' — طلب الإلغاء عند الإدارة للمراجعة'
+    : ride.cancel_request_status === 'exempt'
+      ? ' — الإدارة أعفت صاحب طلب الإلغاء'
+      : ride.cancel_request_status === 'due'
+        ? ` — الإدارة فرضت قيمة مستحقة ${(Number(ride.cancel_due_cents || 0) / 100).toFixed(2)} جنيه`
+        : '';
+  p.textContent = `${who} المشوار — السبب: ${label}${ride.cancel_note ? ' — ' + ride.cancel_note : ''}${requestText}`;
   return p;
 }
 window.cancelReasonLine = cancelReasonLine;
@@ -293,8 +300,9 @@ function buildRideCard(ride) {
     const btn = document.createElement('button');
     btn.className = 'btn-outline small';
     btn.style.marginTop = '10px';
-    btn.textContent = 'إلغاء الرحلة';
-    btn.addEventListener('click', () => cancelRide(ride.id, btn));
+    btn.textContent = ride.status === 'requested'
+      ? 'إلغاء الطلب' : '💬 تواصل مع الإدارة للإلغاء';
+    btn.addEventListener('click', () => cancelRide(ride.id, btn, ride.status));
     card.appendChild(btn);
   }
 
@@ -723,27 +731,30 @@ async function rateRide(ride, rating, comment, wrap, submit) {
 }
 
 // ---------- الإلغاء ----------
-async function cancelRide(id, btn) {
+async function cancelRide(id, btn, status) {
   const choice = await askCancelReason('rider');
   if (!choice) return;
 
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
-  btn.textContent = 'جاري الإلغاء...';
+  btn.textContent = 'جاري إرسال السبب للإدارة...';
 
   try {
-    const res = await fetch(`/api/rides/${id}/cancel`, {
+    const endpoint = ['accepted', 'arrived'].includes(status)
+      ? `/api/rides/${id}/cancel-request` : `/api/rides/${id}/cancel`;
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify(choice),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
-
+    if (data.message) window.showToast?.(data.message);
     loadRides();
   } catch (err) {
     alert(err.message);
     btn.disabled = false;
-    btn.textContent = 'إلغاء الرحلة';
+    btn.textContent = status === 'requested'
+      ? 'إلغاء الطلب' : '💬 تواصل مع الإدارة للإلغاء';
   }
 }
