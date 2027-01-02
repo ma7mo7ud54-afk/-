@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=102" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=102" />
+  <link rel="preload" as="style" href="css/bundle.css?v=103" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=103" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=102" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=103" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=102"></script>
+  <script src="js/session-bootstrap.js?v=103"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -171,28 +171,28 @@
     <!-- محتوى كان تحت كارت البداية: اتنقل لقسم حسابي (features.js بينقله هناك) -->
     <div id="aboutSikkaSections" hidden>
       <div class="landing-section landing-why">
-        <h2 class="landing-why-title"><span>ليه تركب مع سكة؟</span></h2>
+        <h2 class="landing-why-title"><span>ليه تركب مع سكة؟</span><svg class="landing-card-wave landing-title-wave" viewBox="0 0 64 46" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M32 1 C 8 11, 56 24, 32 45"/><circle class="landing-card-wave-end" cx="32" cy="2" r="4"/><circle class="landing-card-wave-end" cx="32" cy="44" r="4"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="2.6s" repeatCount="indefinite" path="M32 1 C 8 11, 56 24, 32 45"/></circle></svg></h2>
         <div class="landing-grid">
           <article class="landing-card">
-            <svg class="landing-card-wave" viewBox="0 0 140 40" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="3.2s" repeatCount="indefinite" path="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/></circle></svg>
+            <svg class="landing-card-wave" viewBox="0 0 64 46" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M32 1 C 8 11, 56 24, 32 45"/><circle class="landing-card-wave-end" cx="32" cy="2" r="4"/><circle class="landing-card-wave-end" cx="32" cy="44" r="4"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="2.6s" repeatCount="indefinite" path="M32 1 C 8 11, 56 24, 32 45"/></circle></svg>
             <span class="landing-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5v-8a1 1 0 0 1 1-1h8L21 12l-8.5 8.5z"/><circle cx="8" cy="8" r="1.6"/></svg></span>
             <h3>سعرك بإيدك</h3>
             <p>اكتب سعرك بنفسك والكابتن يوافق أو يعرض سعر تاني، وانت تختار العرض اللي يناسبك.</p>
           </article>
           <article class="landing-card">
-            <svg class="landing-card-wave" viewBox="0 0 140 40" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="3.2s" repeatCount="indefinite" path="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/></circle></svg>
+            <svg class="landing-card-wave" viewBox="0 0 64 46" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M32 1 C 8 11, 56 24, 32 45"/><circle class="landing-card-wave-end" cx="32" cy="2" r="4"/><circle class="landing-card-wave-end" cx="32" cy="44" r="4"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="2.6s" repeatCount="indefinite" path="M32 1 C 8 11, 56 24, 32 45"/></circle></svg>
             <span class="landing-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.6v5.2c0 4.6-3 8-7 10.2-4-2.2-7-5.6-7-10.2V5.6z"/><path d="m9 11.8 2.2 2.2L15.4 9.6"/></svg></span>
             <h3>أمانك أولًا</h3>
             <p>بيانات السواق والعربية ورقم اللوحة قدامك قبل الركوب، وكود PIN ما تبدأش الرحلة من غيره، ومشاركة رحلتك مع حد تثق فيه.</p>
           </article>
           <article class="landing-card">
-            <svg class="landing-card-wave" viewBox="0 0 140 40" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="3.2s" repeatCount="indefinite" path="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/></circle></svg>
+            <svg class="landing-card-wave" viewBox="0 0 64 46" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M32 1 C 8 11, 56 24, 32 45"/><circle class="landing-card-wave-end" cx="32" cy="2" r="4"/><circle class="landing-card-wave-end" cx="32" cy="44" r="4"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="2.6s" repeatCount="indefinite" path="M32 1 C 8 11, 56 24, 32 45"/></circle></svg>
             <span class="landing-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="M15.5 12h.01"/><path d="M4 9.5h16"/></svg></span>
             <h3>دفع من غير تعقيد</h3>
             <p>الدفع كاش الآن والدفع أونلاين قريبًا، واستخدم كوبونات الخصم ونقاط الولاء لما تكون متاحة.</p>
           </article>
           <article class="landing-card">
-            <svg class="landing-card-wave" viewBox="0 0 140 40" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="3.2s" repeatCount="indefinite" path="M4 38 C 30 6, 52 40, 76 16 S 118 2, 136 14"/></circle></svg>
+            <svg class="landing-card-wave" viewBox="0 0 64 46" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="landing-card-wave-path" d="M32 1 C 8 11, 56 24, 32 45"/><circle class="landing-card-wave-end" cx="32" cy="2" r="4"/><circle class="landing-card-wave-end" cx="32" cy="44" r="4"/><circle class="landing-card-wave-dot" r="3.4"><animateMotion dur="2.6s" repeatCount="indefinite" path="M32 1 C 8 11, 56 24, 32 45"/></circle></svg>
             <span class="landing-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18.5" r="2.3"/><path d="M6 16.2V9a3 3 0 0 1 3-3h4.2"/><path d="M17.8 3.2a4.4 4.4 0 0 1 4.4 4.4c0 3.1-4.4 7-4.4 7s-4.4-3.9-4.4-7a4.4 4.4 0 0 1 4.4-4.4z" transform="translate(-1.6 .4) scale(.92)"/><circle cx="14.8" cy="7.4" r="1.5"/></svg></span>
             <h3>داخل المدينة وبين المدن</h3>
             <p>مشوار سريع جوّه مدينتك أو سفر بين المدن، مع أماكن محفوظة وسجل رحلات وإشعارات بحالة كل طلب.</p>
@@ -1094,9 +1094,9 @@
       <button type="button" id="accountLockLogoutBtn" class="btn-outline full">الخروج من المنصة</button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=102"></script>
-  <script defer src="js/success-check.js?v=102"></script>
-  <script defer src="js/notification-sound.js?v=102"></script>
-  <script defer src="js/app.js?v=102"></script>
+  <script defer src="js/pwa.js?v=103"></script>
+  <script defer src="js/success-check.js?v=103"></script>
+  <script defer src="js/notification-sound.js?v=103"></script>
+  <script defer src="js/app.js?v=103"></script>
 </body>
 </html>
