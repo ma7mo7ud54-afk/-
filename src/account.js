@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { normalizePhone } = require('./auth');
 const { findCommissionBan } = require('./commission-payments');
+const { validNationalId } = require('./profile-completeness');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 
@@ -295,6 +296,16 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       if (!name) return res.status(400).json({ error: 'الاسم مش صحيح' });
       updates.full_name = name;
     }
+    if (req.body?.national_id !== undefined) {
+      if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
+        return res.status(403).json({ error: 'الرقم القومي للسواقين بس، فعّل وضع السائق الأول' });
+      }
+      const nationalId = validNationalId(req.body.national_id);
+      if (!nationalId) {
+        return res.status(400).json({ error: 'دخّل الرقم القومي الكامل (14 رقم) صح' });
+      }
+      updates.national_id = nationalId;
+    }
     const vehicleFields = ['vehicle_model', 'vehicle_color', 'plate_number'];
     const wantsVehicle = vehicleFields.some((field) => req.body?.[field] !== undefined) ||
       req.body?.plate_photo_data_url !== undefined;
@@ -335,10 +346,18 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     const keys = Object.keys(updates);
     const sets = keys.map((field, index) => `${field} = $${index + 1}`).join(', ') +
       (confirmVehicle ? ', vehicle_confirmed_at = COALESCE(vehicle_confirmed_at, NOW())' : '');
-    const user = await one(
-      `UPDATE users SET ${sets} WHERE id = $${keys.length + 1} RETURNING *`,
-      [...Object.values(updates), req.user.id],
-    );
+    let user;
+    try {
+      user = await one(
+        `UPDATE users SET ${sets} WHERE id = $${keys.length + 1} RETURNING *`,
+        [...Object.values(updates), req.user.id],
+      );
+    } catch (err) {
+      if (err.code === '23505' && updates.national_id) {
+        return res.status(409).json({ error: 'الرقم القومي ده مسجل على حساب تاني' });
+      }
+      throw err;
+    }
     return res.json({ user: publicUser(user) });
   });
 
@@ -376,19 +395,33 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     if (!vehicleModel || !vehicleColor || !plateNumber) {
       return res.status(400).json({ error: 'بيانات العربية مطلوبة: الموديل واللون ورقم اللوحة' });
     }
+    const nationalId = validNationalId(req.body?.national_id) ||
+      validNationalId(req.dbUser.national_id);
+    if (!nationalId) {
+      return res.status(400).json({ error: 'دخّل الرقم القومي الكامل (14 رقم) عشان تفعّل وضع السائق' });
+    }
     if (await findCommissionBan(one, {
       fullName: req.dbUser.full_name, phone: req.dbUser.phone,
       email: req.dbUser.email, plateNumber,
     })) {
       return res.status(403).json({ error: 'الاسم أو البيانات أو لوحة السيارة محظورة تمامًا من منصة Sikka' });
     }
-    const user = await one(
-      `UPDATE users
-       SET is_driver = TRUE, role = 'driver',
-           vehicle_model = $1, vehicle_color = $2, plate_number = $3
-       WHERE id = $4 RETURNING *`,
-      [vehicleModel, vehicleColor, plateNumber, req.user.id],
-    );
+    let user;
+    try {
+      user = await one(
+        `UPDATE users
+         SET is_driver = TRUE, role = 'driver',
+             vehicle_model = $1, vehicle_color = $2, plate_number = $3,
+             national_id = $4
+         WHERE id = $5 RETURNING *`,
+        [vehicleModel, vehicleColor, plateNumber, nationalId, req.user.id],
+      );
+    } catch (err) {
+      if (err.code === '23505') {
+        return res.status(409).json({ error: 'الرقم القومي ده مسجل على حساب تاني' });
+      }
+      throw err;
+    }
     return res.json({
       ok: true, token: issue(res, user, req.sessionId), user: publicUser(user),
       message: 'تم تفعيل وضع السائق على نفس حسابك',

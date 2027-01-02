@@ -21,6 +21,8 @@ const { createCommsRouter, ensureCommsSchema } = require('./features-comms');
 const { createPushService, createPushNotificationHook } = require('./push');
 const { createPlatformUpdateAnnouncer } = require('./platform-update');
 const { NOTIFICATION_BADGE_PNG } = require('./notification-badge');
+const { WARNING_ICON_PNG, WARNING_BADGE_PNG } = require('./warning-icon');
+const { incompleteProfileError } = require('./profile-completeness');
 const { createPromosRouter, createPromoHelpers, ensurePromosSchema, PromoError } = require('./features-promos');
 const { createGrowthRouter, createGrowthHelpers, ensureGrowthSchema } = require('./features-growth');
 const { createExpansionRouter, ensureExpansionSchema } = require('./features-expansion');
@@ -137,6 +139,22 @@ app.get(['/assets/sikka-notification-badge-v75.png', '/assets/sikka-notification
   res.end(NOTIFICATION_BADGE_PNG);
 });
 
+// أيقونة إنذار عمولة المنصة: الملوّنة لإشعار الهاتف ورسالة الإنذار جوه
+// التطبيق، وقناع الشفافية للأيقونة الصغيرة في أندرويد. اسم جديد v79
+// عشان كاش أيقونات الإشعارات ما يمسكش أيقونة قديمة.
+app.get('/assets/sikka-warning-v79.png', (req, res) => {
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Length', WARNING_ICON_PNG.length);
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.end(WARNING_ICON_PNG);
+});
+app.get('/assets/sikka-warning-badge-v79.png', (req, res) => {
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Content-Length', WARNING_BADGE_PNG.length);
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.end(WARNING_BADGE_PNG);
+});
+
 // ضغط gzip للأصول النصية الثابتة فقط (لا API ولا SSE)، مع cache آمن:
 // HTML وservice worker بلا cache طويل حتى تصل التحديثات، والأصول ساعة
 // مع stale-while-revalidate، والصور أسبوع. PWA/SSE لا يتأثران.
@@ -244,6 +262,10 @@ function publicUser(u) {
     vehicle_model: u.vehicle_model || null,
     vehicle_color: u.vehicle_color || null,
     plate_number: u.plate_number || null,
+    // الرقم القومي الكامل ما بيطلعش في بيانات الحساب العامة أبدًا:
+    // صاحبه يشوف إنه محفوظ وآخر 4 بس، والكامل للإدارة في حسابات السائقين.
+    has_national_id: Boolean(u.national_id),
+    national_id_last4: u.national_id ? String(u.national_id).slice(-4) : null,
     has_plate_photo: Boolean(u.plate_photo_data_url),
     vehicle_confirmed: Boolean(u.vehicle_confirmed_at),
     vehicle_confirmed_at: u.vehicle_confirmed_at || null,
@@ -436,6 +458,17 @@ async function getRide(id, client) {
   const rideId = validId(id);
   if (!rideId) return null;
   return one('SELECT * FROM rides WHERE id = $1', [rideId], client);
+}
+
+// لا طلب ولا قبول قبل اكتمال بيانات الطرفين المطلوبة (راكب وسائق).
+async function otherPartyProfileError(userId, who, client) {
+  const user = await one('SELECT * FROM users WHERE id = $1', [userId], client);
+  if (!user) return 'الحساب مش موجود';
+  return incompleteProfileError(user, {
+    who,
+    asDriver: who === 'driver',
+    asRider: who === 'rider' || who === 'sender',
+  });
 }
 
 async function requireAuth(req, res, next) {
@@ -855,6 +888,10 @@ function distanceKm(lat1, lng1, lat2, lng2) {
 app.post('/api/rides', requireAuth, async (req, res) => {
   if (req.user.role !== 'rider') {
     return res.status(403).json({ error: 'الطلب ده للركاب بس' });
+  }
+  const riderIncomplete = incompleteProfileError(req.dbUser, { asRider: true });
+  if (riderIncomplete) {
+    return res.status(403).json({ error: riderIncomplete, profile_incomplete: true });
   }
   const { pickup, dest } = req.body || {};
   if (!validCoords(pickup) || !validCoords(dest)) {
@@ -1292,6 +1329,10 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') {
     return res.status(403).json({ error: 'قبول الرحلات للسواقين بس' });
   }
+  const driverIncomplete = incompleteProfileError(req.dbUser, { asDriver: true });
+  if (driverIncomplete) {
+    return res.status(403).json({ error: driverIncomplete, profile_incomplete: true });
+  }
   if (req.dbUser && req.dbUser.driver_online === false) {
     return res.status(409).json({ error: 'انت غير متصل، فعّل استقبال الطلبات من الرئيسية الأول' });
   }
@@ -1304,6 +1345,8 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
     const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
     if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
     if (ride.status !== 'requested') return { status: 409, error: 'الرحلة دي اتقبلت قبل كده' };
+    const riderIncomplete = await otherPartyProfileError(ride.rider_id, 'rider', client);
+    if (riderIncomplete) return { status: 403, error: riderIncomplete, profile_incomplete: true };
     const unavailable = rideAvailabilityError(ride, req.user.id);
     if (unavailable) return { status: 409, error: unavailable };
     const subscription = await repriceSubscription(ride, ride.price, client);
@@ -1356,6 +1399,10 @@ app.post('/api/rides/:id/accept', requireAuth, async (req, res) => {
 // السواق يبعت أو يحدّث عرض سعر (تفاوض inDrive)
 app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') return res.status(403).json({ error: 'عروض السعر للسواقين بس' });
+  const driverIncomplete = incompleteProfileError(req.dbUser, { asDriver: true });
+  if (driverIncomplete) {
+    return res.status(403).json({ error: driverIncomplete, profile_incomplete: true });
+  }
   if (req.dbUser && req.dbUser.driver_online === false) {
     return res.status(409).json({ error: 'انت غير متصل، فعّل استقبال الطلبات من الرئيسية الأول' });
   }
@@ -1367,6 +1414,8 @@ app.post('/api/rides/:id/offers', requireAuth, async (req, res) => {
     const ride = await one('SELECT * FROM rides WHERE id = $1 FOR UPDATE', [rideId], client);
     if (!ride) return { status: 404, error: 'الرحلة دي مش موجودة' };
     if (ride.status !== 'requested') return { status: 409, error: 'الرحلة دي مش متاحة لعروض جديدة' };
+    const riderIncomplete = await otherPartyProfileError(ride.rider_id, 'rider', client);
+    if (riderIncomplete) return { status: 403, error: riderIncomplete, profile_incomplete: true };
     const unavailable = rideAvailabilityError(ride, req.user.id);
     if (unavailable) return { status: 409, error: unavailable };
     const base = ride.suggested_price ?? ride.price;
@@ -1416,6 +1465,10 @@ app.get('/api/rides/:id/offers', requireAuth, async (req, res) => {
 
 // الراكب يقبل عرض سعر
 app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) => {
+  const riderIncomplete = incompleteProfileError(req.dbUser, { asRider: true });
+  if (riderIncomplete) {
+    return res.status(403).json({ error: riderIncomplete, profile_incomplete: true });
+  }
   const rideId = validId(req.params.id);
   const offerId = validId(req.params.offerId);
   if (!rideId) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
@@ -1435,12 +1488,14 @@ app.post('/api/rides/:id/offers/:offerId/accept', requireAuth, async (req, res) 
     );
     if (!offer || offer.status !== 'pending') return { status: 409, error: 'العرض ده مش متاح' };
     const offerDriver = await one(
-      'SELECT is_active FROM users WHERE id = $1',
+      'SELECT * FROM users WHERE id = $1',
       [offer.driver_id], client,
     );
     if (!offerDriver || offerDriver.is_active === false) {
       return { status: 409, error: 'السواق ده مش متاح حاليًا' };
     }
+    const driverIncomplete = incompleteProfileError(offerDriver, { who: 'driver', asDriver: true });
+    if (driverIncomplete) return { status: 403, error: driverIncomplete, profile_incomplete: true };
     const subscription = await repriceSubscription(ride, offer.price, client);
     if (subscription.ok === false) return { status: subscription.status || 400, error: subscription.error };
     let couponDiscount = Number(ride.coupon_discount_cents || 0);

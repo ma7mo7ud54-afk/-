@@ -928,6 +928,7 @@ function adminAccountDetails(account, kind) {
     ['تأكيد الإيميل', account.email_verified ? 'مؤكد' : 'غير مؤكد'],
     ['تاريخ التسجيل', adminRideDate(account.created_at)],
     ...(isDriver ? [
+      ['الرقم القومي', account.national_id || 'لسه ما اتملاش'],
       ['موديل العربية', account.vehicle_model || '—'],
       ['لون العربية', account.vehicle_color || '—'],
       ['رقم اللوحة', account.plate_number || '—'],
@@ -1033,6 +1034,9 @@ async function loadAdminAccounts(kind) {
           : `رحلات ${account.rider_rides || 0}`,
         adminAccountsKind === 'drivers'
           ? [account.vehicle_model, account.vehicle_color, account.plate_number].filter(Boolean).join(' • ')
+          : '',
+        adminAccountsKind === 'drivers'
+          ? (account.national_id ? `الرقم القومي ${account.national_id}` : 'الرقم القومي لسه ما اتملاش')
           : '',
         adminAccountsKind === 'drivers'
           ? (account.driver_admin_confirmed_at

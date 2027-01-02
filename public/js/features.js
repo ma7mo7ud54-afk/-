@@ -409,7 +409,7 @@
       <details class="feat-details" id="featVerificationDetails" data-feature-section="verification">
         <summary><span>توثيق السواق</span><small>بيانات وصفية فقط</small></summary>
         <div class="feat-details-body">
-          <div class="feat-warning"><strong>تنبيه مهم:</strong> متبعتش صور بطاقة أو رخصة أو أي مستندات هنا. اكتب البيانات الوصفية المطلوبة بس، وآخر 4 أرقام من الرقم القومي فقط لو اتطلبت.</div>
+          <div class="feat-warning"><strong>تنبيه مهم:</strong> متبعتش صور بطاقة أو رخصة هنا. الرقم القومي الكامل (14 رقم) مطلوب من السائق وبيتحفظ في حسابه، ومش بيظهر غير للإدارة.</div>
           <div id="featVerificationStatus"></div>
           <form class="feat-form" id="featVerificationForm">
             <label>رقم رخصة القيادة
@@ -418,8 +418,8 @@
             <label>تاريخ انتهاء الرخصة
               <input id="featLicenseExpiry" name="license_expiry" type="date">
             </label>
-            <label>آخر 4 أرقام من الرقم القومي
-              <input id="featNationalIdLast4" name="national_id_last4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="1234">
+            <label>الرقم القومي الكامل (14 رقم)
+              <input id="featNationalId" name="national_id" type="text" inputmode="numeric" maxlength="14" pattern="[0-9٠-٩]{14}" autocomplete="off" placeholder="الرقم القومي من البطاقة" dir="ltr">
             </label>
             <label>موديل العربية
               <input id="featVerifyVehicleModel" name="vehicle_model" type="text" maxlength="80" placeholder="مثال: هيونداي النترا 2020">
@@ -851,7 +851,10 @@
     const user = window.currentUser || {};
     setValue('featLicenseNumber', firstValue(root, ['license_number']));
     setValue('featLicenseExpiry', String(firstValue(root, ['license_expiry', 'license_expires_at']) || '').slice(0, 10));
-    setValue('featNationalIdLast4', firstValue(root, ['national_id_last4']));
+    const featNational = document.getElementById('featNationalId');
+    if (featNational && user.has_national_id) {
+      featNational.placeholder = 'محفوظ •••' + (user.national_id_last4 || '') + ' — اكتبه كامل لو عايز تغيّره';
+    }
     setValue('featVerifyVehicleModel', firstValue(root, ['vehicle_model']) || user.vehicle_model);
     setValue('featVerifyVehicleColor', firstValue(root, ['vehicle_color']) || user.vehicle_color);
     setValue('featVerifyPlate', firstValue(root, ['plate_number']) || user.plate_number);
@@ -862,18 +865,25 @@
     event.preventDefault();
     if (!requireAuth()) return;
     const value = (id) => document.getElementById(id).value.trim();
-    const last4 = normalizeDigits(value('featNationalIdLast4'));
-    if (last4 && !/^\d{4}$/.test(last4)) {
-      toast('اكتب آخر 4 أرقام بس من الرقم القومي، مش الرقم كله.');
+    const nationalId = normalizeDigits(value('featNationalId')).replace(/[\s-]/g, '');
+    if (nationalId && !/^[23]\d{13}$/.test(nationalId)) {
+      toast('دخّل الرقم القومي الكامل (14 رقم) صح.');
+      return;
+    }
+    if (!nationalId && !(window.currentUser || {}).has_national_id) {
+      toast('الرقم القومي الكامل (14 رقم) مطلوب من السائق.');
       return;
     }
     const payload = {
       license_number: value('featLicenseNumber') || undefined,
       license_expiry: value('featLicenseExpiry') || undefined,
-      national_id_last4: last4 || undefined,
+      national_id: nationalId || undefined,
+      national_id_last4: nationalId ? nationalId.slice(-4) : undefined,
+      license_last4: normalizeDigits(value('featLicenseNumber')).replace(/\D/g, '').slice(-4) || undefined,
       vehicle_model: value('featVerifyVehicleModel') || undefined,
       vehicle_color: value('featVerifyVehicleColor') || undefined,
       plate_number: value('featVerifyPlate') || undefined,
+      vehicle_plate: value('featVerifyPlate') || undefined,
       years_experience: num(value('featVerifyExperience')) ?? undefined,
       notes: value('featVerifyNotes') || undefined,
     };
@@ -2680,6 +2690,8 @@
     if (!(accountState.city || user.city)) missing.push('المدينة');
     if (!user.emergency_contact_name || !user.emergency_contact_phone) missing.push('جهة الطوارئ');
     if (user.is_driver || user.role === 'driver') {
+      if (!user.has_national_id) missing.push('الرقم القومي الكامل (14 رقم)');
+      if (!accountState.driverTypes.length) missing.push('طريقة الكسب');
       if (!user.vehicle_model || !user.vehicle_color || !user.plate_number) missing.push('بيانات العربية');
       if (!user.has_plate_photo) missing.push('صورة اللوحة');
       if (!user.vehicle_confirmed) missing.push('تأكيد بيانات العربية');
@@ -2697,7 +2709,8 @@
       accountState.city || user.city, accountState.avatar ? 'avatar' : '',
       user.emergency_contact_name, user.emergency_contact_phone,
       accountState.driverTypes.join(','), user.vehicle_model, user.vehicle_color,
-      user.plate_number, user.has_plate_photo, user.vehicle_confirmed].join(':');
+      user.plate_number, user.has_plate_photo, user.vehicle_confirmed,
+      user.has_national_id, user.national_id_last4].join(':');
     if (!force && signature === homeProfileSignature && slot.children.length) return;
     // ما نعيدش بناء الفورم وهو بيكتب فيه إلا لو البيانات اتغيرت فعلًا.
     if (!force && slot.contains(document.activeElement) &&
@@ -2716,6 +2729,10 @@
                   <label><input type="checkbox" id="homeTypeCity" value="city"${accountState.driverTypes.includes('city') ? ' checked' : ''}> داخل المدينة</label>
                   <label><input type="checkbox" id="homeTypeIntercity" value="intercity"${accountState.driverTypes.includes('intercity') ? ' checked' : ''}> بين المدن</label>
                 </span>
+              </label>
+              <label class="feat-span-2">الرقم القومي الكامل (14 رقم)
+                <input id="homeNationalId" type="text" inputmode="numeric" maxlength="14" pattern="[0-9٠-٩]{14}" autocomplete="off" dir="ltr" placeholder="${user.has_national_id ? 'محفوظ •••' + (user.national_id_last4 || '') + ' — اكتبه كامل لو عايز تغيّره' : 'الرقم القومي من البطاقة'}">
+                <small>مطلوب من السائق، ومن غيره بياناتك مش كاملة ومش هتقدر تقبل طلبات. بيتحفظ في حسابي ومش بيظهر غير للإدارة.</small>
               </label>
               <label>موديل العربية
                 <input id="homeVehicleModel" type="text" maxlength="60" placeholder="مثال: هيونداي فيرنا">
@@ -2744,9 +2761,6 @@
                 <label>تاريخ انتهاء الرخصة
                   <input id="homeLicenseExpiry" type="date">
                 </label>
-                <label>آخر 4 أرقام من الرقم القومي
-                  <input id="homeNationalIdLast4" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="1234">
-                </label>
                 <label>سنوات الخبرة
                   <input id="homeVerifyExperience" type="number" min="0" max="70" step="1" inputmode="numeric" placeholder="مثال: 5">
                 </label>
@@ -2765,7 +2779,7 @@
             <strong>${complete ? 'بياناتك كاملة ومحفوظة في حسابي' : 'كمّل بياناتك من هنا'}</strong>
             <small>${complete
               ? 'كل بياناتك محفوظة في قسم حسابي، والتغيير من زر «تغيير البيانات» هناك.'
-              : 'ناقص: ' + missing.join('، ') + '. املأها هنا وهتتحفظ في حسابي.'}</small>
+              : 'ناقص: ' + missing.join('، ') + '. املأها هنا وهتتحفظ في حسابي، ومش هتقدر تطلب أو تقبل طلب غير لما تكمل كل بياناتك.'}</small>
           </span>
         </summary>
         <form class="feat-form home-profile-form" id="homeProfileForm">
@@ -2850,19 +2864,26 @@
 
   async function submitHomeVerification(event) {
     const value = (id) => (document.getElementById(id)?.value || '').trim();
-    const last4 = normalizeDigits(value('homeNationalIdLast4'));
-    if (last4 && !/^\d{4}$/.test(last4)) {
-      setAcctMsg('homeProfileMsg', 'اكتب آخر 4 أرقام بس من الرقم القومي، مش الرقم كله.', true);
+    const user = accountState.user || window.currentUser || {};
+    const nationalId = normalizeDigits(value('homeNationalId')).replace(/[\s-]/g, '');
+    if (nationalId && !/^[23]\d{13}$/.test(nationalId)) {
+      setAcctMsg('homeProfileMsg', 'دخّل الرقم القومي الكامل (14 رقم) صح.', true);
       return;
     }
-    const user = accountState.user || window.currentUser || {};
+    if (!nationalId && !user.has_national_id) {
+      setAcctMsg('homeProfileMsg', 'الرقم القومي الكامل (14 رقم) مطلوب من السائق.', true);
+      return;
+    }
     const payload = {
       license_number: value('homeLicenseNumber') || undefined,
+      license_last4: normalizeDigits(value('homeLicenseNumber')).replace(/\D/g, '').slice(-4) || undefined,
       license_expiry: value('homeLicenseExpiry') || undefined,
-      national_id_last4: last4 || undefined,
+      national_id: nationalId || undefined,
+      national_id_last4: nationalId ? nationalId.slice(-4) : (user.national_id_last4 || undefined),
       vehicle_model: value('homeVehicleModel') || user.vehicle_model || undefined,
       vehicle_color: value('homeVehicleColor') || user.vehicle_color || undefined,
       plate_number: value('homePlateNumber') || user.plate_number || undefined,
+      vehicle_plate: value('homePlateNumber') || user.plate_number || undefined,
       years_experience: num(value('homeVerifyExperience')) ?? undefined,
       notes: value('homeVerifyNotes') || undefined,
     };
@@ -2906,9 +2927,19 @@
       vehicle_color: value('homeVehicleColor'),
       plate_number: value('homePlateNumber'),
     };
-    const wantsDriver = wasDriver || Object.values(vehicle).some(Boolean) || Boolean(homePlatePhotoDataUrl);
+    const nationalId = normalizeDigits(value('homeNationalId')).replace(/[\s-]/g, '');
+    const wantsDriver = wasDriver || Object.values(vehicle).some(Boolean) ||
+      Boolean(homePlatePhotoDataUrl) || Boolean(nationalId);
     if (wantsDriver && !Object.values(vehicle).every(Boolean)) {
       setAcctMsg('homeProfileMsg', 'بيانات العربية مطلوبة كاملة: الموديل واللون ورقم اللوحة.', true);
+      return;
+    }
+    if (wantsDriver && nationalId && !/^[23]\d{13}$/.test(nationalId)) {
+      setAcctMsg('homeProfileMsg', 'دخّل الرقم القومي الكامل (14 رقم) صح.', true);
+      return;
+    }
+    if (wantsDriver && !nationalId && !user.has_national_id) {
+      setAcctMsg('homeProfileMsg', 'الرقم القومي الكامل (14 رقم) مطلوب من السائق، ومن غيره بياناتك مش كاملة.', true);
       return;
     }
     if (wantsDriver && !homePlatePhotoDataUrl && !user.has_plate_photo) {
@@ -2927,7 +2958,10 @@
       try {
         let current = user;
         if (wantsDriver && !wasDriver) {
-          const enabled = await api('/api/account/driver/enable', { method: 'POST', body: vehicle });
+          const enabled = await api('/api/account/driver/enable', {
+            method: 'POST',
+            body: Object.assign({}, vehicle, { national_id: nationalId || undefined }),
+          });
           if (enabled.token) {
             try { localStorage.setItem('sikka_token', enabled.token); } catch (_) { /* ignore */ }
           }
@@ -2939,6 +2973,7 @@
         const settingsBody = { full_name: name };
         if (wantsDriver) {
           Object.assign(settingsBody, vehicle);
+          if (nationalId) settingsBody.national_id = nationalId;
           if (homePlatePhotoDataUrl) settingsBody.plate_photo_data_url = homePlatePhotoDataUrl;
         }
         const settings = await api('/api/account/settings', { method: 'PATCH', body: settingsBody });
@@ -3116,6 +3151,10 @@
           <div class="feat-span-2 acct-vehicle" id="acctVehicleBox" data-role-only="driver">
             <h4>بيانات العربية</h4>
             <div class="feat-form">
+              <label class="feat-span-2">الرقم القومي الكامل (14 رقم)
+                <input id="acctNationalId" type="text" inputmode="numeric" maxlength="14" pattern="[0-9٠-٩]{14}" autocomplete="off" dir="ltr" placeholder="الرقم القومي من البطاقة">
+                <small id="acctNationalIdHint">مطلوب من السائق، ومن غيره بياناتك مش كاملة ومش هتقدر تقبل طلبات.</small>
+              </label>
               <label>موديل العربية
                 <input id="acctVehicleModel" type="text" maxlength="60" placeholder="مثال: هيونداي فيرنا">
               </label>
@@ -3598,6 +3637,10 @@
     acct('acctFullName').value = user.full_name || '';
     acct('acctVehicleBox').hidden = !isDriver;
     acct('acctVehicleHint').hidden = isDriver;
+    acct('acctNationalId').value = '';
+    acct('acctNationalId').placeholder = user.has_national_id
+      ? 'محفوظ •••' + (user.national_id_last4 || '') + ' — اكتبه كامل لو عايز تغيّره'
+      : 'الرقم القومي من البطاقة';
     acct('acctVehicleModel').value = user.vehicle_model || '';
     acct('acctVehicleColor').value = user.vehicle_color || '';
     acct('acctPlateNumber').value = user.plate_number || '';
@@ -3649,6 +3692,7 @@
     ];
     if (isDriver) {
       rows.push(
+        ['الرقم القومي', user.has_national_id ? 'محفوظ •••' + (user.national_id_last4 || '') : 'لسه ما اتملاش'],
         ['طريقة الكسب', typeText],
         ['موديل العربية', user.vehicle_model],
         ['لون العربية', user.vehicle_color],
@@ -3954,6 +3998,16 @@
     const user = accountState.user || window.currentUser || {};
     const body = { full_name: name };
     if (user.is_driver || user.role === 'driver') {
+      const nationalId = normalizeDigits(acct('acctNationalId').value).replace(/[\s-]/g, '');
+      if (nationalId && !/^[23]\d{13}$/.test(nationalId)) {
+        setAcctMsg('acctSettingsMsg', 'دخّل الرقم القومي الكامل (14 رقم) صح.', true);
+        return;
+      }
+      if (!nationalId && !user.has_national_id) {
+        setAcctMsg('acctSettingsMsg', 'الرقم القومي الكامل (14 رقم) مطلوب من السائق.', true);
+        return;
+      }
+      if (nationalId) body.national_id = nationalId;
       body.vehicle_model = acct('acctVehicleModel').value.trim();
       body.vehicle_color = acct('acctVehicleColor').value.trim();
       body.plate_number = acct('acctPlateNumber').value.trim();

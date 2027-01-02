@@ -196,7 +196,10 @@ function safePushPayload(input = {}) {
   let url = clean(input.url, 300);
   if (!url.startsWith('/') || url.startsWith('//')) url = '/';
   const tag = clean(input.tag, 64).replace(/[^A-Za-z0-9_-]/g, '') || 'sikka';
-  return { title, body, url, tag };
+  // kind=warning وحده يمر: الـservice worker يعرض أيقونة الإنذار واهتزازًا
+  // أقوى بره التطبيق، والصفحة المفتوحة تشغّل صوت الإنذار بدل صوت العربية.
+  const kind = input.kind === 'warning' ? 'warning' : '';
+  return kind ? { title, body, url, tag, kind } : { title, body, url, tag };
 }
 
 // نصوص عامة لأنواع الإشعارات المعروفة — بلا مبالغ أو أرقام أو نصوص خاصة.
@@ -281,6 +284,13 @@ const PUSH_TEXT_BY_TYPE = {
   driver_confirmation_due_soon: 'حساب سائق لازم يتأكد من الإدارة خلال 24 ساعة والمهلة قربت تخلص',
   driver_confirmation_overdue: 'عدّت 24 ساعة وحساب سائق لسه ما اتأكدش من الإدارة',
 };
+
+// إنذارات عمولة المنصة وتبعاتها: أيقونة وصوت إنذار مخصوصين.
+const WARNING_PUSH_TYPES = new Set([
+  'commission_overdue_warning',
+  'commission_account_closed',
+  'commission_permanent_ban',
+]);
 
 function createPushService({
   query,
@@ -443,14 +453,16 @@ function createPushService({
   // إعلان تحديث المنصة وحده يمرر نصًا عامًا صريحًا برقم الإصدار.
   async function notify(userId, { type, rideId = null, push = null } = {}) {
     const explicit = push && typeof push === 'object' ? push : {};
+    const warning = WARNING_PUSH_TYPES.has(type);
     return sendPushToUser(userId, {
-      title: explicit.title || 'Sikka Safe Speed',
+      title: explicit.title || (warning ? 'إنذار من سكة' : 'Sikka Safe Speed'),
       body: explicit.body || PUSH_TEXT_BY_TYPE[type] || 'عندك تحديث جديد في سكة',
       url: explicit.url || (rideId ? `/?ride=${encodeURIComponent(rideId)}` : '/'),
       tag: explicit.tag || (type ? `sikka-${type}` : 'sikka'),
+      kind: warning ? 'warning' : '',
     }, {
-      urgency: explicit.urgency || (type === 'ride_call' ? 'high' : 'normal'),
-      ttlSeconds: explicit.ttlSeconds || (type === 'ride_call' ? 60 : 3600),
+      urgency: explicit.urgency || (type === 'ride_call' || warning ? 'high' : 'normal'),
+      ttlSeconds: explicit.ttlSeconds || (type === 'ride_call' ? 60 : warning ? 21600 : 3600),
     });
   }
 
@@ -495,4 +507,5 @@ module.exports = {
   validateSubscription,
   safePushPayload,
   PUSH_TEXT_BY_TYPE,
+  WARNING_PUSH_TYPES,
 };

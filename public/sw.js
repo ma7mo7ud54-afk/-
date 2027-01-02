@@ -2,23 +2,26 @@
    - cache-first للأصول الثابتة فقط (css/js/assets/manifest/صور/خطوط).
    - network-only لـ /api و/health وأي طلب غير GET: لا أكواد ولا بيانات بتتخزن أبدًا.
    - التنقل بين الصفحات network-first مع fallback للصفحة الرئيسية المخزنة offline.
-   - v78 يتفعّل فورًا مرة واحدة عشان إصلاح ألوان حقول كارت البيانات
+   - v80 يتفعّل فورًا مرة واحدة عشان طلب الرقم القومي الكامل من السائق
      يوصل للموبايل فعليًا، وبعده ترجع النسخ لانتظار «حدّث الآن».
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v78';
+var CACHE_VERSION = 'v80';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
-/* إصدار واحد بس يتفعّل إجباريًا: v78 يوصل للموبايل أول ما يفتح أو
+/* إصدار واحد بس يتفعّل إجباريًا: v80 يوصل للموبايل أول ما يفتح أو
    يرجع للتطبيق عشان التعديلات ما تفضلش عالقة في كاش
    قديم. لما يترفع الإصدار اللي بعده من غير تحديث الثابت ده، يرجع
    الانتظار اليدوي لضغطة «حدّث الآن». */
-var FORCE_ACTIVATE_VERSION = 'v78';
+var FORCE_ACTIVATE_VERSION = 'v80';
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'الرقم القومي الكامل (14 رقم) بقى مطلوب من السائق: بيتملى عند التسجيل كسائق أو من بيانات السائق في الصفحة الرئيسية، وبيتحفظ في حسابي، ومن غيره بيانات السائق مش كاملة ومش هيقدر يقبل طلبات.',
+  'إنذار عمولة المنصة بقى بأيقونة مثلث التحذير وصوت الإنذار: الأيقونة في إشعار الهاتف بره التطبيق مع اهتزاز أقوى، وجوه التطبيق رسالة الإنذار بالأيقونة والصوت المخصوص وفي قائمة الإشعارات.',
+  'مفيش طلب ولا قبول قبل اكتمال البيانات: الراكب والسائق لازم يملوا كل بياناتهم المطلوبة من الصفحة الرئيسية الأول، والسائق ما يقدرش يقبل طلب راكب بياناته ناقصة والعكس.',
   'إصلاح ألوان كارت البيانات في الصفحة الرئيسية: الحقول بقت فاتحة والبيانات والعناوين ظاهرة بوضوح بدل الحقول السوداء.',
   'كارت عمولة المنصة: متاح التحويل من شعارات المحافظ والبنوك في مستطيلات من غير أسماء، وبعدها على الأرقام التالية. لو عدّى 48 ساعة من غير تحويل هيوصلك 3 إنذارات خلال 6 ساعات حتى والتطبيق مغلق، وبعد الثالث يتغلق الحساب وتشغيله بغرامة 50 جنيه + غير المحول، وتكرارها 3 مرات حظر نهائي للاسم والبيانات واللوحة.',
   'للإدارة: طباعة حرارية وطباعة حرارية PDF لبيانات حسابات الركاب والسائقين، وتأكيد حساب السائق من الإدارة خلال 24 ساعة مع تنبيه قبل انتهاء المهلة وبعدها.',
@@ -67,14 +70,16 @@ var PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
   '/assets/sikka-notification-badge-v75.png',
-  '/css/bundle.css?v=78',
-  '/js/app.js?v=78',
-  '/js/leaflet.js?v=78',
-  '/js/session-bootstrap.js?v=78',
-  '/js/pwa.js?v=78',
-  '/js/notification-sound.js?v=78',
-  '/js/success-check.js?v=78',
-  '/js/landing-sounds.js?v=78',
+  '/assets/sikka-warning-v79.png',
+  '/assets/sikka-warning-badge-v79.png',
+  '/css/bundle.css?v=80',
+  '/js/app.js?v=80',
+  '/js/leaflet.js?v=80',
+  '/js/session-bootstrap.js?v=80',
+  '/js/pwa.js?v=80',
+  '/js/notification-sound.js?v=80',
+  '/js/success-check.js?v=80',
+  '/js/landing-sounds.js?v=80',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
@@ -93,10 +98,10 @@ function isStaticAsset(pathname) {
 }
 
 self.addEventListener('install', function (event) {
-  // v77 بس: skipWaiting فورًا قبل الـprecache عشان التعديلات
+  // v80 بس: skipWaiting فورًا قبل الـprecache عشان التعديلات
   // التسجيل من حسابي يوصل للموبايل فعليًا وما يفضلش waiting.
   // الصفحة القديمة عندها controllerchange فهتعيد التحميل مرة واحدة
-  // وتجيب HTML/أصول v77 من الشبكة. أي إصدار تاني يستنى الزر.
+  // وتجيب HTML/أصول v80 من الشبكة. أي إصدار تاني يستنى الزر.
   if (CACHE_VERSION === FORCE_ACTIVATE_VERSION) self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {
@@ -248,21 +253,34 @@ self.addEventListener('push', function (event) {
   var url = safeNotificationUrl(payload.url || payload.link || (payload.data && payload.data.url));
   var tag = typeof payload.tag === 'string' && /^[a-z0-9_-]{1,64}$/i.test(payload.tag)
     ? payload.tag : 'sikka-update';
+  // إنذار عمولة المنصة: أيقونة مثلث التحذير بره التطبيق بدل لوجو المنصة،
+  // واهتزاز أقوى، والإشعار يفضل ظاهر لحد ما السائق يقفله بنفسه. الصوت
+  // بره التطبيق وهو مغلق صوت نظام الهاتف (المتصفح ما بيسمحش بصوت مخصص
+  // لإشعار Push والتطبيق مغلق)؛ صوت الإنذار المخصوص بيشتغل جوه التطبيق.
+  var warning = payload.kind === 'warning'
+    || tag.indexOf('commission_overdue_warning') !== -1
+    || tag.indexOf('commission_account_closed') !== -1
+    || tag.indexOf('commission_permanent_ban') !== -1;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
       clients.forEach(function (client) {
-        client.postMessage({ type: 'sikka:push-notification' });
+        client.postMessage({
+          type: 'sikka:push-notification',
+          kind: warning ? 'warning' : '',
+          tag: tag,
+        });
       });
     }).then(function () {
       return self.registration.showNotification(title, {
       body: body,
-      icon: '/assets/sikka-logo-circle.png',
-      badge: '/assets/sikka-notification-badge-v75.png',
+      icon: warning ? '/assets/sikka-warning-v79.png' : '/assets/sikka-logo-circle.png',
+      badge: warning ? '/assets/sikka-warning-badge-v79.png' : '/assets/sikka-notification-badge-v75.png',
       tag: tag,
       renotify: true,
       silent: false,
-      vibrate: [120, 60, 120],
+      requireInteraction: warning,
+      vibrate: warning ? [300, 100, 300, 100, 300] : [120, 60, 120],
       dir: 'rtl',
       lang: 'ar',
         data: { url: url },

@@ -1,6 +1,7 @@
 const express = require('express');
 const { normalizePhone } = require('./auth');
 const { findCommissionBan } = require('./commission-payments');
+const { validNationalId } = require('./profile-completeness');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 const ACTIVE_RIDE_STATUSES = ['accepted', 'arrived', 'started'];
@@ -202,7 +203,14 @@ function createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, no
       return res.status(403).json({ error: 'توثيق السائق متاح بعد تفعيل وضع السائق بس' });
     }
 
-    const nationalIdLast4 = cleanLast4(req.body?.national_id_last4);
+    const fullNationalId = req.body?.national_id === undefined
+      ? null : validNationalId(req.body.national_id);
+    if (req.body?.national_id !== undefined && !fullNationalId) {
+      return res.status(400).json({ error: 'دخّل الرقم القومي الكامل (14 رقم) صح' });
+    }
+    const nationalIdLast4 = fullNationalId
+      ? fullNationalId.slice(-4)
+      : cleanLast4(req.body?.national_id_last4);
     const licenseLast4 = cleanLast4(req.body?.license_last4);
     const vehiclePlate = cleanText(req.body?.vehicle_plate, 60);
     const vehicleModel = cleanText(req.body?.vehicle_model, 60);
@@ -211,7 +219,7 @@ function createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, no
 
     if (!nationalIdLast4 || !licenseLast4) {
       return res.status(400).json({
-        error: 'دخّل آخر 4 أرقام بس من الرقم القومي والرخصة، من غير الرقم الكامل',
+        error: 'دخّل الرقم القومي الكامل (14 رقم) وآخر 4 أرقام من الرخصة',
       });
     }
     if (!vehiclePlate || !vehicleModel || !vehicleColor) {
@@ -253,10 +261,11 @@ function createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, no
       await one(
         `UPDATE users
          SET driver_verification_status = 'pending',
-             vehicle_model = $1, vehicle_color = $2, plate_number = $3
+             vehicle_model = $1, vehicle_color = $2, plate_number = $3,
+             national_id = COALESCE($5, national_id)
          WHERE id = $4
          RETURNING id, driver_verification_status, vehicle_model, vehicle_color, plate_number`,
-        [vehicleModel, vehicleColor, vehiclePlate, req.user.id],
+        [vehicleModel, vehicleColor, vehiclePlate, req.user.id, fullNationalId],
         client,
       );
       return saved;

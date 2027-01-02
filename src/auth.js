@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const { OtpError } = require('./otp');
 const { verificationState } = require('./verification');
 const { findCommissionBan } = require('./commission-payments');
+const { validNationalId } = require('./profile-completeness');
 
 const PHONE_RE = /^01[0125][0-9]{8}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -151,6 +152,14 @@ function createAuthRouter({
     if (!['rider', 'driver'].includes(role)) {
       return res.status(400).json({ error: 'نوع الحساب مش صحيح' });
     }
+    // السائق لازم يدخل رقمه القومي الكامل من التسجيل، وهو شرط
+    // اكتمال بياناته قبل ما يقدر يقبل أي طلب.
+    const nationalId = role === 'driver' ? validNationalId(req.body?.national_id) : null;
+    if (role === 'driver' && !nationalId) {
+      return res.status(400).json({
+        error: 'دخّل الرقم القومي الكامل (14 رقم) عشان تسجل كسائق',
+      });
+    }
 
     const ban = await findCommissionBan(one, { fullName: full_name, phone, email });
     if (ban) {
@@ -173,9 +182,12 @@ function createAuthRouter({
         `UPDATE users
             SET email = $1,
                 email_verified = CASE WHEN $2 THEN email_verified ELSE FALSE END,
-                verified = FALSE
+                verified = FALSE,
+                role = CASE WHEN $5 THEN 'driver' ELSE role END,
+                is_driver = CASE WHEN $5 THEN TRUE ELSE is_driver END,
+                national_id = COALESCE($6, national_id)
           WHERE id = $3 RETURNING *`,
-        [email, sameEmail, byPhone.id],
+        [email, sameEmail, byPhone.id, role, role === 'driver', nationalId],
       );
       try {
         await sendPendingCodes(user, req.ip);
@@ -201,12 +213,12 @@ function createAuthRouter({
         const created = await one(
           `INSERT INTO users
              (full_name, phone, email, password_hash, role, is_driver, verified,
-              phone_verified, email_verified, referred_by, referral_code)
+              phone_verified, email_verified, referred_by, referral_code, national_id)
            VALUES ($1, $2, $3, $4, $5, $6, FALSE, FALSE, FALSE, $7,
-                   'SIKKA-' || upper(substr(md5(random()::text || $2), 1, 6)))
+                   'SIKKA-' || upper(substr(md5(random()::text || $2), 1, 6)), $8)
            RETURNING *`,
           [String(full_name).trim(), phone, email, hash, role, role === 'driver',
-            referrer ? referrer.id : null],
+            referrer ? referrer.id : null, nationalId],
           client,
         );
         if (referrer) {

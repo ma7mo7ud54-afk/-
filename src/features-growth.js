@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { normalizePhone } = require('./auth');
+const { incompleteProfileError } = require('./profile-completeness');
 
 // ===== حزمة النمو: بانرات، توصيل طرود، اشتراكات، حسابات شركات،
 // تحويلات يدوية، مستندات سواقين، وحالة نظام للإدارة =====
@@ -1666,6 +1667,10 @@ function createGrowthRouter(deps = {}) {
     if (!sender || sender.is_active === false || sender.verified === false) {
       return res.status(403).json({ error: 'لازم حسابك يكون مؤكد ونشط عشان تبعت طرد' });
     }
+    const senderIncomplete = incompleteProfileError(sender, { asRider: true });
+    if (senderIncomplete) {
+      return res.status(403).json({ error: senderIncomplete, profile_incomplete: true });
+    }
     const body = req.body || {};
     const pickup = body.pickup || { lat: body.pickup_lat, lng: body.pickup_lng };
     const dest = body.dest || body.destination || { lat: body.dest_lat ?? body.dropoff_lat, lng: body.dest_lng ?? body.dropoff_lng };
@@ -1782,6 +1787,10 @@ function createGrowthRouter(deps = {}) {
     if (!deliveryId) return res.status(404).json({ error: 'طلب التوصيل مش موجود' });
     const driver = await requireDriver(req);
     if (!driver) return res.status(403).json({ error: 'عروض التوصيل للسواقين بس' });
+    const driverIncomplete = incompleteProfileError(driver, { asDriver: true });
+    if (driverIncomplete) {
+      return res.status(403).json({ error: driverIncomplete, profile_incomplete: true });
+    }
     const message = cleanText(req.body?.message, 300);
     if (message === undefined) return res.status(400).json({ error: 'رسالة العرض طويلة' });
     const result = await withClient(null, async (client) => {
@@ -1791,6 +1800,9 @@ function createGrowthRouter(deps = {}) {
         return errResult(403, 'مش هتعرض سعر على طردك');
       }
       if (delivery.status !== 'requested') return errResult(409, 'طلب التوصيل مش متاح لعروض جديدة');
+      const sender = await userById(delivery.sender_id, client);
+      const senderIncomplete = incompleteProfileError(sender, { who: 'sender', asRider: true });
+      if (senderIncomplete) return errResult(403, senderIncomplete);
       const quote = {
         suggested_price: Number(delivery.suggested_price),
         min_price: Math.max(10, Math.ceil(Number(delivery.suggested_price) * 0.5)),
@@ -1874,6 +1886,13 @@ function createGrowthRouter(deps = {}) {
       if (Number(delivery.sender_id) === Number(driverId)) {
         return errResult(403, 'مش هتوصّل طردك بنفسك');
       }
+      const [acceptDriver, acceptSender] = await Promise.all([
+        userById(driverId, client), userById(delivery.sender_id, client),
+      ]);
+      const driverIncomplete = incompleteProfileError(acceptDriver, { who: 'driver', asDriver: true });
+      if (driverIncomplete) return errResult(403, driverIncomplete);
+      const senderIncomplete = incompleteProfileError(acceptSender, { who: 'sender', asRider: true });
+      if (senderIncomplete) return errResult(403, senderIncomplete);
       if (delivery.payment_method === 'wallet') {
         const sender = await userById(delivery.sender_id, client);
         if (!sender || Number(sender.wallet_balance_cents || 0) < agreedPrice * 100) {
@@ -1915,6 +1934,11 @@ function createGrowthRouter(deps = {}) {
     if (!delivery) return res.status(404).json({ error: 'طلب التوصيل مش موجود' });
     if (Number(delivery.sender_id) !== Number(req.user.id)) {
       return res.status(403).json({ error: 'قبول عرض التوصيل لصاحب الطرد بس' });
+    }
+    const senderSelf = await userById(req.user.id);
+    const senderIncomplete = incompleteProfileError(senderSelf, { asRider: true });
+    if (senderIncomplete) {
+      return res.status(403).json({ error: senderIncomplete, profile_incomplete: true });
     }
     const offer = await one(
       '/*growth:offer_by_id*/ SELECT * FROM delivery_offers WHERE id = $1',

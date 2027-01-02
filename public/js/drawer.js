@@ -355,6 +355,16 @@
         const card = document.createElement('div');
         card.className = 'card list-card notif-item' + (item.read_at ? '' : ' unread');
         const top = document.createElement('div'); top.className = 'ride-top';
+        const warningTypes = window.SIKKA_WARNING_TYPES
+          || ['commission_overdue_warning', 'commission_account_closed', 'commission_permanent_ban'];
+        if (warningTypes.includes(item.type)) {
+          card.classList.add('notif-warning');
+          const icon = document.createElement('img');
+          icon.src = window.SIKKA_WARNING_ICON || '/assets/sikka-warning-v79.png';
+          icon.alt = 'إنذار';
+          icon.className = 'notif-warning-icon';
+          top.appendChild(icon);
+        }
         const title = document.createElement('div'); title.className = 'ride-title';
         title.textContent = item.message;
         top.appendChild(title);

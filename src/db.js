@@ -75,6 +75,7 @@ const SCHEMA_SQL = `
     vehicle_model TEXT,
     vehicle_color TEXT,
     plate_number TEXT,
+    national_id TEXT CHECK (national_id IS NULL OR national_id ~ '^[23][0-9]{13}$'),
     plate_photo_data_url TEXT CHECK (plate_photo_data_url IS NULL OR length(plate_photo_data_url) <= 520000),
     vehicle_confirmed_at TIMESTAMPTZ,
     driver_online BOOLEAN NOT NULL DEFAULT TRUE,
@@ -188,6 +189,9 @@ const SCHEMA_SQL = `
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_model TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_color TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_number TEXT;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS national_id TEXT;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_users_national_id_unique
+    ON users(national_id) WHERE national_id IS NOT NULL;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS plate_photo_data_url TEXT;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_confirmed_at TIMESTAMPTZ;
   ALTER TABLE users ADD COLUMN IF NOT EXISTS driver_online BOOLEAN NOT NULL DEFAULT TRUE;

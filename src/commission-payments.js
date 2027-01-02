@@ -675,6 +675,8 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
       `SELECT u.id, u.full_name, u.phone, u.email, u.role, u.is_driver, u.is_active,
               u.verified, u.phone_verified, u.email_verified, u.created_at,
               u.vehicle_model, u.vehicle_color, u.plate_number, u.vehicle_confirmed_at,
+              CASE WHEN (u.role = 'driver' OR u.is_driver = TRUE)
+                   THEN u.national_id ELSE NULL END AS national_id,
               u.driver_verification_status, u.driver_admin_confirmed_at,
               u.driver_admin_confirmation_note,
               ce.status AS commission_enforcement_status,
@@ -695,7 +697,8 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
         WHERE ${driverFilter}
           AND ($1 = '' OR u.full_name ILIKE '%' || $1 || '%'
                OR u.phone ILIKE '%' || $1 || '%'
-               OR COALESCE(u.email, '') ILIKE '%' || $1 || '%')
+               OR COALESCE(u.email, '') ILIKE '%' || $1 || '%'
+               OR COALESCE(u.national_id, '') ILIKE '%' || $1 || '%')
         ORDER BY u.id DESC LIMIT 200`,
       [q],
     );

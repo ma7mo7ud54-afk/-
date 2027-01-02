@@ -296,6 +296,20 @@ function prefillIdentifier(identifier) {
 }
 
 // ---------- إنشاء حساب ----------
+// الرقم القومي الكامل يظهر ويبقى مطلوب لما يختار «أنا سائق» بس.
+function syncRegisterNationalId() {
+  const form = document.getElementById('registerForm');
+  const field = document.getElementById('registerNationalIdField');
+  if (!form || !field) return;
+  const isDriver = form.role.value === 'driver';
+  field.hidden = !isDriver;
+  if (form.national_id) form.national_id.required = isDriver;
+}
+document.querySelectorAll('#registerForm input[name="role"]').forEach((radio) => {
+  radio.addEventListener('change', syncRegisterNationalId);
+});
+syncRegisterNationalId();
+
 document.getElementById('registerForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target;
@@ -310,6 +324,9 @@ document.getElementById('registerForm').addEventListener('submit', async (e) => 
     email: form.email.value.trim(),
     password: form.password.value,
     role: form.role.value,
+    national_id: form.role.value === 'driver'
+      ? form.national_id.value.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\s-]/g, '')
+      : undefined,
     referral_code: form.referral_code?.value.trim() || undefined,
   };
 
@@ -555,14 +572,29 @@ function persistStorage() {
   } catch { /* مش متاح في المتصفح ده */ }
 }
 
-function showToast(message) {
+const SIKKA_WARNING_TYPES = [
+  'commission_overdue_warning', 'commission_account_closed', 'commission_permanent_ban',
+];
+window.SIKKA_WARNING_TYPES = SIKKA_WARNING_TYPES;
+window.SIKKA_WARNING_ICON = '/assets/sikka-warning-v79.png';
+function showToast(message, options = {}) {
   const box = document.getElementById('toastBox');
   if (!box || !message) return;
   const toast = document.createElement('div');
-  toast.className = 'toast';
-  toast.textContent = message;
+  toast.className = 'toast' + (options.warning ? ' toast-warning' : '');
+  if (options.warning) {
+    const icon = document.createElement('img');
+    icon.src = window.SIKKA_WARNING_ICON;
+    icon.alt = 'إنذار';
+    icon.className = 'toast-warning-icon';
+    const text = document.createElement('span');
+    text.textContent = message;
+    toast.append(icon, text);
+  } else {
+    toast.textContent = message;
+  }
   box.appendChild(toast);
-  setTimeout(() => toast.remove(), 6000);
+  setTimeout(() => toast.remove(), options.warning ? 12000 : 6000);
 }
 window.showToast = showToast;
 
@@ -709,7 +741,14 @@ async function connectEvents() {
     eventSource.addEventListener('ride', (event) => {
       let data = {};
       try { data = JSON.parse(event.data); } catch {}
-      if (data.message) { showToast(data.message); if (typeof window.playSikkaNotificationSound === 'function') window.playSikkaNotificationSound(); }
+      if (data.message) {
+        // إنذار عمولة المنصة جوه التطبيق: أيقونة مثلث التحذير وصوت الإنذار
+        // المخصوص بدل صوت العربية، ويبقى ظاهر وقت أطول.
+        const warning = SIKKA_WARNING_TYPES.includes(data.type);
+        showToast(data.message, { warning });
+        if (warning && typeof window.playSikkaWarningSound === 'function') window.playSikkaWarningSound();
+        else if (typeof window.playSikkaNotificationSound === 'function') window.playSikkaNotificationSound();
+      }
       if (typeof window.updateNotifBadge === 'function' && data.unread_count !== undefined) window.updateNotifBadge(data.unread_count);
       if (typeof loadRides === 'function' && document.getElementById('rides').classList.contains('active')) loadRides();
       if (typeof loadAvailableRides === 'function' && document.getElementById('drivers').classList.contains('active')) loadAvailableRides();
@@ -857,10 +896,10 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=78',
-  'js/rides.js?v=78', 'js/driver.js?v=78', 'js/admin.js?v=78', 'js/drawer.js?v=78',
-  'js/features.js?v=78', 'js/growth.js?v=78', 'js/expansion.js?v=78',
-  'js/home-dashboard.js?v=78', 'js/simple-ui.js?v=78', 'js/notification-sound.js?v=78',
+  'js/leaflet.js?v=80',
+  'js/rides.js?v=80', 'js/driver.js?v=80', 'js/admin.js?v=80', 'js/drawer.js?v=80',
+  'js/features.js?v=80', 'js/growth.js?v=80', 'js/expansion.js?v=80',
+  'js/home-dashboard.js?v=80', 'js/simple-ui.js?v=80', 'js/notification-sound.js?v=80',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {
