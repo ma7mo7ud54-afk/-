@@ -281,8 +281,8 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       updates.full_name = name;
     }
     if (req.body?.national_id !== undefined) {
-      if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
-        return res.status(403).json({ error: 'الرقم القومي للسواقين بس، فعّل وضع السائق الأول' });
+      if (req.dbUser.role !== 'driver') {
+        return res.status(403).json({ error: 'الرقم القومي لحسابات السائقين بس' });
       }
       const nationalId = validNationalId(req.body.national_id);
       if (!nationalId) {
@@ -291,8 +291,8 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       updates.national_id = nationalId;
     }
     if (req.body?.driving_license_photo_data_url !== undefined) {
-      if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
-        return res.status(403).json({ error: 'صورة رخصة القيادة للسواقين بس، فعّل وضع السائق الأول' });
+      if (req.dbUser.role !== 'driver') {
+        return res.status(403).json({ error: 'صورة رخصة القيادة لحسابات السائقين بس' });
       }
       const licensePhoto = validPlatePhoto(req.body.driving_license_photo_data_url);
       if (!licensePhoto) {
@@ -305,8 +305,8 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
       req.body?.plate_photo_data_url !== undefined;
     let confirmVehicle = false;
     if (wantsVehicle) {
-      if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
-        return res.status(403).json({ error: 'بيانات العربية للسواقين بس، فعّل وضع السائق الأول' });
+      if (req.dbUser.role !== 'driver') {
+        return res.status(403).json({ error: 'بيانات العربية لحسابات السائقين بس' });
       }
       // التعديل من «حسابي»: البيانات كاملة دايمًا، ولو رقم اللوحة اتغير
       // لازم صورة لوحة جديدة مطابقة للرقم الجديد.
@@ -378,10 +378,10 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     return res.json({ ok: true, message: 'تم تغيير كلمة المرور بنجاح' });
   });
 
-  // ---------- وضع السائق: تفعيل وتبديل دون فقدان الحساب ----------
+  // ---------- نوع الحساب ثابت من التسجيل ولا يتحول أبدًا ----------
   router.post('/account/driver/enable', requireAuth, async (req, res) => {
-    if (req.dbUser.role === 'admin') {
-      return res.status(403).json({ error: 'حساب الإدارة مش بيتحول لوضع سائق' });
+    if (req.dbUser.role !== 'driver') {
+      return res.status(403).json({ error: 'نوع الحساب ثابت من التسجيل ومش بيتحول أبدًا' });
     }
     const vehicleModel = cleanText(req.body?.vehicle_model, 60);
     const vehicleColor = cleanText(req.body?.vehicle_color, 60);
@@ -392,12 +392,12 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     const nationalId = validNationalId(req.body?.national_id) ||
       validNationalId(req.dbUser.national_id);
     if (!nationalId) {
-      return res.status(400).json({ error: 'دخّل الرقم القومي الكامل (14 رقم) عشان تفعّل وضع السائق' });
+      return res.status(400).json({ error: 'دخّل الرقم القومي الكامل (14 رقم) لحساب السائق' });
     }
     const licensePhoto = validPlatePhoto(req.body?.driving_license_photo_data_url)
       || req.dbUser.driving_license_photo_data_url || null;
     if (!licensePhoto) {
-      return res.status(400).json({ error: 'صوّر رخصة القيادة الأول عشان تفعّل وضع السائق' });
+      return res.status(400).json({ error: 'صوّر رخصة القيادة الأول لحساب السائق' });
     }
     if (await findCommissionBan(one, {
       fullName: req.dbUser.full_name, phone: req.dbUser.phone,
@@ -423,7 +423,7 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
     }
     return res.json({
       ok: true, token: issue(res, user, req.sessionId), user: publicUser(user),
-      message: 'تم تفعيل وضع السائق على نفس حسابك',
+      message: 'تم حفظ بيانات حساب السائق',
     });
   });
 
@@ -431,8 +431,8 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
   // بعد التأكيد الكارت يختفي نهائيًا من الرئيسية وشاشة الكابتن،
   // وأي تعديل بعد كده من «حسابي» بس (PATCH /account/settings).
   router.post('/account/driver/vehicle/confirm', requireAuth, async (req, res) => {
-    if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
-      return res.status(403).json({ error: 'تأكيد بيانات العربية للسواقين بس، فعّل وضع السائق الأول' });
+    if (req.dbUser.role !== 'driver') {
+      return res.status(403).json({ error: 'تأكيد بيانات العربية لحسابات السائقين بس' });
     }
     const vehicleModel = cleanText(req.body?.vehicle_model, 60);
     const vehicleColor = cleanText(req.body?.vehicle_color, 60);
@@ -474,8 +474,8 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
 
   // ---------- حالة اتصال الكابتن / استقبال الطلبات ----------
   router.post('/account/driver/online', requireAuth, async (req, res) => {
-    if (!req.dbUser.is_driver && req.dbUser.role !== 'driver') {
-      return res.status(403).json({ error: 'حالة الاتصال للسواقين بس، فعّل وضع السائق الأول' });
+    if (req.dbUser.role !== 'driver') {
+      return res.status(403).json({ error: 'حالة الاتصال لحسابات السائقين بس' });
     }
     if (typeof req.body?.online !== 'boolean') {
       return res.status(400).json({ error: 'حالة الاتصال مش صحيحة' });
@@ -491,28 +491,9 @@ function createAccountRouter({ query, one, many, tx, requireAuth, requireAdmin, 
   });
 
   router.post('/account/mode', requireAuth, async (req, res) => {
-    const mode = req.body?.mode;
-    if (!['rider', 'driver'].includes(mode)) {
-      return res.status(400).json({ error: 'الوضع المطلوب مش صحيح' });
-    }
-    if (req.dbUser.role === 'admin') {
-      return res.status(403).json({ error: 'حساب الإدارة مش بيبدل أوضاع' });
-    }
-    if (mode === 'driver' && !req.dbUser.is_driver && req.dbUser.role !== 'driver') {
-      return res.status(409).json({
-        error: 'فعّل وضع السائق الأول ببيانات العربية',
-        needs_driver_activation: true,
-      });
-    }
-    const user = await one(
-      `UPDATE users SET role = $1,
-              is_driver = CASE WHEN $1 = 'driver' THEN TRUE ELSE is_driver END
-       WHERE id = $2 RETURNING *`,
-      [mode, req.user.id],
-    );
-    return res.json({
-      ok: true, token: issue(res, user, req.sessionId), user: publicUser(user),
-      message: mode === 'driver' ? 'أنت دلوقتي في وضع السائق' : 'رجعت لوضع الراكب',
+    return res.status(403).json({
+      error: 'نوع الحساب ثابت من التسجيل ومش بيتحول أبدًا',
+      role: req.dbUser.role,
     });
   });
 

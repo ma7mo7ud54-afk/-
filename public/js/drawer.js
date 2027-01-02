@@ -50,23 +50,16 @@
 
   window.refreshDrawerProfile = async function refreshDrawerProfile() {
     const user = window.currentUser;
-    const driverLabel = document.getElementById('drawerDriverLabel');
     if (!user || !localStorage.getItem('sikka_token')) {
       document.getElementById('drawerName').textContent = 'Sikka Safe Speed';
       document.getElementById('drawerAvatar').textContent = 'S';
       document.getElementById('drawerRating').innerHTML = '★★★★★ <b>—</b>';
       document.getElementById('drawerTrips').textContent = 'سجّل دخولك لعرض ملفك';
-      if (driverLabel) driverLabel.textContent = 'وضع السائق';
       window.updateNotifBadge(0);
       return;
     }
     document.getElementById('drawerName').textContent = user.full_name || 'عميل Sikka';
     document.getElementById('drawerAvatar').textContent = initials(user.full_name);
-    if (driverLabel) {
-      driverLabel.textContent = user.role === 'driver'
-        ? 'وضع الراكب'
-        : user.is_driver ? 'وضع السائق' : 'فعّل وضع السائق';
-    }
     try {
       profile = await authFetch('/api/account/profile');
       window.currentUser = profile.user;
@@ -86,7 +79,7 @@
       ratingEl.append(starSpan, value);
       const trips = profile.user.role === 'driver' ? (profile.driver_trips || 0) : (profile.rider_trips || 0);
       document.getElementById('drawerTrips').textContent =
-        `${trips} رحلة مكتملة • ${profile.user.role === 'driver' ? 'وضع السائق' : 'وضع الراكب'}`;
+        `${trips} رحلة مكتملة • ${profile.user.role === 'driver' ? 'حساب سائق' : 'حساب راكب'}`;
       window.updateNotifBadge(profile.unread_notifications);
     } catch {
       // يبقى الاسم والأحرف الأولى من الجلسة الحالية
@@ -127,77 +120,13 @@
   function goRide(type) {
     window.closeDrawer();
     if (window.currentUser?.role === 'driver') {
-      switchMode('rider').then(() => {
-        showScreen('ride');
-        window.SikkaRide?.selectRideType(type);
-      });
+      showToast('طلب المشاوير لحسابات الركاب بس، وحساب السائق ثابت');
+      showScreen('drivers');
       return;
     }
     showScreen('ride');
     window.SikkaRide?.selectRideType(type);
   }
-
-  async function switchMode(mode) {
-    const data = await authFetch('/api/account/mode', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode }),
-    });
-    localStorage.setItem('sikka_token', data.token);
-    window.currentUser = data.user;
-    disconnectEvents();
-    connectEvents();
-    showToast(data.message);
-    window.refreshDrawerProfile();
-    return data;
-  }
-
-  async function driverButton() {
-    const user = window.currentUser;
-    window.closeDrawer();
-    if (!user) { showScreen('login'); return; }
-    try {
-      if (user.role === 'driver') {
-        await switchMode('rider');
-        showHome(window.currentUser);
-        showScreen('ride');
-      } else if (user.is_driver) {
-        await switchMode('driver');
-        showHome(window.currentUser);
-        showScreen('drivers');
-        if (typeof loadAvailableRides === 'function') setTimeout(loadAvailableRides, 50);
-      } else {
-        showScreen('driverActivate');
-      }
-    } catch (err) { showToast(err.message); }
-  }
-  document.getElementById('drawerDriverBtn')?.addEventListener('click', driverButton);
-
-  document.getElementById('driverActivateForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const form = e.target;
-    const errorEl = document.getElementById('driverActivateError');
-    errorEl.textContent = '';
-    const btn = form.querySelector('button[type="submit"]');
-    await runOnce(form, btn, 'جاري التفعيل...', async () => {
-      try {
-        const data = await authFetch('/api/account/driver/enable', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            vehicle_model: form.vehicle_model.value.trim(),
-            vehicle_color: form.vehicle_color.value.trim(),
-            plate_number: form.plate_number.value.trim(),
-          }),
-        });
-        localStorage.setItem('sikka_token', data.token);
-        window.currentUser = data.user;
-        disconnectEvents(); connectEvents();
-        showToast(data.message);
-        showHome(data.user);
-        showScreen('drivers');
-        if (typeof loadAvailableRides === 'function') setTimeout(loadAvailableRides, 50);
-      } catch (err) { errorEl.textContent = err.message; }
-    });
-  });
 
   // ---------- سجل الطلبات ----------
   async function loadHistory() {
@@ -487,7 +416,7 @@
     document.getElementById('settingsPhone').textContent = profile?.masked_phone || '—';
     document.getElementById('settingsEmail').textContent = profile?.masked_email || '—';
     const vehicleBox = document.getElementById('settingsVehicle');
-    vehicleBox.hidden = !(user.is_driver || user.role === 'driver');
+    vehicleBox.hidden = user.role !== 'driver';
     form.vehicle_model.value = user.vehicle_model || '';
     form.vehicle_color.value = user.vehicle_color || '';
     form.plate_number.value = user.plate_number || '';

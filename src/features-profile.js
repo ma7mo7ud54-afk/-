@@ -102,7 +102,7 @@ function validateAvatarDataUrl(value) {
 
 function createProfileRouter({
   query, one, many, tx, requireAuth, requireAdmin,
-  publicUser, signToken, otpService, notifier,
+  publicUser, signToken, issueAuth, otpService, notifier,
   now = Date.now,
 } = {}) {
   const router = express.Router();
@@ -122,7 +122,7 @@ function createProfileRouter({
     return {
       id: user.id, full_name: user.full_name, phone: user.phone,
       email: user.email, role: user.role,
-      is_driver: user.is_driver === true || user.role === 'driver',
+      is_driver: user.role === 'driver',
       vehicle_model: user.vehicle_model || null,
       vehicle_color: user.vehicle_color || null,
       plate_number: user.plate_number || null,
@@ -290,21 +290,26 @@ function createProfileRouter({
 
     const user = await currentUser(req);
     if (!user) return res.status(404).json({ error: 'الحساب مش موجود' });
-    const isDriver = user.is_driver === true || user.role === 'driver';
+    const isDriver = user.role === 'driver';
     const hasVehicle = Boolean(
       String(user.vehicle_model || '').trim() && String(user.plate_number || '').trim(),
     );
-    if (!isDriver && !hasVehicle) {
+    if (!isDriver) {
+      return res.status(403).json({
+        error: 'أنواع مشاوير السائق لحسابات السائقين بس، ونوع الحساب ثابت من التسجيل',
+        code: 'driver_only',
+      });
+    }
+    if (!hasVehicle) {
       return res.status(409).json({
-        error: 'فعّل وضع السائق وسجّل بيانات عربيتك الأول',
-        code: 'needs_driver_activation',
+        error: 'سجّل بيانات عربيتك الأول',
+        code: 'needs_vehicle_data',
       });
     }
 
     const updated = await one(
       `UPDATE users
-       SET driver_types = $1::jsonb, is_driver = TRUE,
-           role = CASE WHEN role = 'admin' THEN role ELSE 'driver' END
+       SET driver_types = $1::jsonb, is_driver = TRUE
        WHERE id = $2 RETURNING *`,
       [JSON.stringify(types), req.user.id],
     );
@@ -318,7 +323,8 @@ function createProfileRouter({
       user: userPayload(updated),
     };
     // الدور اتغير في التوكن، فبنرجع توكن جديد لو signToken متاح.
-    if (typeof signToken === 'function') payload.token = signToken(updated);
+    if (typeof issueAuth === 'function') payload.token = issueAuth(res, updated, req.sessionId);
+    else if (typeof signToken === 'function') payload.token = signToken(updated);
     return res.json(payload);
   });
 
@@ -528,7 +534,8 @@ function createProfileRouter({
       user: userPayload(updated),
     };
     // توكن جديد عشان الجلسة ما تتكسرش بعد تغيير الرقم.
-    if (typeof signToken === 'function') payload.token = signToken(updated);
+    if (typeof issueAuth === 'function') payload.token = issueAuth(res, updated, req.sessionId);
+    else if (typeof signToken === 'function') payload.token = signToken(updated);
     return res.json(payload);
   });
 

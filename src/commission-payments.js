@@ -61,7 +61,7 @@ function attachAccountLock(user, row) {
   return user;
 }
 async function getAccountLock(one, user) {
-  if (!user || user.role === 'admin' || !(user.role === 'driver' || user.is_driver)) {
+  if (!user || user.role === 'admin' || user.role !== 'driver') {
     return attachAccountLock(user, null).account_lock;
   }
   let row = null;
@@ -471,7 +471,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
     const drivers = await many(
       `SELECT id, full_name, phone, email, vehicle_model, vehicle_color, plate_number
          FROM users
-        WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)`,
+        WHERE role <> 'admin' AND role = 'driver'`,
     );
     const result = { checked: drivers.length, warnings: 0, closed: 0, permanent: 0, reopened: 0 };
     for (const driver of drivers) {
@@ -543,7 +543,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
   async function reopenClosedDriverByAdmin(driverId, adminId, note) {
     const driver = await one(
       `SELECT id, full_name, phone FROM users
-        WHERE id = $1 AND role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)`,
+        WHERE id = $1 AND role <> 'admin' AND role = 'driver'`,
       [driverId],
     );
     if (!driver) return { status: 404, error: 'حساب السائق مش موجود' };
@@ -596,7 +596,7 @@ function createCommissionService({ query, one, many, tx, notifier }) {
     const drivers = await many(
       `SELECT id, full_name, phone, created_at
          FROM users
-        WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+        WHERE role <> 'admin' AND role = 'driver'
           AND driver_admin_confirmed_at IS NULL
           AND created_at <= $1::timestamptz - INTERVAL '20 hours'`,
       [now.toISOString()],
@@ -636,7 +636,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
   const { dueFor, safeNotify } = service;
 
   router.get('/driver/commission', requireAuth, async (req, res) => {
-    if (req.user.role !== 'driver' && !req.user.is_driver) {
+    if (req.user.role !== 'driver') {
       return res.status(403).json({ error: 'القسم ده للسائقين بس' });
     }
     const [summary, payments] = await Promise.all([
@@ -653,7 +653,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
   });
 
   router.post('/driver/commission/payments', requireAuth, async (req, res) => {
-    if (req.user.role !== 'driver' && !req.user.is_driver) {
+    if (req.user.role !== 'driver') {
       return res.status(403).json({ error: 'القسم ده للسائقين بس' });
     }
     const amount = Number(req.body?.amount);
@@ -799,12 +799,12 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
     const kind = req.query.kind === 'drivers' ? 'drivers' : 'riders';
     const q = String(req.query.q || '').trim().slice(0, 100);
     const driverFilter = kind === 'drivers'
-      ? "(u.role = 'driver' OR u.is_driver = TRUE)" : "u.role = 'rider' AND u.is_driver = FALSE";
+      ? "u.role = 'driver'" : "u.role = 'rider'";
     const rows = await many(
       `SELECT u.id, u.full_name, u.phone, u.email, u.role, u.is_driver, u.is_active,
               u.verified, u.phone_verified, u.email_verified, u.created_at,
               u.vehicle_model, u.vehicle_color, u.plate_number, u.vehicle_confirmed_at,
-              CASE WHEN (u.role = 'driver' OR u.is_driver = TRUE)
+              CASE WHEN u.role = 'driver'
                    THEN u.national_id ELSE NULL END AS national_id,
               u.driver_verification_status, u.driver_admin_confirmed_at,
               u.driver_admin_confirmation_note,
@@ -870,7 +870,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
     if (!id) return res.status(404).json({ error: 'حساب السائق مش موجود' });
     const user = await one(
       `SELECT id, full_name, driving_license_photo_data_url
-         FROM users WHERE id = $1 AND (role = 'driver' OR is_driver = TRUE)`,
+         FROM users WHERE id = $1 AND role = 'driver'`,
       [id],
     );
     if (!user) return res.status(404).json({ error: 'حساب السائق مش موجود' });
@@ -918,7 +918,7 @@ function createCommissionRouter({ query, one, many, tx, requireAuth, requireAdmi
               driver_admin_confirmation_note = CASE WHEN $1 THEN $3 ELSE NULL END,
               driver_verification_status = CASE WHEN $1 THEN 'verified'
                                                 ELSE driver_verification_status END
-        WHERE id = $4 AND (role = 'driver' OR is_driver = TRUE)
+        WHERE id = $4 AND role = 'driver'
         RETURNING id, full_name, phone, driver_admin_confirmed_at,
                   driver_admin_confirmation_note, driver_verification_status`,
       [req.body.confirmed, req.user.id, note, id],

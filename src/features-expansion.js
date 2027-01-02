@@ -1024,7 +1024,7 @@ function createExpansionRouter(deps = {}) {
     return selectById('users', userId, client, { lock });
   }
   function isDriverUser(user) {
-    return Boolean(user) && (user.role === 'driver' || user.is_driver === true)
+    return Boolean(user) && (user.role === 'driver')
       && user.is_active !== false;
   }
   async function requireDriver(userId, client) {

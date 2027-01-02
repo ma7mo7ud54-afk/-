@@ -57,7 +57,7 @@ function validMonthlyLimit(value) {
 }
 
 function isDriverUser(user) {
-  return Boolean(user && (user.is_driver === true || user.role === 'driver'));
+  return Boolean(user && (user.role === 'driver'));
 }
 
 function rideParty(ride, userId) {
@@ -200,7 +200,7 @@ function createTrustRouter({ query, one, many, tx, requireAuth, requireAdmin, no
   router.post('/features/driver-verification', requireAuth, async (req, res) => {
     const user = await currentUser(req);
     if (!isDriverUser(user)) {
-      return res.status(403).json({ error: 'توثيق السائق متاح بعد تفعيل وضع السائق بس' });
+      return res.status(403).json({ error: 'توثيق السائق لحسابات السائقين بس' });
     }
 
     const fullNationalId = req.body?.national_id === undefined

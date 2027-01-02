@@ -130,6 +130,15 @@ function showScreen(id) {
     const overlay = document.getElementById('accountLockOverlay');
     if (overlay) overlay.hidden = true;
   }
+  // نوع الحساب ثابت: شاشات الراكب للراكب بس وشاشات الكابتن للسائق بس.
+  const fixedRole = window.currentUser?.role;
+  if ((fixedRole === 'driver' && ['ride', 'rides'].includes(id)) ||
+      (fixedRole === 'rider' && ['drivers', 'driverRides'].includes(id))) {
+    id = 'home';
+    setTimeout(() => showToast(fixedRole === 'driver'
+      ? 'طلب المشاوير لحسابات الركاب بس، وحساب السائق ثابت'
+      : 'طلبات الكباتن لحسابات السائقين بس، وحساب الراكب ثابت'), 0);
+  }
   // المحفظة مقفولة حاليًا (كاش بس): أي طريق يوصلها يرجع للرئيسية برسالة
   // بدل شاشة فاضية لأن CSS بيخفي صفحة المحفظة بالكامل.
   if (SIKKA_CASH_ONLY && id === 'walletPage') {
@@ -1168,10 +1177,10 @@ document.getElementById('accountLockLogoutBtn')?.addEventListener('click', logou
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=87',
-  'js/rides.js?v=87', 'js/driver.js?v=87', 'js/admin.js?v=87', 'js/drawer.js?v=87',
-  'js/features.js?v=87', 'js/growth.js?v=87', 'js/expansion.js?v=87',
-  'js/home-dashboard.js?v=87', 'js/simple-ui.js?v=87', 'js/notification-sound.js?v=87',
+  'js/leaflet.js?v=88',
+  'js/rides.js?v=88', 'js/driver.js?v=88', 'js/admin.js?v=88', 'js/drawer.js?v=88',
+  'js/features.js?v=88', 'js/growth.js?v=88', 'js/expansion.js?v=88',
+  'js/home-dashboard.js?v=88', 'js/simple-ui.js?v=88', 'js/notification-sound.js?v=88',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

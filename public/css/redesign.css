@@ -922,3 +922,92 @@ body[data-sikka-role="rider"] .home-hero-rider{
 @media (max-width:767px){
   body[data-sikka-role="rider"] .home-hero-rider{width:min(330px,94%)}
 }
+
+/* شكل ثابت لكل كروت بناء البيانات (راكب أو سائق): نفس كارت
+   «أكّد بيانات سيارتك» الكحلي، بعناوين بيضاء وحقول بيضاء كبيرة
+   وأزرار تصوير شفافة وزر أساسي أحمر. */
+.sikka-data-card{
+  background:linear-gradient(160deg,#0a1f3d,#12294d)!important;
+  color:#fff!important;
+  border:1px solid rgba(255,255,255,.14)!important;
+  border-radius:30px!important;
+  padding:22px!important;
+  box-shadow:0 18px 44px rgba(10,31,61,.28)!important;
+  color-scheme:dark;
+}
+.sikka-data-card h2,.sikka-data-card h3,.sikka-data-card h4,
+.sikka-data-card>summary strong,.sikka-data-card summary>span{
+  color:#fff!important;
+}
+.sikka-data-card h3{font-size:1.35rem;line-height:1.45}
+.sikka-data-card .muted,.sikka-data-card .feat-note,
+.sikka-data-card>summary small,.sikka-data-card small{
+  color:rgba(255,255,255,.78)!important;
+}
+.sikka-data-card .home-kicker,.sikka-data-card .feat-eyebrow{
+  display:inline-block;margin:0 0 8px;padding:4px 14px;border-radius:999px;
+  background:#fff1f3;color:#d90429!important;font-size:13px;font-weight:800;
+}
+.sikka-data-card label,.sikka-data-card .feat-form label,
+.sikka-data-card .home-profile-types label,.sikka-data-card .acct-plate-photo,
+.sikka-data-card .driver-plate-photo,.sikka-data-card .role-picker-title{
+  color:#fff!important;font-weight:700;
+}
+.sikka-data-card input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.sikka-data-card select,.sikka-data-card textarea{
+  width:100%;box-sizing:border-box;min-height:54px;
+  border:1px solid rgba(255,255,255,.25)!important;border-radius:14px!important;
+  padding:12px 14px!important;background:rgba(255,255,255,.96)!important;
+  color:#0a1f3d!important;font:inherit;color-scheme:light;
+}
+.sikka-data-card textarea{min-height:auto}
+.sikka-data-card input::placeholder,.sikka-data-card textarea::placeholder{
+  color:#718096!important;opacity:1;
+}
+.sikka-data-card input:focus,.sikka-data-card select:focus,.sikka-data-card textarea:focus{
+  outline:none;border-color:#ff8fa3!important;box-shadow:0 0 0 3px rgba(217,4,41,.28)!important;
+}
+.sikka-data-card input[type="checkbox"],.sikka-data-card input[type="radio"]{accent-color:#d90429}
+.sikka-data-card .feat-btn:not(.feat-btn-primary),.sikka-data-card .btn-outline,
+.sikka-data-card .acct-plate-btn,.sikka-data-card .driver-plate-btn{
+  display:inline-flex;justify-content:center;align-items:center;cursor:pointer;
+  border-radius:14px!important;padding:12px 14px;
+  background:rgba(255,255,255,.12)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.35)!important;font:inherit;font-weight:800;
+}
+.sikka-data-card .feat-btn-primary,.sikka-data-card .btn-primary{
+  border-radius:14px!important;min-height:54px;
+  background:linear-gradient(135deg,#e8112d,#c40024)!important;color:#fff!important;
+  border:0!important;font-weight:900;box-shadow:0 12px 26px rgba(217,4,41,.32);
+}
+.sikka-data-card .acct-vehicle,.sikka-data-card .acct-subform,
+.sikka-data-card .home-profile-verify,.sikka-data-card .driver-terms,
+.sikka-data-card .acct-code-form{
+  border:1px solid rgba(255,255,255,.16)!important;border-radius:18px;
+  background:rgba(255,255,255,.05)!important;padding:16px;
+}
+.sikka-data-card .acct-subform{margin-top:16px}
+.sikka-data-card .acct-saved-row{border-bottom:1px solid rgba(255,255,255,.14)}
+.sikka-data-card .acct-saved-row dt{color:#ffb3c1!important}
+.sikka-data-card .acct-saved-row dd{color:#fff!important}
+.sikka-data-card .acct-type-card,.sikka-data-card .role-option{
+  background:rgba(255,255,255,.08)!important;color:#fff!important;
+  border:2px solid rgba(255,255,255,.22)!important;border-radius:20px;
+}
+.sikka-data-card .acct-type-card small,.sikka-data-card .role-option small{
+  color:rgba(255,255,255,.75)!important;
+}
+.sikka-data-card .acct-type-card:has(input:checked),
+.sikka-data-card .role-option:has(input:checked){
+  border-color:#ff4d6d!important;background:rgba(217,4,41,.18)!important;
+}
+.sikka-data-card .role-option-icon{background:rgba(255,255,255,.12)!important;color:#ffb3c1!important}
+.sikka-data-card .driver-terms h3{color:#fff!important}
+.sikka-data-card .acct-driver-review,.sikka-data-card .acct-complaint{
+  background:rgba(255,255,255,.06)!important;border-color:rgba(255,255,255,.16)!important;
+}
+.sikka-data-card .home-profile-photo small,.sikka-data-card .acct-plate-photo small,
+.sikka-data-card .driver-plate-status{color:rgba(255,255,255,.75)!important;opacity:1}
+@media (max-width:560px){
+  .sikka-data-card{padding:20px!important;border-radius:28px!important}
+}

@@ -189,6 +189,11 @@ function createAuthRouter({
       return accountExists(res);
     }
 
+    if (byPhone && byPhone.role !== role) {
+      return res.status(403).json({
+        error: 'الحساب ده مسجل بنوع ثابت من البداية ومش بيتحول لنوع تاني أبدًا',
+      });
+    }
     if (byPhone) {
       // إعادة محاولة لحساب لم يكتمل تأكيده: حدّث الإيميل إن تغيّر وأعد
       // تأكيده، ثم أرسل أكواد القنوات غير المؤكدة فقط.
@@ -198,8 +203,8 @@ function createAuthRouter({
             SET email = $1,
                 email_verified = CASE WHEN $2 THEN email_verified ELSE FALSE END,
                 verified = FALSE,
-                role = CASE WHEN $5 THEN 'driver' ELSE role END,
-                is_driver = CASE WHEN $5 THEN TRUE ELSE is_driver END,
+                role = role,
+                is_driver = ($5),
                 national_id = COALESCE($6, national_id),
                 driving_license_photo_data_url =
                   COALESCE($7, driving_license_photo_data_url),

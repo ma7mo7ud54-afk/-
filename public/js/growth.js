@@ -272,7 +272,7 @@
       invite: { id: 'fb-invite', kicker: 'دعوة صديق', title: referral ? 'ادعُ صحابك بكودك: ' + referral : 'ادعُ صحابك يركبوا مع سكة', body: 'شارك رابط Sikka مع صحابك، وكل ما حد يسجّل بكود دعوتك تكسبوا انتوا الاتنين حسب العرض المتاح.', cta: 'شارك الدعوة', action: 'invite' },
       points: { id: 'fb-points', kicker: 'نقاط الولاء', title: points !== undefined && points !== null ? 'عندك ' + points + ' نقطة ولاء' : 'اجمع نقاط مع كل مشوار', body: 'نقاط الولاء بتتجمع من مشاويرك المكتملة وتقدر تستخدمها في خصومات لما تكون متاحة في حسابك.', cta: 'شوف نقاطي', action: 'features:money' },
       install: { id: 'fb-install', kicker: 'تطبيق Sikka', title: 'نزّل Sikka على موبايلك', body: 'ثبّت المنصة على شاشتك الرئيسية عشان تطلب مشوارك بضغطة واحدة ومن غير ما تفتح المتصفح كل مرة.', cta: 'تنزيل التطبيق', action: 'install' },
-      driver: { id: 'fb-driver', kicker: 'اكسب مع سكة', title: 'عندك عربية؟ اشتغل سواق مع Sikka', body: 'فعّل وضع السائق على نفس حسابك، استقبل طلبات قريبة منك، واكسب من مشاويرك بعمولة واضحة من الأول.', cta: 'فعّل وضع السائق', action: 'screen:driverActivate' },
+      driver: { id: 'fb-driver', kicker: 'اكسب مع سكة', title: 'عندك عربية؟ اشتغل سواق مع Sikka', body: 'سجّل من البداية بحساب سائق، استقبل طلبات قريبة منك، واكسب من مشاويرك بعمولة واضحة من الأول.', cta: 'سجّل كسائق', action: 'screen:register' },
       delivery: { id: 'fb-delivery', kicker: 'توصيل طرود', title: 'عايز توصّل طرد أو أوراق؟', body: 'ابعت طردك مع سواق Sikka بسعر تقترحه انت، وتابع الاستلام والتسليم بأكواد PIN آمنة.', cta: 'وصّل طرد', action: 'hub:deliveries' },
       subscription: { id: 'fb-subscription', kicker: 'اشتراكات Sikka', title: 'بتتحرك كتير؟ الاشتراك هيوفّر عليك', body: 'خطط اشتراك بخصومات ومزايا على المشاوير والتوصيل، وبتدفع من محفظتك الداخلية.', cta: 'شوف الخطط', action: 'hub:subscriptions' },
       safety: { id: 'fb-safety', kicker: 'أمانك أولًا', title: 'شارك رحلتك مع حد تثق فيه', body: 'من صفحة الأمان تقدر تبعت رابط متابعة مؤقت لرحلتك الجارية وتضيف جهة اتصال للطوارئ.', cta: 'إعدادات الأمان', action: 'screen:safety' },
@@ -378,7 +378,7 @@
     if (action.indexOf('hub:') === 0) { openHub(action.slice(4)); return; }
     if (action.indexOf('screen:') === 0) {
       closeDrawer();
-      if (!isAuthed() && action !== 'screen:driverActivate') { goScreen('login'); return; }
+      if (!isAuthed() && action !== 'screen:register') { goScreen('login'); return; }
       var screenAction = { safety: 'safety', savedPlaces: 'saved', support: 'support', notifications: 'notifications' }[action.slice(7)];
       if (screenAction && typeof window.openSikkaDrawerAction === 'function') window.openSikkaDrawerAction(screenAction);
       else goScreen(action.slice(7));
@@ -679,7 +679,7 @@
   ];
   var hubSection = 'overview';
   function canSeeHubSection(section) {
-    if (section === 'documents') return me().role === 'driver' || me().role === 'admin' || Boolean(me().is_driver);
+    if (section === 'documents') return me().role === 'driver' || me().role === 'admin';
     if (section === 'companies') return me().role === 'admin' || Boolean(me().company_id || me().company_role || me().is_company_member);
     return true;
   }
@@ -824,7 +824,7 @@
     if (!box) return;
     box.innerHTML =
       '<div class="growth-subtabs" role="tablist" aria-label="أقسام التوصيل">' +
-        (me().role === 'driver' || me().role === 'admin' || me().is_driver ? [['create', 'ابعت طرد'], ['mine', 'طلباتي'], ['available', 'طلبات توصيل للسواقين']] : [['create', 'ابعت طرد'], ['mine', 'طلباتي']]).map(function (tab) {
+        (me().role === 'driver' || me().role === 'admin' ? [['create', 'ابعت طرد'], ['mine', 'طلباتي'], ['available', 'طلبات توصيل للسواقين']] : [['create', 'ابعت طرد'], ['mine', 'طلباتي']]).map(function (tab) {
           return '<button type="button" class="growth-subtab" role="tab" data-delivery-tab="' + tab[0] +
             '" aria-selected="' + (deliveryTab === tab[0]) + '">' + esc(tab[1]) + '</button>';
         }).join('') +

@@ -68,7 +68,7 @@ function parseDriverTypes(value) {
 }
 
 function isDriverUser(user) {
-  return Boolean(user && (user.role === 'driver' || user.is_driver === true));
+  return Boolean(user && (user.role === 'driver'));
 }
 
 // asDriver: افرض بيانات السائق حتى لو الحساب راكب بيشتغل سواق.

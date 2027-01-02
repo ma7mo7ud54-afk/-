@@ -1295,7 +1295,7 @@ function createGrowthRouter(deps = {}) {
     return new Map(rows.map((row) => [Number(row.id), row]));
   }
   function isDriverUser(user) {
-    return Boolean(user) && (user.is_driver === true || user.role === 'driver') &&
+    return Boolean(user) && (user.role === 'driver') &&
       user.is_active !== false && user.verified !== false;
   }
   async function requireDriver(req) {

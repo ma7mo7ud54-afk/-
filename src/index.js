@@ -287,7 +287,7 @@ function publicUser(u) {
     vehicle_confirmed_at: u.vehicle_confirmed_at || null,
     driver_online: u.driver_online !== false,
     is_active: u.is_active !== false,
-    is_driver: u.is_driver === true || u.role === 'driver',
+    is_driver: u.role === 'driver',
     emergency_contact_name: u.emergency_contact_name || null,
     emergency_contact_phone: u.emergency_contact_phone || null,
     wallet_balance_cents: Number(u.wallet_balance_cents || 0),

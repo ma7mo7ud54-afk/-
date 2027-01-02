@@ -98,8 +98,8 @@
       drvCosts: 'المصاريف اليومية', drvNetDay: 'الصافي المتوقع في اليوم',
       drvNetWeek: 'الصافي المتوقع في الأسبوع', drvNetMonth: 'الصافي المتوقع في الشهر (٤ أسابيع)',
       drvActivate: 'فعّل حساب السواق', drvRegister: 'سجّل كسواق جديد',
-      drvAlready: 'حسابك مفعّل كسواق، افتح وضع السائق من القائمة الجانبية.',
-      drvSteps: 'خطوات التفعيل: إنشاء حساب سواق، تأكيد الموبايل والإيميل، إضافة بيانات العربية، وبعدين استقبال المشاوير.',
+      drvAlready: 'حسابك حساب سائق ثابت، وطلبات الكباتن بتظهر لك هنا.',
+      drvSteps: 'حساب السائق بيتعمل من التسجيل من البداية ويفضل ثابت؛ حساب الراكب مش بيتحول لسائق.',
       cityTitle: 'مدينتك لسه مش عندنا؟', cityLead: 'سجّل اهتمامك وهنعرف إن فيه طلب في مدينتك.',
       cityName: 'المدينة', cityPhone: 'رقم الموبايل (اختياري)', cityAs: 'مهتم كـ',
       cityRider: 'راكب', cityDriver: 'سواق', citySend: 'سجّل اهتمامي',
@@ -962,11 +962,9 @@
 
     var act = document.createElement('div');
     act.className = 'exp-card';
-    var isDriver = Boolean(me().is_driver || me().role === 'driver');
+    var isDriver = me().role === 'driver';
     act.innerHTML = '<p>' + esc(isDriver ? t('drvAlready') : t('drvSteps')) + '</p>' +
       '<div class="exp-row">' +
-        (isAuthed() && !isDriver
-          ? '<button type="button" class="exp-btn" data-exp-driver-activate>' + esc(t('drvActivate')) + '</button>' : '') +
         (!isAuthed()
           ? '<button type="button" class="exp-btn" data-exp-driver-register>' + esc(t('drvRegister')) + '</button>' +
             '<button type="button" class="exp-btn exp-btn-ghost" data-exp-login2>' + esc(t('login')) + '</button>' : '') +
@@ -980,12 +978,6 @@
     });
     var login2 = act.querySelector('[data-exp-login2]');
     if (login2) login2.addEventListener('click', function () { closePanel(); goScreen('login'); });
-    var activate = act.querySelector('[data-exp-driver-activate]');
-    if (activate) activate.addEventListener('click', function () {
-      closePanel();
-      var drawerBtn = document.getElementById('drawerDriverBtn');
-      if (drawerBtn) drawerBtn.click(); else goScreen('home');
-    });
 
     // city interest
     var city = document.createElement('div');

@@ -1404,7 +1404,7 @@ function createPromoHelpers({
       args.client,
     );
     if (!user) throw promoError(404, 'driver_not_found', 'السائق مش موجود');
-    if (!(user.role === 'driver' || user.is_driver === true)) {
+    if (user.role !== 'driver') {
       throw promoError(403, 'not_a_driver', 'عرض السائقين الجدد للسائقين بس');
     }
     const state = await driverOfferState(driverId, args.client);
@@ -1504,7 +1504,7 @@ function createPromoHelpers({
       [driverId],
       client,
     );
-    if (!driver || !(driver.role === 'driver' || driver.is_driver === true)) {
+    if (!driver || driver.role !== 'driver') {
       throw promoError(403, 'not_a_driver', 'عرض السائقين الجدد للسائقين بس');
     }
 
@@ -1737,22 +1737,22 @@ async function buildAdminDashboard({
            COUNT(*) FILTER (WHERE is_active = FALSE)::int AS disabled,
            COUNT(*) FILTER (WHERE is_driver = TRUE)::int AS driver_enabled,
            COUNT(*) FILTER (
-             WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+             WHERE role <> 'admin' AND role = 'driver'
            )::int AS drivers,
            COUNT(*) FILTER (
-             WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+             WHERE role <> 'admin' AND role = 'driver'
                AND driver_verification_status = 'verified'
            )::int AS verified_drivers,
            COUNT(*) FILTER (
-             WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+             WHERE role <> 'admin' AND role = 'driver'
                AND driver_verification_status = 'pending'
            )::int AS drivers_pending_verification_status,
            COUNT(*) FILTER (
-             WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+             WHERE role <> 'admin' AND role = 'driver'
                AND driver_verification_status = 'unverified'
            )::int AS unverified_drivers,
            COUNT(*) FILTER (
-             WHERE role <> 'admin' AND (role = 'driver' OR is_driver = TRUE)
+             WHERE role <> 'admin' AND role = 'driver'
                AND driver_verification_status = 'rejected'
            )::int AS rejected_drivers,
            COALESCE(SUM(wallet_balance_cents), 0)::bigint AS wallet_balance_cents

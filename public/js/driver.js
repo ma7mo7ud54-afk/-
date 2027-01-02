@@ -173,7 +173,7 @@ window.sikkaDriverTrackingState = () => ({
 async function driverTrackingWatchdogTick() {
   const token = localStorage.getItem('sikka_token');
   const user = window.currentUser;
-  if (!token || !user || !(user.role === 'driver' || user.is_driver)) return;
+  if (!token || !user || user.role !== 'driver') return;
   try {
     const res = await fetch('/api/rides/driver/mine', {
       headers: { Authorization: 'Bearer ' + token },
@@ -833,7 +833,7 @@ let vehicleCardPlatePhoto = '';
 let vehicleCardLicensePhoto = '';
 
 function vehicleCardNeeded(user) {
-  return Boolean(user && (user.is_driver || user.role === 'driver')
+  return Boolean(user && user.role === 'driver'
     && (!user.vehicle_confirmed || !user.has_driving_license_photo));
 }
 
@@ -874,7 +874,7 @@ function compressPlatePhoto(file) {
 
 function buildVehicleCard(user) {
   const card = document.createElement('article');
-  card.className = 'driver-vehicle-card';
+  card.className = 'driver-vehicle-card sikka-data-card';
   card.setAttribute('aria-label', 'تأكيد بيانات العربية');
   card.innerHTML = `
     <p class="home-kicker">بيانات العربية</p>
@@ -1075,7 +1075,7 @@ function renderCaptainHome(force) {
   const user = window.currentUser || null;
   const isCaptain = Boolean(user && user.role === 'driver');
   const signature = user ? [user.id, user.role, user.driver_online].join(':') : '';
-  // كروت الراكب تختفي تمامًا وهو سواق، وترجع لو بدّل لوضع الراكب.
+  // كروت الراكب لا تظهر لحساب السائق أبدًا؛ نوع الحساب ثابت.
   ['riderHomeServices', 'riderQuickCard', 'riderHistoryCard', 'riderHomeStats'].forEach((id) => {
     const node = document.getElementById(id);
     if (node) node.hidden = isCaptain;
