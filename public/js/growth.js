@@ -668,7 +668,6 @@
   /* --------------------------- services hub ------------------------------ */
 
   var hubBuilt = false;
-  var hubReturnScreen = 'ride';
   var hubLoaded = {}; /* section -> true once loaded in this visit */
 
   var HUB_SECTIONS = [
@@ -715,7 +714,7 @@
     hubBuilt = true;
 
     $('#growthHubBack', hub).addEventListener('click', function () {
-      goScreen(document.getElementById(hubReturnScreen) ? hubReturnScreen : 'ride');
+      goScreen('home');
     });
     $('#growthHubAll', hub).addEventListener('click', function () { selectHubSection('overview'); });
     renderHubCards('');
@@ -774,8 +773,6 @@
       goScreen('login');
       return;
     }
-    var current = activeScreenId();
-    if (current && current !== 'growthHub' && current !== 'landing') hubReturnScreen = current;
     buildHub();
     goScreen('growthHub');
     selectHubSection(section || 'overview');
