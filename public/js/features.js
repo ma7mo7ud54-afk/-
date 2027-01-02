@@ -3468,7 +3468,10 @@
     $all('[data-acct-scroll]', page).forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = acct(btn.dataset.acctScroll);
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!target) return;
+        const wrapper = target.closest('details.acct-simple-section');
+        if (wrapper) wrapper.open = true;
+        (wrapper || target).scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });
     acct('acctLogout').addEventListener('click', accountLogout);
@@ -3724,8 +3727,11 @@
     const page = acct('accountPage');
     if (!page) return;
     const editing = page.classList.contains('acct-editing');
-    page.querySelectorAll('[data-acct-edit="1"]').forEach((card) => {
+    page.querySelectorAll('section.acct-card[data-acct-edit="1"]').forEach((card) => {
       const wrapper = card.closest('details.acct-simple-section') || card;
+      /* الإخفاء على زر القسم بس؛ الكارت نفسه لازم يفضل ظاهرًا عشان
+         لما القسم يتفتح يلاقي محتواه فعليًا مش زرًا فاضيًا. */
+      card.hidden = false;
       wrapper.hidden = !editing;
     });
     const deletePhoto = acct('acctDeletePhoto');

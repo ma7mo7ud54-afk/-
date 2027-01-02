@@ -2,23 +2,24 @@
    - cache-first للأصول الثابتة فقط (css/js/assets/manifest/صور/خطوط).
    - network-only لـ /api و/health وأي طلب غير GET: لا أكواد ولا بيانات بتتخزن أبدًا.
    - التنقل بين الصفحات network-first مع fallback للصفحة الرئيسية المخزنة offline.
-   - v86 يتفعّل فورًا مرة واحدة عشان استبدال صورة الراكب برسم مسار المشوار
+   - v87 يتفعّل فورًا مرة واحدة عشان إصلاح أزرار أقسام حسابي الفاضية
      يوصل للموبايل فعليًا، وبعده ترجع النسخ لانتظار «حدّث الآن».
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v86';
+var CACHE_VERSION = 'v87';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
-/* إصدار واحد بس يتفعّل إجباريًا: v86 يوصل للموبايل أول ما يفتح أو
+/* إصدار واحد بس يتفعّل إجباريًا: v87 يوصل للموبايل أول ما يفتح أو
    يرجع للتطبيق عشان التعديلات ما تفضلش عالقة في كاش
    قديم. لما يترفع الإصدار اللي بعده من غير تحديث الثابت ده، يرجع
    الانتظار اليدوي لضغطة «حدّث الآن». */
-var FORCE_ACTIVATE_VERSION = 'v86';
+var FORCE_ACTIVATE_VERSION = 'v87';
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'إصلاح أزرار أقسام حسابي الفاضية: كل قسم ظاهر بقى يفتح محتواه فعليًا، وأقسام التعديل تظهر بعد «تغيير البيانات» وأقسام السائق ما تظهرش للراكب.',
   'شلنا صورة الشخص مع الحقائب من حساب الراكب واستبدلناها برسم أنيق لمسار المشوار ونقطة الوصول، وصورة العربية فضلت لحساب السائق بس ومن غير صوت.',
   'شروط السائق بقت تظهر وهو بينشأ حسابه، وبعدها زر «أنا أوافق على هذه الشروط» ولازم يوافق قبل إنشاء حساب السائق.',
   'قفل الحساب بعد إنذارات تأخير الدفع: لو عدّى 48 ساعة على قيمة مستحقة هيوصلك 3 إنذارات خلال 6 ساعات، وبعدها رسالة تقفل المنصة كلها ومفيش غير زرارين: التواصل مع الإدارة والخروج من المنصة. تكرار تأخير الدفع 3 مرات قفل نهائي وحظر اللوحة والبيانات.',
@@ -86,14 +87,14 @@ var PRECACHE_URLS = [
   '/assets/sikka-notification-badge-v75.png',
   '/assets/sikka-warning-v79.png',
   '/assets/sikka-warning-badge-v79.png',
-  '/css/bundle.css?v=86',
-  '/js/app.js?v=86',
-  '/js/leaflet.js?v=86',
-  '/js/session-bootstrap.js?v=86',
-  '/js/pwa.js?v=86',
-  '/js/notification-sound.js?v=86',
-  '/js/success-check.js?v=86',
-  '/js/landing-sounds.js?v=86',
+  '/css/bundle.css?v=87',
+  '/js/app.js?v=87',
+  '/js/leaflet.js?v=87',
+  '/js/session-bootstrap.js?v=87',
+  '/js/pwa.js?v=87',
+  '/js/notification-sound.js?v=87',
+  '/js/success-check.js?v=87',
+  '/js/landing-sounds.js?v=87',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
@@ -112,10 +113,10 @@ function isStaticAsset(pathname) {
 }
 
 self.addEventListener('install', function (event) {
-  // v83 بس: skipWaiting فورًا قبل الـprecache عشان التعديلات
-  // التسجيل من حسابي يوصل للموبايل فعليًا وما يفضلش waiting.
+  // v87 بس: skipWaiting فورًا قبل الـprecache عشان إصلاح أقسام حسابي
+  // يوصل للموبايل فعليًا وما يفضلش waiting.
   // الصفحة القديمة عندها controllerchange فهتعيد التحميل مرة واحدة
-  // وتجيب HTML/أصول v83 من الشبكة. أي إصدار تاني يستنى الزر.
+  // وتجيب HTML/أصول v87 من الشبكة. أي إصدار تاني يستنى الزر.
   if (CACHE_VERSION === FORCE_ACTIVATE_VERSION) self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {

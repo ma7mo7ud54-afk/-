@@ -55,6 +55,16 @@
       if (index === 0) return; /* profile stays visible */
       var details = document.createElement('details');
       details.className = 'simple-disclosure acct-simple-section';
+      /* حالة القسم لازم تتنقل لزر القسم نفسه: أقسام التعديل بتتخفى
+         قبل ما simple-ui يلفّها، وأقسام السائق بتتخفى عن الراكب بـCSS.
+         لو فضلت الحالة على الكارت الداخلي بس، الزر يظهر والمحتوى يفضل
+         مخفي حتى بعد فتحه. */
+      ['data-role-only', 'data-acct-edit'].forEach(function (attr) {
+        var value = section.getAttribute(attr);
+        if (value) details.setAttribute(attr, value);
+      });
+      details.hidden = section.hidden;
+      section.hidden = false;
       details.innerHTML = '<summary>' + labelFor(section) + '</summary>' +
         '<div class="simple-disclosure-body"></div>';
       section.parentNode.insertBefore(details, section);
