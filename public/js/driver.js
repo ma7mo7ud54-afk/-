@@ -126,6 +126,7 @@ function buildAvailableCard(ride) {
 
   card.appendChild(title);
   card.appendChild(meta);
+  if (ride.status === 'completed') card.appendChild(buildDriverRatingBlock(ride));
   card.appendChild(earn);
   card.appendChild(btn);
   const offerRow = document.createElement('div'); offerRow.className = 'offer-row';
@@ -499,6 +500,8 @@ function buildDriverRideCard(ride) {
   card.dataset.rideId = ride.id;
   card.dataset.rideStatus = ride.status;
   card.dataset.rideRole = 'driver';
+  if (ride.rider_rating) card.dataset.riderRating = ride.rider_rating;
+  if (ride.rider_rating_comment) card.dataset.riderRatingComment = ride.rider_rating_comment;
   card.style.marginBottom = '12px';
 
   const title = document.createElement('div');
@@ -554,6 +557,69 @@ function buildDriverRideCard(ride) {
   }
 
   return card;
+}
+
+
+// تقييم الكابتن للراكب: نجوم كبيرة ورسالة على الموبايل، وبعد التقييم
+// يختفي زر الإرسال ويظهر كارت بالتقييم والرسالة وجنبه تفاصيل الرحلة.
+function buildDriverRatingBlock(ride) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ride-rating-block';
+  if (ride.rider_rating) {
+    wrap.appendChild(window.buildRatingSummaryCard(
+      ride, 'تقييمك للراكب', ride.rider_rating, ride.rider_rating_comment));
+    return wrap;
+  }
+  const label = document.createElement('div');
+  label.className = 'ride-rating-title';
+  label.textContent = 'قيّم الراكب';
+  const note = document.createElement('p');
+  note.className = 'muted ride-rating-note';
+  note.textContent = 'اختار النجوم واكتب رسالة لو حابب، وبعدين دوس إرسال التقييم.';
+  let selectedRating = 0;
+  const submit = document.createElement('button');
+  submit.className = 'btn-primary ride-rating-submit mobile-rating-submit';
+  submit.type = 'button';
+  submit.textContent = 'إرسال التقييم';
+  submit.disabled = true;
+  const picker = window.buildMobileRatingStars((n) => {
+    selectedRating = n;
+    submit.disabled = false;
+    submit.textContent = `إرسال التقييم (${n} ★)`;
+  }, 'تقييم الراكب من 5');
+  const commentInput = document.createElement('textarea');
+  commentInput.className = 'ride-rating-comment mobile-rating-comment';
+  commentInput.rows = 3;
+  commentInput.maxLength = 500;
+  commentInput.placeholder = 'اكتب رسالتك عن الراكب (اختياري)...';
+  commentInput.setAttribute('aria-label', 'رسالتك عن الراكب');
+  submit.addEventListener('click', async () => {
+    if (!selectedRating) return;
+    submit.disabled = true;
+    submit.textContent = 'جاري إرسال التقييم...';
+    try {
+      const res = await fetch(`/api/rides/${ride.id}/rate-rider`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + localStorage.getItem('sikka_token'),
+        },
+        body: JSON.stringify({ rating: selectedRating, comment: commentInput.value.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
+      ride.rider_rating = selectedRating;
+      ride.rider_rating_comment = commentInput.value.trim() || null;
+      wrap.replaceChildren(window.buildRatingSummaryCard(
+        ride, 'تقييمك للراكب', selectedRating, ride.rider_rating_comment));
+    } catch (err) {
+      alert(err.message);
+      submit.disabled = false;
+      submit.textContent = `إرسال التقييم (${selectedRating} ★)`;
+    }
+  });
+  wrap.append(label, note, picker, commentInput, submit);
+  return wrap;
 }
 
 async function rideAction(id, action, btn, body) {

@@ -1637,3 +1637,41 @@ body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
   .rider-sheet { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   #sideDrawer, .side-drawer, .drawer { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
 }
+
+/* تقييم سهل وواضح على الموبايل + كارت التقييم وتفاصيل الرحلة */
+.ride-rating-block{margin-top:14px}
+.ride-rating-title{font-size:19px;font-weight:900;color:var(--red-dark,#8f102f)}
+.ride-rating-note{margin:4px 0 10px;line-height:1.7}
+.mobile-rating-picker{margin:8px 0}
+.mobile-rating-picker .mobile-rating-stars{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;direction:ltr}
+.mobile-rating-star{min-height:64px;min-width:0;border:2px solid #ead9de;border-radius:16px;background:#fff;color:#cbd5e1;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.mobile-rating-star span{font-size:34px;line-height:1}
+.mobile-rating-star small{font-size:12px;font-weight:800;color:#64748b}
+.mobile-rating-star.is-selected{border-color:#f59e0b;background:#fff7e6;color:#f59e0b;box-shadow:0 6px 16px rgba(245,158,11,.22)}
+.mobile-rating-star:active{transform:scale(.96)}
+.mobile-rating-hint{margin:8px 0 0;text-align:center;font-weight:800;color:#475569}
+.mobile-rating-comment{font-size:16px;line-height:1.7}
+.mobile-rating-submit{width:100%;min-height:56px;margin-top:12px;font-size:17px;font-weight:900;border-radius:16px;touch-action:manipulation}
+.mobile-rating-submit:disabled{opacity:.45}
+.ride-rating-summary-card{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-top:12px;padding:14px;border:1px solid #f3d6de;border-radius:18px;background:#fff7f9}
+.ride-rating-summary-text{min-width:0}
+.ride-rating-summary-stars{margin-top:4px;font-size:28px;line-height:1.2;color:#f59e0b;letter-spacing:2px;direction:ltr;text-align:right}
+.ride-rating-summary-message{margin:6px 0 0;color:#475569;line-height:1.7;overflow-wrap:anywhere}
+.ride-details-wrap{flex:1 1 220px;max-width:460px}
+.ride-details-btn{min-height:48px;white-space:nowrap;touch-action:manipulation}
+.ride-details-panel{margin-top:12px;padding:12px;border:1px solid #ead9de;border-radius:16px;background:#fff}
+.ride-details-row{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px dashed #ead9de;line-height:1.6}
+.ride-details-row:last-child{border-bottom:0}
+.ride-details-row span{color:#64748b;flex:0 0 38%}
+.ride-details-row strong{text-align:left;overflow-wrap:anywhere}
+.admin-completed-rides-btn{margin-bottom:14px;min-height:54px;font-size:17px;font-weight:900}
+.admin-completed-ride-card{margin-bottom:12px}
+.admin-completed-ride-card h3{margin:0 0 6px;color:var(--red-dark,#8f102f)}
+.admin-completed-ride-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.admin-completed-ride-actions button{min-height:50px;flex:1 1 160px;font-weight:900;touch-action:manipulation}
+@media (max-width:560px){
+  .ride-rating-summary-card{flex-direction:column}
+  .ride-details-wrap,.ride-details-btn{width:100%}
+  .mobile-rating-star{min-height:68px;border-radius:15px}
+  .mobile-rating-star span{font-size:36px}
+}

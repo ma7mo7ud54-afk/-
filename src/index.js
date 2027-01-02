@@ -336,6 +336,12 @@ async function rideWithParties(ride, client, viewerId = null) {
       out.driver.rating = agg?.rating_avg == null ? null : Math.round(Number(agg.rating_avg) * 100) / 100;
     }
   } else out.driver = null;
+  if (viewerId && (viewerId === ride.driver_id || viewerId === ride.rider_id)) {
+    out.rider = await one(
+      'SELECT id, full_name, phone FROM users WHERE id = $1',
+      [ride.rider_id], client,
+    );
+  }
   return out;
 }
 
@@ -659,6 +665,25 @@ app.get('/api/admin/rides', requireAuth, requireAdmin, async (req, res) => {
     [status, q],
   );
   return res.json({ rides: rows });
+});
+
+// الرحلات المكتملة خلال آخر 7 أيام لصفحة الأدمن والطباعة الحرارية.
+app.get('/api/admin/rides/completed', requireAuth, requireAdmin, async (req, res) => {
+  const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
+  const rows = await many(
+    `SELECT r.*, rider.full_name AS rider_name, rider.phone AS rider_phone,
+            driver.full_name AS driver_name, driver.phone AS driver_phone,
+            driver.vehicle_model, driver.vehicle_color, driver.plate_number
+     FROM rides r
+     JOIN users rider ON rider.id = r.rider_id
+     LEFT JOIN users driver ON driver.id = r.driver_id
+     WHERE r.status = 'completed'
+       AND COALESCE(r.completed_at, r.created_at) >= NOW() - ($1::int * INTERVAL '1 day')
+     ORDER BY COALESCE(r.completed_at, r.created_at) DESC, r.id DESC
+     LIMIT 500`,
+    [days],
+  );
+  return res.json({ rides: rows, days });
 });
 
 app.patch('/api/admin/users/:id/active', requireAuth, requireAdmin, async (req, res) => {
@@ -1756,25 +1781,39 @@ app.post('/api/rides/:id/rate', requireAuth, async (req, res) => {
   return res.json({ ok: true, rating, comment });
 });
 
-// السواق يقيّم الراكب بعد رحلة مكتملة، مرة واحدة
+// السواق يقيّم الراكب بعد رحلة مكتملة: نجوم + رسالة اختيارية، مرة واحدة
 app.post('/api/rides/:id/rate-rider', requireAuth, async (req, res) => {
   if (req.user.role !== 'driver') return res.status(403).json({ error: 'تقييم الراكب للسواقين بس' });
   const rating = req.body?.rating;
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return res.status(400).json({ error: 'التقييم لازم يكون من 1 لـ 5' });
   }
+  const rawComment = req.body?.comment ?? req.body?.message ?? req.body?.rider_rating_comment ?? '';
+  if (typeof rawComment !== 'string' || rawComment.trim().length > 500) {
+    return res.status(400).json({ error: 'الرسالة لازم تكون نص لحد 500 حرف' });
+  }
+  const comment = rawComment.trim() || null;
   const ride = await getRide(req.params.id);
   if (!ride) return res.status(404).json({ error: 'الرحلة دي مش موجودة' });
   if (ride.driver_id !== req.user.id) return res.status(403).json({ error: 'الرحلة دي مش من رحلاتك' });
   if (ride.status !== 'completed') return res.status(409).json({ error: 'تقدر تقيّم الراكب بعد ما الرحلة تخلص بس' });
+  if (ride.rider_rating) return res.status(409).json({ error: 'قيّمت الراكب في الرحلة دي قبل كده' });
   const updated = await one(
-    `UPDATE rides SET rider_rating = $1
-     WHERE id = $2 AND driver_id = $3 AND status = 'completed' AND rider_rating IS NULL
-     RETURNING id`,
-    [rating, ride.id, req.user.id],
+    `UPDATE rides
+     SET rider_rating = $1, rider_rating_comment = $2, rider_rating_created_at = NOW()
+     WHERE id = $3 AND driver_id = $4 AND status = 'completed' AND rider_rating IS NULL
+     RETURNING id, rider_id, rider_rating, rider_rating_comment, rider_rating_created_at`,
+    [rating, comment, ride.id, req.user.id],
   );
   if (!updated) return res.status(409).json({ error: 'قيّمت الراكب في الرحلة دي قبل كده' });
-  return res.json({ ok: true, rating });
+  await notifier.notifyUser(updated.rider_id, {
+    type: 'rider_rated',
+    message: `الكابتن قيّمك ${rating} من 5${comment ? ' وكتب رسالة' : ''}.`,
+    rideId: updated.id,
+    dedupeKey: `ride:${updated.id}:rider_rated:user:${updated.rider_id}`,
+    extra: { rating },
+  });
+  return res.json({ ok: true, rating, comment });
 });
 
 // ---------- معالج الأخطاء ----------

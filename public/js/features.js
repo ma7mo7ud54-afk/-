@@ -2120,6 +2120,7 @@
   }
 
   function buildRatingTool(card, rideId, role) {
+    if (card.querySelector('.ride-rating-block')) return null;
     const existingText = card.textContent || '';
     if (role === 'rider' && /قيّم السواق|قيّم الكابتن|تقييمك:/.test(existingText)) return null;
     const existingRating = num(role === 'driver' ? card.dataset.riderRating : card.dataset.rating);
@@ -2135,11 +2136,11 @@
     const stars = el('div', 'feat-stars');
     stars.setAttribute('role', 'group');
     stars.setAttribute('aria-label', role === 'driver' ? 'تقييم الراكب من 5' : 'تقييم الكابتن من 5');
-    const commentInput = role === 'rider' ? el('textarea', 'ride-rating-comment') : null;
+    const commentInput = el('textarea', 'ride-rating-comment mobile-rating-comment');
     if (commentInput) {
       commentInput.rows = 3;
       commentInput.maxLength = 500;
-      commentInput.placeholder = 'اكتب تعليقك عن الكابتن (اختياري)...';
+      commentInput.placeholder = role === 'driver' ? 'اكتب رسالتك عن الراكب (اختياري)...' : 'اكتب رسالتك عن الكابتن (اختياري)...';
       commentInput.setAttribute('aria-label', 'تعليقك عن الكابتن');
     }
     const submit = role === 'rider'

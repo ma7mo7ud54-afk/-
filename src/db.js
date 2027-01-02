@@ -374,6 +374,15 @@ const SCHEMA_SQL = `
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS pin_attempts INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS pin_verified_at TIMESTAMPTZ;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS rider_rating INTEGER;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rider_rating_comment TEXT;
+  ALTER TABLE rides ADD COLUMN IF NOT EXISTS rider_rating_created_at TIMESTAMPTZ;
+  DO $$
+  BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='rides_rider_rating_comment_length_check') THEN
+      ALTER TABLE rides ADD CONSTRAINT rides_rider_rating_comment_length_check
+        CHECK (rider_rating_comment IS NULL OR length(rider_rating_comment) <= 500);
+    END IF;
+  END $$;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS tip_cents INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS loyalty_points_redeemed INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE rides ADD COLUMN IF NOT EXISTS loyalty_discount_cents INTEGER NOT NULL DEFAULT 0;

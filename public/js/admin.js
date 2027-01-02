@@ -557,3 +557,160 @@ document.getElementById('adminDriverPromoForm')?.addEventListener('submit', asyn
     submit.disabled = false;
   }
 });
+
+// ---------- الرحلات المكتملة آخر 7 أيام + طباعة حرارية ----------
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-go="adminCompletedRides"]')) {
+    setTimeout(loadAdminCompletedRides, 50);
+  }
+});
+
+function adminEscapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function adminRideDate(value) {
+  return value ? new Date(value).toLocaleString('ar-EG') : '—';
+}
+
+function adminCompletedRideDetails(ride) {
+  const car = [ride.vehicle_model, ride.vehicle_color, ride.plate_number]
+    .filter(Boolean).join(' • ') || '—';
+  const stars = (rating, comment) => rating
+    ? '★'.repeat(rating) + '☆'.repeat(5 - rating) + (comment ? ' — ' + comment : '')
+    : 'لسه ما اتقيّمش';
+  return [
+    ['رقم الرحلة', '#' + ride.id],
+    ['تاريخ الطلب', adminRideDate(ride.created_at)],
+    ['تاريخ الإكمال', adminRideDate(ride.completed_at || ride.created_at)],
+    ['العميل', `${ride.rider_name || '—'}${ride.rider_phone ? ' — ' + ride.rider_phone : ''}`],
+    ['الكابتن', `${ride.driver_name || '—'}${ride.driver_phone ? ' — ' + ride.driver_phone : ''}`],
+    ['العربية', car],
+    ['من', ride.pickup_label || 'الانطلاق'],
+    ['إلى', ride.dest_label || 'الوجهة'],
+    ['المسافة', `${Number(ride.route_distance_km ?? ride.distance_km ?? 0).toFixed(1)} كم`],
+    ['المدة التقريبية', ride.route_duration_min ? `${Math.round(ride.route_duration_min)} دقيقة` : '—'],
+    ['السعر', `${ride.final_price ?? ride.price ?? '—'} جنيه`],
+    ['الدفع', ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'],
+    ['العمولة', `${(Number(ride.commission_cents || 0) / 100).toFixed(2)} جنيه`],
+    ['صافي الكابتن', `${(Number(ride.driver_earning_cents || 0) / 100).toFixed(2)} جنيه`],
+    ['تقييم العميل للكابتن', stars(ride.rating, ride.rating_comment)],
+    ['تقييم الكابتن للعميل', stars(ride.rider_rating, ride.rider_rating_comment)],
+  ];
+}
+
+// إيصال حراري أبيض وأسود بعرض 80مم، من غير ألوان ولا ظلال.
+function adminThermalReceiptHtml(ride) {
+  const rows = adminCompletedRideDetails(ride).map(([label, value]) =>
+    `<div class="row"><span>${adminEscapeHtml(label)}</span><strong>${adminEscapeHtml(value)}</strong></div>`
+  ).join('');
+  return `<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>تفاصيل رحلة #${adminEscapeHtml(ride.id)}</title>
+<style>
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body { width: 80mm; margin: 0; padding: 4mm 3mm; background: #fff; color: #000;
+    font-family: Arial, sans-serif; font-size: 13px; line-height: 1.55;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  h1 { margin: 0; text-align: center; font-size: 20px; }
+  .sub { text-align: center; margin: 2px 0 8px; font-size: 12px; }
+  .line { border-top: 2px dashed #000; margin: 8px 0; }
+  .row { display: flex; justify-content: space-between; gap: 8px;
+    padding: 4px 0; border-bottom: 1px dotted #000; overflow-wrap: anywhere; }
+  .row span { flex: 0 0 38%; }
+  .row strong { flex: 1; text-align: left; font-weight: 700; }
+  .thanks { text-align: center; margin-top: 10px; font-weight: 700; }
+  @media print { body { width: 80mm; } }
+</style></head><body>
+  <h1>Sikka Safe Speed</h1>
+  <p class="sub">تفاصيل رحلة مكتملة #${adminEscapeHtml(ride.id)}</p>
+  <div class="line"></div>
+  ${rows}
+  <div class="line"></div>
+  <p class="thanks">شكرًا لاستخدامك سكة</p>
+  <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},150);});<\/script>
+</body></html>`;
+}
+window.adminThermalReceiptHtml = adminThermalReceiptHtml;
+
+function printAdminRideThermal(ride) {
+  const printWindow = window.open('', '_blank', 'width=420,height=720');
+  if (!printWindow) {
+    alert('اسمح بالنوافذ المنبثقة عشان تقدر تطبع تفاصيل الرحلة.');
+    return;
+  }
+  printWindow.document.open();
+  printWindow.document.write(adminThermalReceiptHtml(ride));
+  printWindow.document.close();
+  printWindow.focus();
+}
+
+function buildAdminCompletedRideCard(ride) {
+  const card = document.createElement('article');
+  card.className = 'card admin-completed-ride-card';
+  const title = document.createElement('h3');
+  title.textContent = `رحلة #${ride.id} — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'}`;
+  const meta = document.createElement('p');
+  meta.className = 'muted';
+  meta.textContent = `${ride.rider_name || 'عميل'} ← ${ride.driver_name || 'كابتن'} • ` +
+    `${ride.pickup_label || 'الانطلاق'} إلى ${ride.dest_label || 'الوجهة'} • ` +
+    adminRideDate(ride.completed_at || ride.created_at);
+  const actions = document.createElement('div');
+  actions.className = 'admin-completed-ride-actions';
+  const detailsBtn = document.createElement('button');
+  detailsBtn.type = 'button';
+  detailsBtn.className = 'btn-outline small';
+  detailsBtn.textContent = 'إظهار تفاصيل الرحلة';
+  detailsBtn.setAttribute('aria-expanded', 'false');
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.className = 'btn-primary small';
+  printBtn.textContent = 'طباعة تفاصيل الرحلة';
+  printBtn.addEventListener('click', () => printAdminRideThermal(ride));
+  const panel = document.createElement('div');
+  panel.className = 'ride-details-panel admin-ride-details-panel';
+  panel.hidden = true;
+  adminCompletedRideDetails(ride).forEach(([label, value]) => {
+    const row = document.createElement('div');
+    row.className = 'ride-details-row';
+    const name = document.createElement('span'); name.textContent = label;
+    const val = document.createElement('strong'); val.textContent = value;
+    row.append(name, val);
+    panel.appendChild(row);
+  });
+  detailsBtn.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    detailsBtn.textContent = panel.hidden ? 'إظهار تفاصيل الرحلة' : 'إخفاء تفاصيل الرحلة';
+    detailsBtn.setAttribute('aria-expanded', String(!panel.hidden));
+  });
+  actions.append(detailsBtn, printBtn);
+  card.append(title, meta, actions, panel);
+  return card;
+}
+
+async function loadAdminCompletedRides() {
+  if (window.currentUser?.role !== 'admin') return;
+  const list = document.getElementById('adminCompletedRidesList');
+  if (!list) return;
+  list.innerHTML = '<p class="muted center">جاري تحميل الرحلات المكتملة...</p>';
+  try {
+    const data = await adminFetch('/api/admin/rides/completed?days=7');
+    const rides = Array.isArray(data.rides) ? data.rides : [];
+    list.replaceChildren();
+    if (!rides.length) {
+      list.innerHTML = '<p class="muted center">مفيش رحلات مكتملة خلال آخر 7 أيام.</p>';
+      return;
+    }
+    rides.forEach((ride) => list.appendChild(buildAdminCompletedRideCard(ride)));
+  } catch (err) {
+    list.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'error center';
+    p.textContent = err.message;
+    list.appendChild(p);
+  }
+}
+window.loadAdminCompletedRides = loadAdminCompletedRides;

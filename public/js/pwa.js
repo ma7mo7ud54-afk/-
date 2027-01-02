@@ -499,7 +499,7 @@
   /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
      لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
      وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
-  var CURRENT_UPDATE_VERSION = 'v61';
+  var CURRENT_UPDATE_VERSION = 'v62';
   var UPDATE_ATTEMPT_KEY = 'sikka_update_attempt';
   var updateRegistration = null;
   var waitingWorker = null;
