@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=98" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=98" />
+  <link rel="preload" as="style" href="css/bundle.css?v=99" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=99" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=98" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=99" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=98"></script>
+  <script src="js/session-bootstrap.js?v=99"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -932,8 +932,8 @@
       <div class="card" style="margin-top:14px;">
         <h2>طوارئ</h2>
         <div class="chip-row">
-          <a class="btn-primary small center-link" href="tel:122">الشرطة 122</a>
-          <a class="btn-outline small center-link" href="tel:123">الإسعاف 123</a>
+          <a class="btn-primary small center-link emergency-link" href="tel:122"><span class="emergency-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 3l7 2.5V11c0 4.6-3 7.7-7 9.5C8 18.7 5 15.6 5 11V5.5L12 3z"/><path d="M12 8.1l1.05 2.15 2.35.35-1.7 1.65.4 2.35L12 13.5l-2.1 1.1.4-2.35-1.7-1.65 2.35-.35L12 8.1z"/></svg></span><span>الشرطة 122</span></a>
+          <a class="btn-outline small center-link emergency-link" href="tel:123"><span class="emergency-link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M2.5 16.5v-9a1.5 1.5 0 0 1 1.5-1.5h9.5v10.5"/><path d="M13.5 10h3.6l3.4 3.6v2.9h-2.2"/><path d="M2.5 16.5h2.7M9.8 16.5h5.7"/><circle cx="7.5" cy="17.3" r="1.9"/><circle cx="17" cy="17.3" r="1.9"/><path d="M8 8.3v4.4M5.8 10.5h4.4"/></svg></span><span>الإسعاف 123</span></a>
         </div>
         <ul class="safety-tips">
           <li>اتأكد من رقم اللوحة واسم السواق قبل ما تركب.</li>
@@ -1086,9 +1086,9 @@
       <button type="button" id="accountLockLogoutBtn" class="btn-outline full">الخروج من المنصة</button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=98"></script>
-  <script defer src="js/success-check.js?v=98"></script>
-  <script defer src="js/notification-sound.js?v=98"></script>
-  <script defer src="js/app.js?v=98"></script>
+  <script defer src="js/pwa.js?v=99"></script>
+  <script defer src="js/success-check.js?v=99"></script>
+  <script defer src="js/notification-sound.js?v=99"></script>
+  <script defer src="js/app.js?v=99"></script>
 </body>
 </html>
