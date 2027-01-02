@@ -538,8 +538,8 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
   .landing-logo-3d{padding:11px;border-width:8px;box-shadow:0 0 0 7px rgba(214,28,78,.95),0 8px 0 rgba(140,10,45,.95),0 15px 0 rgba(90,5,30,.82),0 26px 34px rgba(0,0,0,.6),inset 0 4px 10px rgba(255,255,255,.95),inset 0 -11px 18px rgba(140,10,45,.42)}
 }
 
-/* الدفع كاش الآن — المحفظة والدفع أونلاين قريبًا (إخفاء واجهة بس، قابل للرجوع) */
-#walletPage,
+/* دفع المشاوير كاش الآن والدفع أونلاين قريبًا؛ المحفظة مفتوحة
+   لعمليات التحويل، والشحن والاشتراكات لسه مخفيين (قابل للرجوع) */
 [data-growth-open="topup"], [data-growth-open="subscriptions"],
 [data-growth-card="topup"], [data-growth-card="subscriptions"],
 [data-growth-panel="topup"], [data-growth-panel="subscriptions"],
@@ -1051,3 +1051,66 @@ body{background:#f6f8fc}
   .commission-method-logo{min-height:44px;padding:5px 6px;border-radius:10px}
   .commission-method-logo img{height:32px}
 }
+
+/* v91: كارت حالة اتصال واضح للكابتن.
+   تسطيح v89 كان شال خلفية الكارت فبقى الكلام الأبيض على خلفية
+   فاتحة ومش واضح؛ الكارت ده بيرجع كحلي مميز بحالة ملوّنة وكلام
+   صريح: متصل وبيستقبل، أو غير متصل ومش بيستقبل. */
+.captain-card.captain-status-card{
+  display:grid;gap:12px;margin-bottom:16px;padding:20px;
+  background:linear-gradient(160deg,#0a1f3d,#12294d);color:#fff;
+  border:1px solid rgba(255,255,255,.14);border-radius:24px;
+  box-shadow:0 12px 30px rgba(10,31,61,.18);
+}
+.captain-status-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.captain-status-card .home-kicker{color:#ffb3c1;margin:0}
+.captain-status-pill{
+  display:inline-flex;align-items:center;gap:7px;white-space:nowrap;
+  padding:6px 12px;border-radius:999px;font-size:13px;font-weight:800;
+}
+.captain-status-card.is-online .captain-status-pill{
+  background:rgba(34,197,94,.18);color:#86efac;border:1px solid rgba(134,239,172,.5);
+}
+.captain-status-card.is-offline .captain-status-pill{
+  background:rgba(244,63,94,.16);color:#fda4af;border:1px solid rgba(253,164,175,.5);
+}
+.captain-status-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.captain-status-card.is-online .captain-status-dot{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.22)}
+.captain-status-card.is-offline .captain-status-dot{background:#f43f5e;box-shadow:0 0 0 4px rgba(244,63,94,.2)}
+.captain-status-card h3{color:#fff;font-size:1.45rem;line-height:1.4;margin:0 0 6px}
+.captain-status-card .muted{color:rgba(255,255,255,.9);font-size:15.5px;line-height:1.75;margin:0}
+.captain-status-card .captain-online-btn{width:100%;justify-self:stretch;min-height:54px;font-size:16px}
+/* شعارات طرق التحويل الثمانية أصغر أكثر من v89، ولسه سطرين (4+4). */
+.commission-method-logos{gap:6px}
+.commission-method-logo{min-height:38px;padding:4px 6px;border-radius:9px}
+.commission-method-logo img{height:28px}
+@media (max-width:560px){
+  .captain-card.captain-status-card{padding:18px;border-radius:22px}
+  .captain-status-card h3{font-size:1.3rem}
+  .commission-method-logos{gap:5px}
+  .commission-method-logo{min-height:34px;padding:3px 5px;border-radius:8px}
+  .commission-method-logo img{height:24px}
+}
+
+/* كارت الترحيب نفسه كارت كحلي واضح في حساب السائق والراكب عشان
+   الكلام يبقى ظاهر؛ تسطيح v89 كان خلّى خلفيته شفافة فالكلام
+   الأبيض بقى على خلفية فاتحة. صورة العربية للسائق بس زي ما هي. */
+.card.home-welcome-card{
+  background:
+    radial-gradient(460px 240px at 88% -70px,rgba(244,63,94,.50),transparent 66%),
+    radial-gradient(520px 300px at 6% 115%,rgba(37,99,235,.38),transparent 66%),
+    linear-gradient(150deg,#12315e 0%,#0a1f3d 55%,#061426 100%);
+  color:#fff;border:1px solid rgba(255,255,255,.14);border-radius:24px;
+  padding:24px 22px 20px;box-shadow:0 16px 38px rgba(6,20,38,.28);
+}
+.card.home-welcome-card h2{color:#fff}
+.card.home-welcome-card #roleText{color:rgba(220,232,250,.92)}
+.card.home-welcome-card .muted{color:rgba(220,232,250,.92)}
+@media (max-width:560px){
+  .card.home-welcome-card{padding:20px 18px 16px;border-radius:22px}
+}
+
+/* المحفظة مفتوحة لعمليات تحويل الفلوس: قسم العمولة جواها للسائق بس،
+   والراكب يشوف توضيح إن مفيش عمليات تحويل عليه. */
+#walletPage .commission-card{padding:4px 2px}
+#walletPage .wallet-hero-balance{font-size:clamp(28px,7vw,40px)}

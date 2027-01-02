@@ -84,12 +84,12 @@ async function refreshAccountLock() {
 window.applySikkaAccountLock = applyAccountLock;
 window.clearSikkaAccountLock = clearAccountLock;
 
-// الدفع كاش فقط حاليًا: المحفظة والدفع أونلاين «قريبًا» ومش شغالين في الواجهة.
-// كود السيرفر وصفحة المحفظة زي ما هما عشان يرجعوا بعدين بتغيير العلم ده بس.
+// دفع المشاوير كاش فقط حاليًا والدفع أونلاين «قريبًا»، لكن المحفظة
+// مفتوحة لعمليات تحويل عمولة المنصة. كود السيرفر زي ما هو.
 const SIKKA_CASH_ONLY = true;
 window.SIKKA_CASH_ONLY = SIKKA_CASH_ONLY;
 function showCashOnlySoon() {
-  if (typeof showToast === 'function') showToast('الدفع كاش الآن — والدفع أونلاين والمحفظة قريبًا.');
+  if (typeof showToast === 'function') showToast('الدفع كاش الآن — والدفع أونلاين قريبًا.');
 }
 window.showCashOnlySoon = showCashOnlySoon;
 function enforceCashOnlyUi(root) {
@@ -107,7 +107,7 @@ function enforceCashOnlyUi(root) {
 }
 document.addEventListener('click', (e) => {
   if (!SIKKA_CASH_ONLY) return;
-  const blocked = e.target.closest('[data-growth-open="topup"], [data-growth-open="subscriptions"], [data-growth-card="topup"], [data-growth-card="subscriptions"], [data-drawer-action="wallet"]');
+  const blocked = e.target.closest('[data-growth-open="topup"], [data-growth-open="subscriptions"], [data-growth-card="topup"], [data-growth-card="subscriptions"]');
   if (blocked) { e.preventDefault(); e.stopPropagation(); showCashOnlySoon(); }
 }, true);
 if (SIKKA_CASH_ONLY && typeof MutationObserver === 'function') {
@@ -138,12 +138,6 @@ function showScreen(id) {
     setTimeout(() => showToast(fixedRole === 'driver'
       ? 'طلب المشاوير لحسابات الركاب بس، وحساب السائق ثابت'
       : 'طلبات الكباتن لحسابات السائقين بس، وحساب الراكب ثابت'), 0);
-  }
-  // المحفظة مقفولة حاليًا (كاش بس): أي طريق يوصلها يرجع للرئيسية برسالة
-  // بدل شاشة فاضية لأن CSS بيخفي صفحة المحفظة بالكامل.
-  if (SIKKA_CASH_ONLY && id === 'walletPage') {
-    id = window.currentUser ? 'home' : 'landing';
-    setTimeout(showCashOnlySoon, 0);
   }
   // أي تنقل فعلي ينهي حالة استعادة الجلسة ويخفي شاشة الانتظار
   document.documentElement.classList.remove('sikka-restoring');
@@ -795,10 +789,13 @@ window.authFetch = authFetch;
 
 // صفحة محفظة مستقلة تفتح من زر المحفظة في الشريط السفلي أو القائمة
 function openSikkaWallet() {
-  if (SIKKA_CASH_ONLY) { bottomNavWalletActive = false; showCashOnlySoon(); return; }
+  // المحفظة مفتوحة لعمليات تحويل الفلوس (عمولة المنصة للسائق)،
+  // ودفع المشاوير نفسه لسه كاش والدفع أونلاين قريبًا.
   bottomNavWalletActive = true;
   showScreen('walletPage');
-  loadWallet();
+  if (window.currentUser?.role === 'driver' && typeof window.loadCaptainCommission === 'function') {
+    window.loadCaptainCommission();
+  }
 }
 window.openSikkaWallet = openSikkaWallet;
 
@@ -1177,10 +1174,10 @@ document.getElementById('accountLockLogoutBtn')?.addEventListener('click', logou
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=90',
-  'js/rides.js?v=90', 'js/driver.js?v=90', 'js/admin.js?v=90', 'js/drawer.js?v=90',
-  'js/features.js?v=90', 'js/growth.js?v=90', 'js/expansion.js?v=90',
-  'js/home-dashboard.js?v=90', 'js/simple-ui.js?v=90', 'js/notification-sound.js?v=90',
+  'js/leaflet.js?v=91',
+  'js/rides.js?v=91', 'js/driver.js?v=91', 'js/admin.js?v=91', 'js/drawer.js?v=91',
+  'js/features.js?v=91', 'js/growth.js?v=91', 'js/expansion.js?v=91',
+  'js/home-dashboard.js?v=91', 'js/simple-ui.js?v=91', 'js/notification-sound.js?v=91',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {
