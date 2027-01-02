@@ -1,10 +1,8 @@
 /* أصوات سكة الحقيقية اللي جمعها صاحب المنصة، مضمّنة مضغوطة في
    landing-sounds.js فبنعيد استخدامها من غير ما نزوّد حجم التحميل:
    - إشعار جديد جوه المنصة (أو Push والصفحة مفتوحة): صوت العربية الجاية.
-   - عربية كارت الترحيب الأزرق في الرئيسية: للجديد أول مرة بس، لو عمل
-     حسابه ودخل في نفس أول جلسة، العربية تدخل بصوتها وفراملها وزمارتها.
-     اللي مسجل قبل كده يدخل على طول من غير صوت كارت الترحيب ولا حركته.
-     صوت الإشعارات نفسه يفضل شغال للكل.
+   - صورة العربية في كارت الترحيب للسائق بس ومن غير صوت نهائيًا،
+     وصورة الشخص مع الحقائب للراكب. صوت الإشعارات يفضل شغال للكل.
    المتصفحات بتمنع الصوت قبل أول تفاعل، فبنفتح الصوت مع أول ضغطة
    (ومنها ضغطة «ابدأ الآن» اللي بتبلّغنا بحدث sikka:entered). */
 (function () {
@@ -12,7 +10,7 @@
   var ctx = null;
   var buffersPromise = null;
   var lastPlayedAt = 0;
-  var homePlayedForEntry = false;
+  var homeAnimatedForEntry = false;
   var entered = document.documentElement.classList.contains('sikka-entered');
 
   function audioCtx() {
@@ -33,14 +31,14 @@
     entered = true;
     unlock();
     preloadBuffers();
-    maybePlayHomeCar();
+    maybeAnimateHomeCar();
   });
 
   function loadSoundData() {
     if (window.SIKKA_LANDING_SOUNDS) return Promise.resolve(window.SIKKA_LANDING_SOUNDS);
     return new Promise(function (resolve) {
       var script = document.createElement('script');
-      script.src = 'js/landing-sounds.js?v=84';
+      script.src = 'js/landing-sounds.js?v=85';
       script.async = true;
       script.onload = function () { resolve(window.SIKKA_LANDING_SOUNDS || null); };
       script.onerror = function () { resolve(null); };
@@ -53,7 +51,7 @@
     buffersPromise = loadSoundData().then(function (sounds) {
       var c = audioCtx();
       if (!c || !sounds) return null;
-      var names = ['car', 'brake', 'horn'];
+      var names = ['car'];
       return Promise.all(names.map(function (name) {
         var binary = window.atob(sounds[name]);
         var bytes = new Uint8Array(binary.length);
@@ -77,23 +75,6 @@
     source.connect(gain).connect(c.destination);
     source.start(when);
   }
-
-  /* تسلسل وصول العربية كامل: تدخل بصوتها، الفرامل وهي بتهدى،
-     والزمارة أول ما تقف — نفس خط زمن حركة العربية في CSS. */
-  function playCarArrival() {
-    var c = audioCtx();
-    if (!c) return Promise.resolve(false);
-    if (c.state === 'suspended') c.resume().catch(function () {});
-    return loadBuffers().then(function (buffers) {
-      if (!buffers || c.state !== 'running') return false;
-      var t = c.currentTime + 0.05;
-      playBuffer(c, buffers.car, t, 0.9);
-      playBuffer(c, buffers.brake, t + 0.62, 0.95);
-      playBuffer(c, buffers.horn, t + 1.15, 1);
-      return true;
-    });
-  }
-  window.playSikkaCarArrivalSound = playCarArrival;
 
   /* صوت إنذار عمولة المنصة اللي بعته صاحب المنصة، مضغوط ومضمّن هنا
      عشان يتنشر مع ملفات النص. بيشتغل جوه التطبيق مع رسالة الإنذار،
@@ -588,65 +569,42 @@
     });
   };
 
-  /* ---------- عربية كارت الترحيب الأزرق في الرئيسية ---------- */
+  /* ---------- عربية كارت الترحيب للسائق: حركة صامتة أول مرة بس ---------- */
   function homeSection() { return document.getElementById('home'); }
   function homeCar() { return document.querySelector('.home-hero-car'); }
   function hasToken() {
     try { return Boolean(window.localStorage.getItem('sikka_token')); } catch (_) { return false; }
   }
-
+  function firstEntry() {
+    return document.documentElement.classList.contains('sikka-first-entry');
+  }
   function animateHomeCar() {
     var car = homeCar();
     if (!car) return;
     car.classList.remove('home-car-arriving');
-    // إعادة تشغيل الأنيميشن من الأول مع كل دخول.
     void car.offsetWidth;
     car.classList.add('home-car-arriving');
     window.setTimeout(function () { car.classList.remove('home-car-arriving'); }, 1600);
   }
-
-  function firstEntry() {
-    return document.documentElement.classList.contains('sikka-first-entry');
-  }
-
-  function maybePlayHomeCar() {
+  function maybeAnimateHomeCar() {
     var home = homeSection();
     if (!home || !home.classList.contains('active')) return;
-    // المسجل قبل كده: لا صوت ولا حركة لعربية كارت الترحيب عند الدخول.
-    if (!entered || !firstEntry() || !hasToken() || homePlayedForEntry) return;
-    homePlayedForEntry = true;
+    if (!entered || !firstEntry() || !hasToken() || homeAnimatedForEntry) return;
+    if (document.body.dataset.sikkaRole !== 'driver') return;
+    homeAnimatedForEntry = true;
     animateHomeCar();
-    playCarArrival().then(function (played) {
-      if (played) {
-        // خلصت أول مرة: شيل العلامة عشان ما تتكررش في أي دخول بعد كده.
-        document.documentElement.classList.remove('sikka-first-entry');
-      } else {
-        // لو الصوت اتمنع المرة دي، نسمح بمحاولة تانية مع أول تفاعل.
-        homePlayedForEntry = false;
-      }
-    });
+    document.documentElement.classList.remove('sikka-first-entry');
   }
-
   function watchHome() {
     var home = homeSection();
     if (!home) return;
     if (window.MutationObserver) {
       new MutationObserver(function () {
-        if (home.classList.contains('active')) maybePlayHomeCar();
-        else if (firstEntry()) homePlayedForEntry = false;
+        if (home.classList.contains('active')) maybeAnimateHomeCar();
+        else if (firstEntry()) homeAnimatedForEntry = false;
       }).observe(home, { attributes: true, attributeFilter: ['class'] });
     }
-    var car = homeCar();
-    if (car) {
-      car.addEventListener('click', function () {
-        if (!firstEntry()) return; // المسجل قبل كده: مفيش صوت عربية عند الدخول
-        entered = true;
-        animateHomeCar();
-        playCarArrival();
-      });
-    }
-    if (firstEntry() && hasToken()) preloadBuffers();
-    maybePlayHomeCar();
+    maybeAnimateHomeCar();
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', watchHome);

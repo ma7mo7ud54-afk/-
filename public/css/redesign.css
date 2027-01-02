@@ -665,9 +665,8 @@ html.sikka-splashing .landing-wheel,html.sikka-splashing .landing-smoke{animatio
   #landing .landing-hero-visual .landing-car-wrap{width:min(310px,92%);margin-top:4px}
 }
 
-/* عربية كارت الترحيب الأزرق: تدخل من اليمين ماشية لقدام وتقف مع
-   الفرامل والزمارة (نفس خط زمن الصوت: دخول 1.15 ثانية ثم وقوف). */
-.home-hero-car{cursor:pointer}
+/* عربية كارت الترحيب للسائق بس وتدخل من اليمين في صمت؛
+   صوت العربية ملغي من الكارت. */
 .home-hero-car.home-car-arriving{animation:sikka-home-car-in 1.15s cubic-bezier(.16,.84,.3,1) both}
 @keyframes sikka-home-car-in{
   0%{transform:translateX(55%) scale(.96);opacity:0}
@@ -687,7 +686,6 @@ html.sikka-no-intro .landing-logo-3d,
 html.sikka-no-intro .landing-car-ready{animation:none!important;opacity:1!important;transform:none!important}
 html.sikka-no-intro .landing-wheel,
 html.sikka-no-intro .landing-smoke{display:none!important}
-html.sikka-no-intro .home-hero-car{cursor:default}
 html.sikka-no-intro .home-hero-car.home-car-arriving{animation:none!important}
 
 /* رسمة السيدان اللي بعتها المستخدم لزر اطلب مشوار */
@@ -911,3 +909,15 @@ html.sikka-success-check-open body{overflow:hidden!important}
 .cancel-response-q{margin:0 0 10px;font-weight:800;color:#7c1020}
 .cancel-response-actions{display:flex;flex-wrap:wrap;gap:9px}
 .cancel-reason-line{margin-top:8px}
+
+/* صور كارت الترحيب حسب نوع الحساب: العربية للسائق فقط،
+   والشخص مع الحقائب للراكب فقط. الإدارة أو قبل معرفة النوع: لا صورة. */
+.home-hero-car,.home-hero-rider{display:none}
+body[data-sikka-role="driver"] .home-hero-car{display:block}
+body[data-sikka-role="rider"] .home-hero-rider{
+  display:block;width:min(270px,66%);height:auto;margin:4px auto -2px;
+  object-fit:contain;filter:drop-shadow(0 22px 24px rgba(0,0,0,.42));
+}
+@media (max-width:767px){
+  body[data-sikka-role="rider"] .home-hero-rider{width:min(225px,60%)}
+}
