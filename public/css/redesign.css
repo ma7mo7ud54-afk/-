@@ -733,3 +733,139 @@ body.sikka-drawer-open .sikka-bottom-nav { visibility: hidden; pointer-events: n
 .home-service-icon.home-service-icon-intercity{width:78px;display:flex;align-items:center;justify-content:center;gap:2px;padding:0 5px}
 .home-service-icon-intercity .home-service-sedan-icon{width:41px;max-height:30px;flex:0 1 auto}
 .home-service-bags-icon{width:29px;height:26px;object-fit:contain;display:block;flex:0 0 auto}
+
+/* ===== علامة نجاح خضراء متحركة من غير خلفية (v70) =====
+   تظهر عند تأكيد طلب الراكب وبدء المشوار: الدائرة الخضراء تتملى
+   تدريجيًا، وبعدها الصح البيضاء تترسم، مع صوت التأكيد. الخلفية
+   شفافة تمامًا؛ مفيش مستطيل أبيض أو أخضر من الـGIF الأصلي.
+   العلامة عائمة فوق التطبيق كله ولا يمكن تجاوزها: بتغطي الشاشة
+   كلها وتمنع الضغط واللمس والتمرير لحد ما الأنيميشن والصوت
+   يخلصوا، وبعدها تتشال لوحدها. */
+html.sikka-success-check-open,
+html.sikka-success-check-open body{overflow:hidden!important}
+.sikka-success-check-overlay{
+  position:fixed;inset:0;z-index:10060;display:grid;place-items:center;
+  padding:24px;background:transparent;cursor:default;outline:none;
+  pointer-events:auto;touch-action:none;overscroll-behavior:contain;
+  user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.sikka-success-check-overlay[hidden]{display:none!important}
+.sikka-success-check-overlay.is-showing{animation:sikka-success-overlay-life 2.35s ease both}
+.sikka-success-check-card{
+  display:flex;flex-direction:column;align-items:center;gap:18px;
+  width:min(88vw,360px);text-align:center;pointer-events:none;
+}
+.sikka-success-check-visual{
+  position:relative;width:min(52vw,190px);aspect-ratio:1;display:grid;place-items:center;
+  filter:drop-shadow(0 18px 34px rgba(18,120,62,.34));
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-visual{
+  animation:sikka-success-pop 1.05s cubic-bezier(.18,1.35,.32,1) both;
+}
+.sikka-success-check-svg{position:relative;z-index:2;width:100%;height:100%;overflow:visible}
+.sikka-success-check-disc{
+  fill:#55e28d;stroke:#12312a;stroke-width:3;
+  transform-box:fill-box;transform-origin:center;
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-disc{
+  animation:sikka-success-disc-in .72s cubic-bezier(.2,.9,.25,1) both;
+}
+.sikka-success-check-inner{
+  fill:none;stroke:rgba(255,255,255,.58);stroke-width:2;
+  transform-box:fill-box;transform-origin:center;
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-inner{
+  animation:sikka-success-inner-in .8s .16s ease both;
+}
+.sikka-success-check-progress{
+  fill:none;stroke:#159947;stroke-width:5;stroke-linecap:round;
+  stroke-dasharray:100;stroke-dashoffset:100;
+  transform:rotate(-90deg);transform-box:fill-box;transform-origin:center;
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-progress{
+  animation:sikka-success-draw .78s .04s cubic-bezier(.65,0,.25,1) both;
+}
+.sikka-success-check-mark-shadow,
+.sikka-success-check-mark{
+  fill:none;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:100;stroke-dashoffset:100;
+}
+.sikka-success-check-mark-shadow{stroke:#12312a;stroke-width:17}
+.sikka-success-check-mark{stroke:#fff;stroke-width:12}
+.sikka-success-check-overlay.is-showing .sikka-success-check-mark-shadow,
+.sikka-success-check-overlay.is-showing .sikka-success-check-mark{
+  animation:sikka-success-draw .58s .42s cubic-bezier(.65,0,.25,1) both;
+}
+.sikka-success-check-ring{
+  position:absolute;inset:4%;border:3px solid rgba(85,226,141,.72);
+  border-radius:50%;opacity:0;pointer-events:none;
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-ring-one{
+  animation:sikka-success-ring 1.15s .34s ease-out both;
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-ring-two{
+  animation:sikka-success-ring 1.25s .58s ease-out both;
+}
+.sikka-success-check-spark{
+  position:absolute;z-index:3;width:11px;height:11px;border-radius:50%;
+  background:#55e28d;box-shadow:0 0 0 4px rgba(85,226,141,.18);opacity:0;
+}
+.sikka-success-check-spark-one{top:8%;inset-inline-start:12%}
+.sikka-success-check-spark-two{top:16%;inset-inline-end:7%;width:8px;height:8px}
+.sikka-success-check-spark-three{bottom:13%;inset-inline-start:5%;width:8px;height:8px}
+.sikka-success-check-spark-four{bottom:7%;inset-inline-end:15%}
+.sikka-success-check-overlay.is-showing .sikka-success-check-spark{
+  animation:sikka-success-spark .72s .78s ease-out both;
+}
+.sikka-success-check-text{
+  display:flex;flex-direction:column;gap:3px;max-width:100%;
+  padding:13px 24px;border:1px solid rgba(255,255,255,.22);border-radius:999px;
+  background:rgba(8,34,52,.92);color:#fff;
+  box-shadow:0 16px 38px rgba(8,34,52,.30);backdrop-filter:blur(10px);
+}
+.sikka-success-check-overlay.is-showing .sikka-success-check-text{
+  animation:sikka-success-text-in .58s .52s cubic-bezier(.2,.9,.25,1) both;
+}
+.sikka-success-check-title{font-size:clamp(22px,6vw,30px);line-height:1.25;font-weight:900}
+.sikka-success-check-subtitle{font-size:15px;line-height:1.5;color:rgba(255,255,255,.82);font-weight:700}
+@keyframes sikka-success-overlay-life{
+  0%{opacity:0}8%{opacity:1}86%{opacity:1}100%{opacity:0}
+}
+@keyframes sikka-success-pop{
+  0%{opacity:0;transform:scale(.68)}58%{opacity:1;transform:scale(1.06)}
+  78%{transform:scale(.985)}100%{opacity:1;transform:scale(1)}
+}
+@keyframes sikka-success-disc-in{
+  0%{opacity:0;transform:scale(.35)}62%{opacity:1;transform:scale(1.04)}
+  100%{opacity:1;transform:scale(1)}
+}
+@keyframes sikka-success-inner-in{
+  0%{opacity:0;transform:scale(.55)}100%{opacity:1;transform:scale(1)}
+}
+@keyframes sikka-success-draw{to{stroke-dashoffset:0}}
+@keyframes sikka-success-ring{
+  0%{opacity:.62;transform:scale(.72)}100%{opacity:0;transform:scale(1.34)}
+}
+@keyframes sikka-success-spark{
+  0%{opacity:0;transform:scale(.2) translateY(8px)}
+  45%{opacity:1;transform:scale(1.15) translateY(0)}
+  100%{opacity:0;transform:scale(.45) translateY(-12px)}
+}
+@keyframes sikka-success-text-in{
+  0%{opacity:0;transform:translateY(16px) scale(.96)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){
+  .sikka-success-check-overlay.is-showing,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-visual,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-disc,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-inner,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-progress,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-mark-shadow,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-mark,
+  .sikka-success-check-overlay.is-showing .sikka-success-check-text{
+    animation:none!important;opacity:1!important;transform:none!important;stroke-dashoffset:0!important;
+  }
+  .sikka-success-check-ring,.sikka-success-check-spark{display:none!important}
+}

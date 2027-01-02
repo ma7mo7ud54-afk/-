@@ -857,10 +857,10 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=68',
-  'js/rides.js?v=68', 'js/driver.js?v=68', 'js/admin.js?v=68', 'js/drawer.js?v=68',
-  'js/features.js?v=68', 'js/growth.js?v=68', 'js/expansion.js?v=68',
-  'js/home-dashboard.js?v=68', 'js/simple-ui.js?v=68', 'js/notification-sound.js?v=68',
+  'js/leaflet.js?v=70',
+  'js/rides.js?v=70', 'js/driver.js?v=70', 'js/admin.js?v=70', 'js/drawer.js?v=70',
+  'js/features.js?v=70', 'js/growth.js?v=70', 'js/expansion.js?v=70',
+  'js/home-dashboard.js?v=70', 'js/simple-ui.js?v=70', 'js/notification-sound.js?v=70',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {
@@ -1729,6 +1729,7 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
   btn.dataset.busy = 'true';
   btn.disabled = true;
   btn.textContent = 'جاري الطلب...';
+  window.primeSikkaSuccessCheck?.();
 
   try {
     const res = await fetch('/api/rides', {
@@ -1758,6 +1759,7 @@ document.getElementById('requestBtn').addEventListener('click', async () => {
 
     clearCoupon(false);
     hint.textContent = `تم تسجيل طلبك بسعرك ✅ ${data.ride.price} جنيه${data.ride.subscription_discount_cents ? ` — خصم اشتراك ${data.ride.subscription_discount_cents / 100} جنيه` : ''}${data.ride.company_id ? ' — الدفع من محفظة الشركة' : ''}${data.ride.scheduled_for ? ' — رحلة مجدولة' : ''} — كود PIN للسواق: ${data.ride.ride_pin || 'هيظهر في رحلاتي'} — الدفع: ${data.ride.payment_method === 'wallet' ? 'محفظة داخلية' : 'كاش'}`;
+    window.showSikkaSuccessCheck?.({ title: 'تم تأكيد طلبك', subtitle: 'بنبعت طلبك للكباتن دلوقتي' });
     showToast('تم إرسال طلب المشوار للسواقين');
   } catch (err) {
     hint.textContent = err.message;

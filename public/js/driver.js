@@ -624,6 +624,7 @@ function buildDriverRatingBlock(ride) {
 
 async function rideAction(id, action, btn, body) {
   btn.disabled = true;
+  if (action === 'start') window.primeSikkaSuccessCheck?.();
   try {
     const res = await fetch(`/api/rides/${id}/${action}`, {
       method: 'POST',
@@ -631,6 +632,7 @@ async function rideAction(id, action, btn, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+    if (action === 'start') window.showSikkaSuccessCheck?.({ title: 'بدأ المشوار', subtitle: 'رحلة سعيدة وآمنة' });
     loadDriverRides();
   } catch (err) { alert(err.message); btn.disabled = false; }
 }

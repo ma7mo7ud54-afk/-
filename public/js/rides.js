@@ -163,9 +163,11 @@ function buildOffersBlock(ride) {
 }
 async function acceptOffer(rideId, offerId, btn) {
   btn.disabled = true; btn.textContent = 'جاري القبول...';
+  window.primeSikkaSuccessCheck?.();
   try {
     const res = await fetch(`/api/rides/${rideId}/offers/${offerId}/accept`, { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('sikka_token') } });
     const data = await res.json(); if (!res.ok) throw new Error(data.error || 'حصلت مشكلة');
+    window.showSikkaSuccessCheck?.({ title: 'تم تأكيد المشوار', subtitle: 'الكابتن جاي في الطريق' });
     loadRides();
   } catch (err) { alert(err.message); btn.disabled = false; btn.textContent = 'قبول العرض'; }
 }
