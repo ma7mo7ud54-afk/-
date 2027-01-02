@@ -5802,3 +5802,38 @@ body{background:#f6f8fc}
    والراكب يشوف توضيح إن مفيش عمليات تحويل عليه. */
 #walletPage .commission-card{padding:4px 2px}
 #walletPage .wallet-hero-balance{font-size:clamp(28px,7vw,40px)}
+
+/* v93: إصلاح ألوان النصوص اللي تسطيح v89 سابها بيضاء/فاتحة على
+   خلفية فاتحة. قسم أرباح الكابتن في شاشة الرحلات المتاحة كان
+   كارت كحلي بنص أبيض، فلما الخلفية بقت شفافة اختفى الكلام؛
+   دلوقتي القسم مسطّح زي ما هو بس النص غامق وواضح. نفس التثبيت
+   لباقي الأقسام المسطّحة عشان أي نص مشابه يفضل مقروء، من غير
+   ما يمس الكروت الكحلي المقصودة (الترحيب، حالة الاتصال، البيانات)
+   لأن محدداتها أخصّ من دي. */
+.card,.home-card,.captain-card,.growth-card,.exp-card,
+.simple-group-card,.feat-subsection{color:var(--ink)}
+.driver-earnings-card{
+  color:var(--ink);padding:6px 2px 18px;margin-bottom:16px;
+  border-bottom:1px solid var(--line);
+}
+.driver-earnings-card>small{color:#51637f;font-size:15px;font-weight:700}
+.driver-earnings-total{color:var(--red)}
+.driver-earnings-grid span{
+  background:#eef3fa;border:1px solid var(--line);
+}
+.driver-earnings-grid strong{color:var(--navy)}
+.driver-earnings-grid small{color:#51637f}
+.captain-earnings-grid strong{color:var(--navy)}
+.captain-earnings-grid small{color:#51637f;font-weight:600}
+.captain-incoming-item span{color:#51637f}
+/* زر «اطلب مشوار» الأساسي: تسطيح v89 خلّى خلفية كل أزرار الخدمات
+   شفافة فاختفت الخلفية الحمراء وبقى النص الأبيض باهت/مش ظاهر.
+   الزر الأساسي يرجع أحمر واضح بنص أبيض، وباقي الخدمات مسطّحة. */
+.home-service-primary{
+  background:linear-gradient(150deg,#f43f5e,#d90429 55%,#a50320);
+  border:1px solid rgba(255,255,255,.35);
+  box-shadow:0 20px 40px rgba(217,4,41,.38),inset 0 1px 0 rgba(255,255,255,.45);
+}
+.home-service-primary:hover{box-shadow:0 24px 46px rgba(217,4,41,.44),inset 0 1px 0 rgba(255,255,255,.45)}
+.home-service-primary .home-service-label{color:#fff}
+.home-service-primary small{color:#ffd9e1}
