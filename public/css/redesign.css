@@ -690,9 +690,41 @@ html.sikka-no-intro .landing-smoke{display:none!important}
 html.sikka-no-intro .home-hero-car{cursor:default}
 html.sikka-no-intro .home-hero-car.home-car-arriving{animation:none!important}
 
-/* رسمة عربية سيدان جانبية لزر اطلب مشوار */
-.home-service-icon svg.car-icon{width:45px;height:30px;stroke:none}
-.home-service-icon svg.car-icon .car-body{fill:currentColor;stroke:none}
-.home-service-icon svg.car-icon .car-wheel{fill:currentColor;stroke:none}
-.home-service-icon svg.car-icon .car-hub{fill:#d90429;stroke:none}
-.home-service-icon svg.car-icon .car-detail{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;opacity:.85}
+/* رسمة السيدان اللي بعتها المستخدم لزر اطلب مشوار */
+.home-service-sedan-icon{width:48px;height:auto;max-height:34px;object-fit:contain;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.18))}
+
+/* ===== إصلاحات فحص الموبايل v60 ===== */
+html { scroll-padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
+@media (max-width: 767px) {
+  .sikka-bottom-nav { left: 0; right: 0; bottom: 0; width: auto; max-width: none; }
+  .admin-contact-bubble {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    padding: 9px 13px; font-size: 13px; max-width: 48vw;
+    white-space: nowrap;
+  }
+  .drawer-backdrop { z-index: 990; }
+  .side-drawer { z-index: 1000; }
+  .drawer-profile { padding-inline-end: 52px; }
+  .drawer-profile-text strong {
+    font-size: clamp(18px, 5.4vw, 22px); line-height: 1.25;
+    white-space: normal; overflow: visible; text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  .offer-row { align-items: stretch; }
+  .offer-row > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .offer-row .btn-primary.small {
+    flex: 0 0 auto; align-self: center; min-width: 104px;
+    white-space: nowrap; border-radius: 999px; padding: 10px 14px;
+  }
+  .offer-driver-verified { color: #15803d; font-weight: 800; }
+  .rider-sheet .rider-request { position: static; }
+  [data-bottom-nav="wallet"] .sikka-soon-badge {
+    top: 1px; inset-inline-end: 2px; font-size: 8.5px; padding: 0 5px;
+  }
+  [data-bottom-nav="wallet"] .sikka-bottom-nav-label { padding-top: 3px; }
+}
+body.sikka-drawer-open .admin-contact-bubble,
+body.sikka-drawer-open .sikka-bottom-nav { visibility: hidden; pointer-events: none; }
+
+/* أيقونة واتساب اللي بعتها المستخدم لأزرار المشاركة/التواصل */
+.drawer-social .whatsapp-share-icon{width:31px;height:31px;object-fit:contain;display:block;filter:drop-shadow(0 2px 5px rgba(37,211,102,.35))}

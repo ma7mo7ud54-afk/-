@@ -66,17 +66,19 @@ async function loadAdmin() {
       adminFetch('/api/admin/support?' + supportParams).catch(() => ({ messages: [] })),
     ]);
 
+    const statsUsers = stats.users || {};
+    const statsMoney = stats.money || {};
     statsBox.innerHTML = '';
     statsBox.append(
-      statCard('كل المستخدمين', stats.users.total || 0),
-      statCard('ركاب', stats.users.riders || 0),
-      statCard('سواقون', stats.users.drivers || 0),
-      statCard('وضع سائق مفعّل', stats.users.driver_enabled || 0),
-      statCard('حسابات متوقفة', stats.users.disabled || 0),
-      statCard('رحلات مكتملة', stats.money.completed_rides || 0),
-      statCard('إجمالي قيمة الرحلات', `${stats.money.gross_egp || 0} جنيه`),
-      statCard('عمولة محفظة محصلة', `${(stats.money.collected_commission_cents / 100).toFixed(2)} جنيه`),
-      statCard('عمولة كاش مستحقة', `${(stats.money.cash_commission_due_cents / 100).toFixed(2)} جنيه`),
+      statCard('كل المستخدمين', statsUsers.total || 0),
+      statCard('ركاب', statsUsers.riders || 0),
+      statCard('سواقون', statsUsers.drivers || 0),
+      statCard('وضع سائق مفعّل', statsUsers.driver_enabled || 0),
+      statCard('حسابات متوقفة', statsUsers.disabled || 0),
+      statCard('رحلات مكتملة', statsMoney.completed_rides || 0),
+      statCard('إجمالي قيمة الرحلات', `${statsMoney.gross_egp || 0} جنيه`),
+      statCard('عمولة محفظة محصلة', `${((statsMoney.collected_commission_cents || 0) / 100).toFixed(2)} جنيه`),
+      statCard('عمولة كاش مستحقة', `${((statsMoney.cash_commission_due_cents || 0) / 100).toFixed(2)} جنيه`),
       statCard('سحب معلق', stats.extras?.pending_withdrawals || 0),
       statCard('توثيق معلق', stats.extras?.pending_verifications || 0),
       statCard('تنبيهات أمان مفتوحة', stats.extras?.open_safety_alerts || 0),
@@ -84,15 +86,15 @@ async function loadAdmin() {
     );
     const byStatus = document.createElement('p');
     byStatus.className = 'muted admin-status-line';
-    byStatus.textContent = 'الرحلات حسب الحالة: ' + (stats.rides_by_status.map((r) => `${r.status}: ${r.count}`).join(' • ') || 'لا توجد رحلات');
+    byStatus.textContent = 'الرحلات حسب الحالة: ' + ((Array.isArray(stats.rides_by_status) ? stats.rides_by_status : []).map((r) => `${r.status}: ${r.count}`).join(' • ') || 'لا توجد رحلات');
     statsBox.appendChild(byStatus);
 
     usersBox.innerHTML = '';
-    if (!usersData.users.length) usersBox.innerHTML = '<p class="muted">مفيش مستخدمين مطابقين</p>';
-    usersData.users.forEach((user) => {
+    if (!Array.isArray(usersData.users) || !usersData.users.length) usersBox.innerHTML = '<p class="muted">مفيش مستخدمين مطابقين</p>';
+    (usersData.users || []).forEach((user) => {
       const row = document.createElement('div'); row.className = 'admin-row';
       const text = document.createElement('div');
-      text.textContent = `${user.full_name} — ${user.role} — ${user.phone} — محفظة ${Number(user.wallet_balance).toFixed(2)} جنيه${user.is_active ? '' : ' — متوقف'}`;
+      text.textContent = `${user.full_name} — ${user.role} — ${user.phone} — محفظة ${Number(user.wallet_balance || 0).toFixed(2)} جنيه${user.is_active ? '' : ' — متوقف'}`;
       const btn = document.createElement('button');
       btn.className = 'btn-outline small';
       btn.textContent = user.is_active ? 'تعطيل' : 'تفعيل';
@@ -117,9 +119,9 @@ async function loadAdmin() {
     const supportBox = document.getElementById('adminSupport');
     if (supportBox) {
       supportBox.innerHTML = '';
-      if (!supportData.messages.length) supportBox.innerHTML = '<p class="muted">مفيش شكاوى مطابقة</p>';
+      if (!Array.isArray(supportData.messages) || !supportData.messages.length) supportBox.innerHTML = '<p class="muted">مفيش شكاوى مطابقة</p>';
       const SUPPORT_STATUS = { open: 'مفتوحة', in_progress: 'قيد المراجعة', resolved: 'اتحلت' };
-      supportData.messages.forEach((item) => {
+      (supportData.messages || []).forEach((item) => {
         const row = document.createElement('div'); row.className = 'admin-row admin-support-row';
         const text = document.createElement('div');
         const senderRole = item.user_role === 'driver' ? 'سائق' : item.user_role === 'admin' ? 'أدمن' : 'عميل';
@@ -156,8 +158,8 @@ async function loadAdmin() {
     loadAdminFeatures();
     loadAdminExtras();
     ridesBox.innerHTML = '';
-    if (!ridesData.rides.length) ridesBox.innerHTML = '<p class="muted">مفيش رحلات مطابقة</p>';
-    ridesData.rides.forEach((ride) => {
+    if (!Array.isArray(ridesData.rides) || !ridesData.rides.length) ridesBox.innerHTML = '<p class="muted">مفيش رحلات مطابقة</p>';
+    (ridesData.rides || []).forEach((ride) => {
       const row = document.createElement('div'); row.className = 'admin-row';
       const text = document.createElement('div');
       text.textContent = `#${ride.id} ${ride.rider_name} ← ${ride.driver_name || 'لسه مفيش سواق'} — ${ride.status} — ${ride.final_price ?? ride.price} جنيه — ${ride.payment_method === 'wallet' ? 'محفظة' : 'كاش'} — ${ride.pickup_label || 'الانطلاق'} إلى ${ride.dest_label || 'الوجهة'}`;
@@ -165,7 +167,7 @@ async function loadAdmin() {
     });
   } catch (err) {
     statsBox.innerHTML = '';
-    const p = document.createElement('p'); p.className = 'error'; p.textContent = err.message;
+    const p = document.createElement('p'); p.className = 'error'; p.textContent = err instanceof TypeError ? 'بيانات لوحة الإدارة مش كاملة دلوقتي، حاول تاني بعد لحظة.' : err.message;
     statsBox.appendChild(p);
   }
 }

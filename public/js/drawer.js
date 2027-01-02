@@ -97,6 +97,7 @@
     backdrop.hidden = false;
     requestAnimationFrame(() => backdrop.classList.add('show'));
     drawer.classList.add('open');
+    document.body.classList.add('sikka-drawer-open');
     drawer.setAttribute('aria-hidden', 'false');
     menuBtn?.setAttribute('aria-expanded', 'true');
     window.dispatchEvent(new CustomEvent('sikka:drawer-toggle', { detail: { open: true } }));
@@ -104,6 +105,7 @@
   }
   window.closeDrawer = function closeDrawer() {
     drawer.classList.remove('open');
+    document.body.classList.remove('sikka-drawer-open');
     drawer.setAttribute('aria-hidden', 'true');
     backdrop.classList.remove('show');
     menuBtn?.setAttribute('aria-expanded', 'false');
@@ -474,6 +476,7 @@
     form.vehicle_color.value = user.vehicle_color || '';
     form.plate_number.value = user.plate_number || '';
   }
+  window.loadSikkaSettings = loadSettings;
   document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.target;

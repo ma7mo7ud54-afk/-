@@ -49,6 +49,12 @@ let eventReconnectTimer = null;
 // ---------- التنقل بين الشاشات ----------
 let bottomNavWalletActive = false;
 function showScreen(id) {
+  // المحفظة مقفولة حاليًا (كاش بس): أي طريق يوصلها يرجع للرئيسية برسالة
+  // بدل شاشة فاضية لأن CSS بيخفي صفحة المحفظة بالكامل.
+  if (SIKKA_CASH_ONLY && id === 'walletPage') {
+    id = window.currentUser ? 'home' : 'landing';
+    setTimeout(showCashOnlySoon, 0);
+  }
   // أي تنقل فعلي ينهي حالة استعادة الجلسة ويخفي شاشة الانتظار
   document.documentElement.classList.remove('sikka-restoring');
   if (typeof window.hideSikkaSplash === 'function') window.hideSikkaSplash();
@@ -63,6 +69,9 @@ function showScreen(id) {
     next.classList.add('screen-enter');
   }
   window.scrollTo(0, 0);
+  // أي تنقل يقفل شيت «عايز تعمل إيه؟» عشان ما يفضلش فوق شاشة تانية
+  try { window.SikkaExpansion?.close?.(); } catch {}
+  if (id === 'settings') setTimeout(() => window.loadSikkaSettings?.(), 0);
   if (id !== 'home') bottomNavWalletActive = false;
   updateBottomNav(id);
   if (id === 'ride') setTimeout(initRideMap, 50);
@@ -848,10 +857,10 @@ document.getElementById('adminContactBubble')?.addEventListener('click', async (
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'js/rides.js?v=59', 'js/driver.js?v=59', 'js/admin.js?v=59', 'js/drawer.js?v=59',
-  'js/features.js?v=59', 'js/pwa.js?v=59', 'js/growth.js?v=59', 'js/expansion.js?v=59',
-  'js/home-dashboard.js?v=59', 'js/simple-ui.js?v=59', 'js/notification-sound.js?v=59',
+  'js/leaflet.js?v=60',
+  'js/rides.js?v=60', 'js/driver.js?v=60', 'js/admin.js?v=60', 'js/drawer.js?v=60',
+  'js/features.js?v=60', 'js/pwa.js?v=60', 'js/growth.js?v=60', 'js/expansion.js?v=60',
+  'js/home-dashboard.js?v=60', 'js/simple-ui.js?v=60', 'js/notification-sound.js?v=60',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

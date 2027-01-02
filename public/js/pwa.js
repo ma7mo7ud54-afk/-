@@ -499,9 +499,12 @@
   /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
      لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
      وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
+  var CURRENT_UPDATE_VERSION = 'v60';
+  var UPDATE_ATTEMPT_KEY = 'sikka_update_attempt';
   var updateRegistration = null;
   var waitingWorker = null;
   var updateBanner = null;
+  var updateBannerVersion = '';
   var updateRequested = false;
   var updateReloading = false;
   var lastUpdateCheck = 0;
@@ -514,6 +517,30 @@
       .filter(function (note) { return typeof note === 'string' && note.trim(); })
       .slice(0, 4)
       .map(function (note) { return note.replace(/\s+/g, ' ').trim().slice(0, 180); });
+  }
+
+  function readUpdateAttempt() {
+    try {
+      var parsed = JSON.parse(window.localStorage.getItem(UPDATE_ATTEMPT_KEY) || 'null');
+      return parsed && typeof parsed.version === 'string' ? parsed : null;
+    } catch (err) { return null; }
+  }
+
+  function rememberUpdateAttempt(version) {
+    if (!version) return;
+    try {
+      window.localStorage.setItem(UPDATE_ATTEMPT_KEY, JSON.stringify({
+        version: version,
+        at: Date.now(),
+      }));
+    } catch (err) { /* حماية إضافية فقط */ }
+  }
+
+  function clearUpdateAttempt(version) {
+    var attempt = readUpdateAttempt();
+    if (attempt && (!version || attempt.version === version)) {
+      try { window.localStorage.removeItem(UPDATE_ATTEMPT_KEY); } catch (err) {}
+    }
   }
 
   function requestUpdateInfo(worker) {
@@ -555,93 +582,111 @@
     });
   }
 
-  var updateAutoTimer = null;
-  var updateFallbackTimer = null;
+  var updateTimeoutTimer = null;
   var updatePollTimer = null;
 
   function clearUpdateTimers() {
-    if (updateAutoTimer) window.clearTimeout(updateAutoTimer);
-    if (updateFallbackTimer) window.clearTimeout(updateFallbackTimer);
+    if (updateTimeoutTimer) window.clearTimeout(updateTimeoutTimer);
     if (updatePollTimer) window.clearInterval(updatePollTimer);
-    updateAutoTimer = null;
-    updateFallbackTimer = null;
+    updateTimeoutTimer = null;
     updatePollTimer = null;
   }
 
   function removeUpdateBanner() {
-    if (updateAutoTimer) window.clearTimeout(updateAutoTimer);
-    updateAutoTimer = null;
+    clearUpdateTimers();
     if (updateBanner && updateBanner.parentNode) {
       updateBanner.parentNode.removeChild(updateBanner);
     }
     updateBanner = null;
+    updateBannerVersion = '';
     waitingWorker = null;
   }
 
   function reloadForUpdate() {
-    if (updateReloading) return;
+    if (updateReloading || window.__sikkaUpdateReloading) return;
     updateReloading = true;
+    window.__sikkaUpdateReloading = true;
+    // شيل البانر قبل إعادة التحميل عشان ما يرجعش يظهر/يومض بعدها.
+    if (updateBanner && updateBanner.parentNode) {
+      updateBanner.parentNode.removeChild(updateBanner);
+    }
+    updateBanner = null;
     clearUpdateTimers();
     window.location.reload();
   }
 
-  function setUpdateButtonBusy(busy) {
+  function setUpdateButtonBusy(busy, retry) {
     var button = updateBanner
       ? updateBanner.querySelector('.sikka-update-btn') : null;
     if (!button) return;
-    // الزر ما يتعطّلش أبدًا: التحديث التلقائي لو بدأ وعلّق، ضغطة
-    // المستخدم لازم تفضل شغالة وتفرض إعادة التحميل فورًا.
-    button.disabled = false;
-    button.removeAttribute('disabled');
+    // ضغطة واحدة بس أثناء التفعيل؛ ولو ما تمش في مهلة واضحة الزر
+    // يرجع لحالة إعادة محاولة صريحة بدل ما يفضل «جاري التحديث…».
+    button.disabled = Boolean(busy);
     button.setAttribute('aria-busy', busy ? 'true' : 'false');
-    button.textContent = busy ? 'جاري التحديث…' : 'حدّث الآن';
+    button.textContent = busy
+      ? 'جاري التحديث…'
+      : (retry ? 'حاول التحديث تاني' : 'حدّث الآن');
+    if (updateBanner) {
+      updateBanner.setAttribute('data-sikka-update', busy ? 'updating' : (retry ? 'retry' : 'ready'));
+    }
+  }
+
+  function failPlatformUpdate() {
+    if (updateReloading) return;
+    clearUpdateTimers();
+    updateRequested = false;
+    setUpdateButtonBusy(false, true);
   }
 
   function applyPlatformUpdate(manual) {
-    if (updateReloading) return;
-    // ضغطة يدوية أثناء محاولة تلقائية/سابقة = فرض التحديث دلوقتي،
-    // مش تجاهل الضغطة عشان updateRequested لسه true.
-    if (manual && updateRequested) {
-      reloadForUpdate();
-      return;
-    }
-    if (updateRequested) return;
+    // التحديث يدوي فقط من الزر: مفيش تفعيل/تحميل تلقائي يخلي الزر
+    // يعلّق أو يرجع لوحده. وأي ضغطة إضافية أثناء المحاولة تتجاهل.
+    if (!manual || updateReloading || updateRequested) return;
     updateRequested = true;
+    rememberUpdateAttempt(updateBannerVersion);
     setUpdateButtonBusy(true);
 
     var startedController = window.navigator.serviceWorker.controller;
-    // حتى لو controllerchange ما وصلش أو النسخة فضلت waiting، التنقل
-    // network-first فإعادة التحميل بتجيب أحدث نسخة من السيرفر فعليًا.
-    updateFallbackTimer = window.setTimeout(reloadForUpdate, manual ? 2500 : 4000);
+    var target = null;
+    var deadline = Date.now() + 3500;
+
+    function checkActivated() {
+      if (updateReloading) return true;
+      if (window.navigator.serviceWorker.controller !== startedController ||
+          (target && target.state === 'activated')) {
+        reloadForUpdate();
+        return true;
+      }
+      if (Date.now() >= deadline) {
+        failPlatformUpdate();
+        return true;
+      }
+      return false;
+    }
 
     function activateTarget(registration) {
       if (updateReloading) return;
       if (registration) updateRegistration = registration;
-      // ما نثقش في waitingWorker القديم: التفعيل التلقائي ممكن يكون
-      // فعّله أو استبدله بنسخة أحدث قبل ما المستخدم يدوس.
-      var target = registration &&
+      target = registration &&
         (registration.waiting || registration.installing) || waitingWorker;
-      if (!target || target.state === 'activated' || target.state === 'redundant') {
-        // النسخة الجديدة بقت فعالة أصلًا (أو القديمة اتلغت): الصفحة
-        // الحالية هي القديمة، فإعادة التحميل هي التحديث نفسه.
+      if (!target || target.state === 'activated') {
         reloadForUpdate();
+        return;
+      }
+      if (target.state === 'redundant') {
+        failPlatformUpdate();
         return;
       }
       waitingWorker = target;
       try {
         target.postMessage({ type: 'sikka:skip-waiting' });
       } catch (err) {
-        reloadForUpdate();
+        failPlatformUpdate();
         return;
       }
-      // لو controllerchange اتفوّت لأي سبب، نلاحظ تغيّر المتحكم أو
-      // تفعيل الهدف ونعيد التحميل من غير ما نستنى الـfallback.
-      updatePollTimer = window.setInterval(function () {
-        if (window.navigator.serviceWorker.controller !== startedController ||
-            target.state === 'activated') {
-          reloadForUpdate();
-        }
-      }, 250);
+      if (checkActivated()) return;
+      updatePollTimer = window.setInterval(checkActivated, 200);
+      updateTimeoutTimer = window.setTimeout(checkActivated, 3550);
     }
 
     var registrationPromise;
@@ -652,14 +697,7 @@
     } catch (err) {
       registrationPromise = Promise.reject(err);
     }
-    Promise.resolve(registrationPromise).then(activateTarget).catch(function () {
-      if (waitingWorker && waitingWorker.state !== 'activated' &&
-          waitingWorker.state !== 'redundant') {
-        try { waitingWorker.postMessage({ type: 'sikka:skip-waiting' }); } catch (err) { /* fallback */ }
-      } else if (manual) {
-        reloadForUpdate();
-      }
-    });
+    Promise.resolve(registrationPromise).then(activateTarget).catch(failPlatformUpdate);
   }
 
   function showUpdateBanner(worker) {
@@ -671,11 +709,26 @@
       if (waitingWorker !== worker) return;
       if (updateRegistration && updateRegistration.waiting &&
           updateRegistration.waiting !== worker) return;
+      // بعد إعادة التحميل للنسخة نفسها، أي waiting قديم/متبقٍ منها
+      // ما يرجّعش البانر. ولو جرّبنا الإصدار ده من قريب وما اتفعّلش،
+      // ما نعيدش التحميل/الظهور في حلقة؛ يظهر تاني بعد مهلة للتجربة.
+      if (info.version && info.version === CURRENT_UPDATE_VERSION) {
+        clearUpdateAttempt(info.version);
+        removeUpdateBanner();
+        return;
+      }
+      var attempt = readUpdateAttempt();
+      if (info.version && attempt && attempt.version === info.version &&
+          Date.now() - Number(attempt.at || 0) < 10 * 60 * 1000) {
+        removeUpdateBanner();
+        return;
+      }
       injectStyle();
       removeUpdateBanner();
       clearUpdateTimers();
       updateRequested = false;
       waitingWorker = worker;
+      updateBannerVersion = info.version || '';
 
       var banner = document.createElement('section');
       banner.className = 'sikka-update-banner';
@@ -720,12 +773,8 @@
       banner.appendChild(button);
       document.body.appendChild(banner);
       updateBanner = banner;
-      // التحديث ينزل على طول: البانر بيعلن عنه لحظة وبعدين النسخة
-      // الجديدة تتفعّل لوحدها، عشان العميل على الموبايل ما يفضلش
-      // على نسخة قديمة لو ما شافش الزر أو ما داسش عليه.
-      updateAutoTimer = window.setTimeout(function () {
-        if (waitingWorker === worker && !updateRequested) applyPlatformUpdate(false);
-      }, 1200);
+      // مفيش تفعيل تلقائي: البانر يستنى ضغطة «حدّث الآن» مرة واحدة،
+      // فلا الزر يبدأ تحميل لوحده ولا البانر يرجع في حلقة.
     });
   }
 

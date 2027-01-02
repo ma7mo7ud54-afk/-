@@ -520,6 +520,39 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 .track-pin-dest { background: #fff; border-color: #e8112d; }
 .track-pin-dest::after { background: #e8112d; }
 .track-pin-driver { background: linear-gradient(145deg, #123a7a, #0a1f3d); }
+/* خريطة الكابتن: مكانه -> العميل -> الوجهة بخطين واضحين */
+.driver-route-card { margin: 0 0 14px; padding: 14px; overflow: hidden; }
+.driver-route-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.driver-route-head h3 { margin: 2px 0 0; font-size: 19px; line-height: 1.45; }
+.driver-route-head .btn-outline { flex: none; min-height: 44px; }
+.driver-route-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 10px; font-weight: 800; font-size: 14px; }
+.driver-route-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.driver-route-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.driver-route-dot-driver { background: #123a7a; }
+.driver-route-dot-pickup { background: #e8112d; }
+.driver-route-dot-dest { background: #fff; border-color: #e8112d; }
+#driverRouteMap {
+  height: min(52dvh, 430px); min-height: 310px; width: 100%;
+  border-radius: 18px; border: 1px solid var(--beige-dark);
+  overflow: hidden; background: #eef3f0; touch-action: pan-x pan-y;
+}
+#driverRouteMap .leaflet-control-attribution { background: rgba(255,255,255,.85); color: #5f6368; }
+.driver-route-status { margin: 11px 0 0; font-weight: 800; line-height: 1.65; }
+.driver-route-legs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px; }
+.driver-route-legs p { margin: 0; padding: 10px; border-radius: 14px; background: #f7f2f4; line-height: 1.6; font-weight: 700; }
+.driver-route-label {
+  background: rgba(10,28,58,.94); color: #fff; border: 0; border-radius: 999px;
+  padding: 4px 9px; font: inherit; font-size: 13px; font-weight: 900;
+  box-shadow: 0 5px 16px rgba(0,0,0,.35); white-space: nowrap;
+}
+.driver-route-label::before { display: none; }
+@media (max-width: 420px) {
+  .driver-route-card { padding: 12px; }
+  #driverRouteMap { height: 48dvh; min-height: 300px; }
+  .driver-route-legs { grid-template-columns: 1fr; }
+  .driver-route-head h3 { font-size: 17px; }
+}
+
 /* المسار الأحمر واضح فوق الخريطة الفاتحة الأصلية */
 #ride .route-glow-line { filter: drop-shadow(0 1px 3px rgba(232,17,45,.45)); }
 #ride .route-main-line { filter: drop-shadow(0 1px 2px rgba(232,17,45,.4)); }
@@ -1596,3 +1629,11 @@ body[data-sikka-role="driver"] [data-role-only="rider"]{display:none!important}
 .ride-rating-submit{margin-top:10px}
 .ride-rating-stars button.is-selected{color:#f59e0b;border-color:#f59e0b}
 .ride-rating-shown-comment{margin-top:6px}
+
+/* مساحة أمان أخيرة للموبايل: فقاعة الأدمن والشريط السفلي ما يغطوش آخر أزرار/نص */
+@media (max-width: 767px) {
+  .app { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body.sikka-has-bottom-nav .app { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
+  .rider-sheet { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  #sideDrawer, .side-drawer, .drawer { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
+}

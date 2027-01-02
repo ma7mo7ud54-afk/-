@@ -181,6 +181,242 @@ function ensureDriverTracking() {
 }
 window.ensureDriverTracking = ensureDriverTracking;
 
+// ---------- خريطة الكابتن: مكانه -> العميل -> الوجهة ----------
+let driverRouteMap = null;
+let driverRouteLayer = null;
+let driverRouteRide = null;
+let driverRouteSeq = 0;
+let driverRouteTimer = null;
+let driverRouteLastPosKey = '';
+
+function driverRoutePoint(lat, lng) {
+  const point = { lat: Number(lat), lng: Number(lng) };
+  return Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
+    point.lat >= 21.99 && point.lat <= 31.67 && point.lng >= 24.70 && point.lng <= 36.90
+    ? point : null;
+}
+
+function currentDriverRoutePoint(ride) {
+  return driverRoutePoint(driverTrackingPos?.lat, driverTrackingPos?.lng) ||
+    driverRoutePoint(window.sikkaDriverTrackingPos?.lat, window.sikkaDriverTrackingPos?.lng) ||
+    driverRoutePoint(ride?.driver_lat, ride?.driver_lng);
+}
+
+function driverRoutePinIcon(kind) {
+  return L.divIcon({
+    className: 'track-pin-icon',
+    html: '<span class="track-pin track-pin-' + kind + '" aria-hidden="true"></span>',
+    iconSize: [34, 34],
+    iconAnchor: [17, 32],
+  });
+}
+
+function addDriverRouteMarker(point, kind, label, direction = 'top') {
+  return L.marker([point.lat, point.lng], { icon: driverRoutePinIcon(kind), keyboard: false })
+    .addTo(driverRouteLayer)
+    .bindTooltip(label, {
+      permanent: true,
+      direction,
+      offset: direction === 'left' ? [-18, -18] : direction === 'bottom' ? [0, 18] : [0, -34],
+      className: 'driver-route-label',
+    });
+}
+
+async function fetchDriverRouteLeg(from, to) {
+  const fallback = {
+    geometry: [[from.lat, from.lng], [to.lat, to.lng]],
+    distance_km: null,
+    duration_min: null,
+  };
+  try {
+    const data = await window.authFetch('/api/geo/route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pickup: from, dest: to }),
+    });
+    return Array.isArray(data.geometry) && data.geometry.length > 1 ? data : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function driverRouteLegText(label, route) {
+  if (!route || !Number.isFinite(Number(route.distance_km))) return label + ': الطريق باين على الخريطة';
+  const km = Number(route.distance_km).toFixed(1);
+  const mins = Number.isFinite(Number(route.duration_min))
+    ? ' — حوالي ' + Math.max(1, Math.round(Number(route.duration_min))) + ' دقيقة'
+    : '';
+  return label + ': ' + km + ' كم' + mins;
+}
+
+function stopDriverRoutePolling() {
+  if (driverRouteTimer) clearInterval(driverRouteTimer);
+  driverRouteTimer = null;
+}
+
+function hideDriverRouteMap() {
+  stopDriverRoutePolling();
+  driverRouteRide = null;
+  driverRouteSeq += 1;
+  const card = document.getElementById('driverRouteCard');
+  if (card) card.hidden = true;
+}
+
+async function renderDriverRouteMap(ride, options = {}) {
+  const card = document.getElementById('driverRouteCard');
+  const status = document.getElementById('driverRouteStatus');
+  const title = document.getElementById('driverRouteTitle');
+  const pickupLeg = document.getElementById('driverRoutePickupLeg');
+  const destLeg = document.getElementById('driverRouteDestLeg');
+  if (!card || !ride || !['accepted', 'arrived', 'started'].includes(ride.status)) {
+    hideDriverRouteMap();
+    return;
+  }
+  driverRouteRide = ride;
+  card.hidden = false;
+  if (title) {
+    title.textContent = ride.status === 'started'
+      ? 'الطريق للوجهة: ' + (ride.dest_label || 'الوجهة')
+      : 'من مكانك للعميل: ' + (ride.pickup_label || 'نقطة الانطلاق');
+  }
+  if (typeof L === 'undefined') {
+    if (status) status.textContent = 'الخريطة بتحمّل دلوقتي...';
+    const leaflet = await window.ensureSikkaLeaflet?.().catch(() => null);
+    if (!leaflet || driverRouteRide?.id !== ride.id) {
+      if (status) status.textContent = 'معرفناش نحمّل الخريطة، اتأكد من النت وافتح رحلاتي تاني.';
+      return;
+    }
+    return renderDriverRouteMap(ride, options);
+  }
+
+  const pickup = driverRoutePoint(ride.pickup_lat, ride.pickup_lng);
+  const dest = driverRoutePoint(ride.dest_lat, ride.dest_lng);
+  const current = currentDriverRoutePoint(ride);
+  if (!pickup || !dest) {
+    if (status) status.textContent = 'إحداثيات الرحلة مش متاحة على الخريطة دلوقتي.';
+    return;
+  }
+
+  if (!driverRouteMap) {
+    const mapOptions = window.SikkaEgyptMap?.options() || {
+      minZoom: 5,
+      maxBounds: [[21.99, 24.70], [31.67, 36.90]],
+      maxBoundsViscosity: 1.0,
+      worldCopyJump: false,
+    };
+    driverRouteMap = (window.SikkaEgyptMap?.restrict || ((m) => m))(
+      L.map('driverRouteMap', mapOptions).setView([pickup.lat, pickup.lng], 14)
+    );
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      minZoom: 5,
+      maxZoom: 19,
+      bounds: window.SikkaEgyptMap?.bounds || [[21.99, 24.70], [31.67, 36.90]],
+      attribution: '&copy; OpenStreetMap',
+    }).addTo(driverRouteMap);
+    driverRouteLayer = L.layerGroup().addTo(driverRouteMap);
+    window.driverRouteMap = driverRouteMap;
+  }
+
+  const seq = ++driverRouteSeq;
+  if (status) status.textContent = current
+    ? 'برسم الطريق من مكانك للعميل وبعدين للوجهة...'
+    : 'الطريق من العميل للوجهة باين. دوس «حدّد مكاني» عشان يظهر طريقك للعميل.';
+  const [toPickupRoute, toDestRoute, currentToDestRoute] = await Promise.all([
+    current && ride.status !== 'started' ? fetchDriverRouteLeg(current, pickup) : Promise.resolve(null),
+    fetchDriverRouteLeg(pickup, dest),
+    current && ride.status === 'started' ? fetchDriverRouteLeg(current, dest) : Promise.resolve(null),
+  ]);
+  if (seq !== driverRouteSeq || driverRouteRide?.id !== ride.id) return;
+
+  driverRouteLayer.clearLayers();
+  const boundsPoints = [[pickup.lat, pickup.lng], [dest.lat, dest.lng]];
+  if (current) boundsPoints.push([current.lat, current.lng]);
+
+  // العميل -> الوجهة: أحمر متقطع قبل بدء الرحلة عشان يبقى واضح إنه الجزء اللي جاي.
+  L.polyline(toDestRoute.geometry, {
+    color: '#e8112d',
+    weight: ride.status === 'started' ? 5 : 8,
+    opacity: ride.status === 'started' ? 0.45 : 0.95,
+    dashArray: ride.status === 'started' ? '2 10' : '10 8',
+    lineCap: 'round',
+    lineJoin: 'round',
+    interactive: false,
+  }).addTo(driverRouteLayer);
+
+  if (toPickupRoute) {
+    L.polyline(toPickupRoute.geometry, {
+      color: '#123a7a', weight: 6, opacity: 0.96,
+      lineCap: 'round', lineJoin: 'round', interactive: false,
+    }).addTo(driverRouteLayer);
+  }
+  if (currentToDestRoute) {
+    L.polyline(currentToDestRoute.geometry, {
+      color: '#e8112d', weight: 8, opacity: 0.98,
+      lineCap: 'round', lineJoin: 'round', interactive: false,
+    }).addTo(driverRouteLayer);
+  }
+
+  if (current) addDriverRouteMarker(current, 'driver', 'مكانك', 'left');
+  addDriverRouteMarker(pickup, 'pickup', 'العميل', 'bottom');
+  addDriverRouteMarker(dest, 'dest', 'الوجهة');
+
+  if (pickupLeg) {
+    pickupLeg.textContent = current
+      ? driverRouteLegText('لحد العميل', toPickupRoute || currentToDestRoute)
+      : 'لحد العميل: حدّد مكانك الأول';
+  }
+  if (destLeg) destLeg.textContent = driverRouteLegText('من العميل للوجهة', toDestRoute);
+  if (status) {
+    status.textContent = ride.status === 'started'
+      ? 'الخط الأحمر المتصل هو طريقك الحالي للوجهة.'
+      : current
+        ? 'الخط الكحلي لحد العميل، والأحمر المتقطع من العميل للوجهة.'
+        : 'دوس «حدّد مكاني» وشغّل التتبع عشان الخط الكحلي لحد العميل يظهر.';
+  }
+
+  requestAnimationFrame(() => {
+    if (!driverRouteMap) return;
+    driverRouteMap.invalidateSize({ animate: false });
+    if (options.fit !== false) {
+      driverRouteMap.fitBounds(boundsPoints, { padding: [44, 44], maxZoom: 16 });
+    }
+  });
+
+  stopDriverRoutePolling();
+  driverRouteLastPosKey = current ? current.lat.toFixed(4) + ',' + current.lng.toFixed(4) : '';
+  driverRouteTimer = setInterval(() => {
+    if (!document.getElementById('driverRides')?.classList.contains('active') ||
+        !driverRouteRide || !['accepted', 'arrived', 'started'].includes(driverRouteRide.status)) {
+      stopDriverRoutePolling();
+      return;
+    }
+    const next = currentDriverRoutePoint(driverRouteRide);
+    const key = next ? next.lat.toFixed(4) + ',' + next.lng.toFixed(4) : '';
+    if (key && key !== driverRouteLastPosKey) {
+      driverRouteLastPosKey = key;
+      renderDriverRouteMap(driverRouteRide, { fit: false });
+    }
+  }, 5000);
+}
+
+function openDriverRouteMap(ride) {
+  renderDriverRouteMap(ride, { fit: true }).then(() => {
+    document.getElementById('driverRouteCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+window.openDriverRouteMap = openDriverRouteMap;
+
+document.getElementById('driverRouteLocateBtn')?.addEventListener('click', async (event) => {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  btn.textContent = 'جاري تحديد مكانك...';
+  const ok = await ensureDriverTracking();
+  btn.disabled = false;
+  btn.textContent = 'حدّد مكاني';
+  if (ok && driverRouteRide) renderDriverRouteMap(driverRouteRide, { fit: true });
+});
+
+
 async function acceptRide(id, btn) {
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
@@ -240,10 +476,14 @@ async function loadDriverRides() {
     const av=document.getElementById('driverAvailStat'); if(av) av.textContent=data.rides.length;
     loadDriverEarnings(token);
     if (data.rides.length === 0) {
+      hideDriverRouteMap();
       list.innerHTML = '<p class="muted center">مفيش رحلات قبلتها لحد دلوقتي</p>';
       return;
     }
     data.rides.forEach((ride) => list.appendChild(buildDriverRideCard(ride)));
+    const activeRide = data.rides.find((ride) => ['accepted', 'arrived', 'started'].includes(ride.status));
+    if (activeRide) renderDriverRouteMap(activeRide, { fit: driverRouteRide?.id !== activeRide.id });
+    else hideDriverRouteMap();
   } catch (err) {
     list.innerHTML = '';
     const p = document.createElement('p');
@@ -276,6 +516,13 @@ function buildDriverRideCard(ride) {
   card.appendChild(meta);
 
   if (['accepted','arrived','started'].includes(ride.status)) {
+    const mapBtn = document.createElement('button');
+    mapBtn.className = 'btn-outline full driver-route-open-btn';
+    mapBtn.type = 'button';
+    mapBtn.style.marginTop = '10px';
+    mapBtn.textContent = '🗺️ الخريطة والطريق للعميل والوجهة';
+    mapBtn.addEventListener('click', () => openDriverRouteMap(ride));
+    card.appendChild(mapBtn);
     // مشاركة الموقع اللحظية تلقائية من features.js مع إيقاف/استئناف،
     // فلا نضيف watchPosition ثانيًا هنا حتى لا يتضاعف الإرسال.
     if (ride.status === 'accepted') {

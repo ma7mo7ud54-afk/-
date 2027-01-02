@@ -149,7 +149,12 @@ function buildOffersBlock(ride) {
     text.appendChild(ratingLine);
     const btn = document.createElement('button'); btn.className = 'btn-primary small'; btn.textContent = 'قبول العرض';
     btn.addEventListener('click', () => { if (confirm(`هتقبل عرض ${offer.driver_name} بسعر ${offer.price} جنيه وتثبت المشوار. أكمل؟`)) acceptOffer(ride.id, offer.id, btn); });
-    if (offer.driver_verified) text.textContent += ' ✓ موثّق';
+    if (offer.driver_verified) {
+      const verified = document.createElement('span');
+      verified.className = 'offer-driver-verified';
+      verified.textContent = ' ✓ موثّق';
+      text.appendChild(verified);
+    }
     row.append(text, btn); wrap.appendChild(row);
   });
   return wrap;
@@ -170,6 +175,7 @@ let trackTimer = null;
 let trackFitted = false;
 let trackMapSizeTimers = [];
 let trackMapResizeObserver = null;
+let trackRouteCache = { key: '', toPickup: null, toDest: null };
 
 function refreshTrackMapSize() {
   if (!trackMap) return;
@@ -201,12 +207,25 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function openTrack(ride) {
+  const rideId = typeof ride === 'object' && ride ? ride.id : ride;
+  const center = typeof ride === 'object' && ride && Number.isFinite(Number(ride.pickup_lat))
+    ? [Number(ride.pickup_lat), Number(ride.pickup_lng)] : [27.1809, 31.1837];
   showScreen('track');
   trackFitted = false;
+  const info = document.getElementById('trackInfo');
+  if (info) info.textContent = 'جاري تحميل مكان السواق والطريق...';
 
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (typeof L === 'undefined') {
+      const leaflet = await window.ensureSikkaLeaflet?.().catch(() => null);
+      if (!leaflet) {
+        const info = document.getElementById('trackInfo');
+        if (info) info.textContent = 'معرفناش نحمّل الخريطة، اتأكد من النت وحاول تاني.';
+        return;
+      }
+    }
     if (!trackMap) {
-      trackMap = (window.SikkaEgyptMap?.restrict || ((m) => m))(L.map('trackMap', window.SikkaEgyptMap?.options() || { minZoom: 5, maxBounds: [[21.99, 24.70], [31.67, 36.90]], maxBoundsViscosity: 1.0, worldCopyJump: false }).setView([ride.pickup_lat, ride.pickup_lng], 14));
+      trackMap = (window.SikkaEgyptMap?.restrict || ((m) => m))(L.map('trackMap', window.SikkaEgyptMap?.options() || { minZoom: 5, maxBounds: [[21.99, 24.70], [31.67, 36.90]], maxBoundsViscosity: 1.0, worldCopyJump: false }).setView(center, 14));
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         minZoom: 5,
         maxZoom: 19,
@@ -218,7 +237,7 @@ function openTrack(ride) {
     }
     observeTrackMapSize();
     refreshTrackMapSize();
-    startTracking(ride.id);
+    startTracking(rideId);
   }, 50);
 }
 
@@ -272,13 +291,48 @@ async function fetchTrack(rideId) {
     const dest = [data.dest.lat, data.dest.lng];
     const points = [pickup, dest];
 
-    L.marker(pickup, { icon: trackPinIcon('pickup') }).addTo(trackLayer).bindPopup('نقطة الانطلاق');
+    const pickupPoint = { lat: pickup[0], lng: pickup[1] };
+    const destPoint = { lat: dest[0], lng: dest[1] };
+    const driverPoint = data.driver ? { lat: data.driver.lat, lng: data.driver.lng } : null;
+    const routeKey = [rideId, data.status, driverPoint ? driverPoint.lat.toFixed(3) + ',' + driverPoint.lng.toFixed(3) : 'none'].join(':');
+    if (trackRouteCache.key !== routeKey) {
+      const fetchLeg = async (from, to) => {
+        try {
+          const route = await window.authFetch('/api/geo/route', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pickup: from, dest: to }),
+          });
+          return Array.isArray(route.geometry) && route.geometry.length > 1
+            ? route.geometry : [[from.lat, from.lng], [to.lat, to.lng]];
+        } catch { return [[from.lat, from.lng], [to.lat, to.lng]]; }
+      };
+      const [toPickup, toDest] = await Promise.all([
+        driverPoint && data.status !== 'started' ? fetchLeg(driverPoint, pickupPoint) : Promise.resolve(null),
+        fetchLeg(data.status === 'started' && driverPoint ? driverPoint : pickupPoint, destPoint),
+      ]);
+      trackRouteCache = { key: routeKey, toPickup, toDest };
+    }
+    if (trackRouteCache.toDest) {
+      L.polyline(trackRouteCache.toDest, {
+        color: '#e8112d', weight: 8, opacity: .95,
+        dashArray: data.status === 'started' ? null : '10 8',
+        lineCap: 'round', lineJoin: 'round', interactive: false,
+      }).addTo(trackLayer);
+    }
+    if (trackRouteCache.toPickup) {
+      L.polyline(trackRouteCache.toPickup, {
+        color: '#123a7a', weight: 6, opacity: .96,
+        lineCap: 'round', lineJoin: 'round', interactive: false,
+      }).addTo(trackLayer);
+    }
+    L.marker(pickup, { icon: trackPinIcon('pickup') }).addTo(trackLayer).bindPopup('العميل');
     L.marker(dest, { icon: trackPinIcon('dest') }).addTo(trackLayer).bindPopup('الوجهة');
 
     if (data.driver) {
       const driverPos = [data.driver.lat, data.driver.lng];
       points.push(driverPos);
-      L.marker(driverPos, { icon: trackPinIcon('driver') }).addTo(trackLayer).bindPopup('السواق 🚕');
+      L.marker(driverPos, { icon: trackPinIcon('driver') }).addTo(trackLayer).bindPopup('مكان السواق');
 
       if (data.location_at) {
         const t = new Date(data.location_at);

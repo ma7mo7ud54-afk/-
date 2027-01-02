@@ -2162,12 +2162,13 @@
     if (submit) submit.disabled = true;
     for (let rating = 1; rating <= 5; rating += 1) {
       const star = button('★', 'feat-star', async (event) => {
+        const clickedStar = event.currentTarget;
         const allStars = $all('.feat-star', stars);
         if (role === 'rider') {
           selectedRating = rating;
           allStars.forEach((item, index) => item.classList.toggle('is-selected', index < rating));
           if (submit) submit.disabled = false;
-          event.currentTarget.blur();
+          clickedStar?.blur?.();
           return;
         }
         allStars.forEach((item) => { item.disabled = true; });
@@ -2182,7 +2183,7 @@
           allStars.forEach((item) => { item.disabled = false; });
           toast(friendlyError(error, 'معرفناش نسجل التقييم.'));
         }
-        event.currentTarget.blur();
+        clickedStar?.blur?.();
       });
       star.setAttribute('aria-label', rating + ' من 5');
       stars.appendChild(star);
