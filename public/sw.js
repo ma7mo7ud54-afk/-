@@ -7,13 +7,14 @@
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v60';
+var CACHE_VERSION = 'v61';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'أيقونات جديدة: التقييمات والشكاوى في حسابي، ونفس رسمة السيدان لزر «بين المدن».',
   'إصلاح زر التحديثات: ما بقاش يعلّق في التحميل أو يرجع لوحده، والتحديث يتم مرة واحدة بضغطة «حدّث الآن».',
   'خريطة جديدة للكابتن: طريق واضح من مكانه للعميل وبعدين للوجهة.',
   'فحص وإصلاح شامل لنسخة الموبايل: الخريطة بقت محلية أسرع، ومفيش أزرار أو محتوى بيتغطى تحت.',
@@ -35,13 +36,13 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=60',
-  '/js/app.js?v=60',
-  '/js/leaflet.js?v=60',
-  '/js/session-bootstrap.js?v=60',
-  '/js/pwa.js?v=60',
-  '/js/notification-sound.js?v=60',
-  '/js/landing-sounds.js?v=60',
+  '/css/bundle.css?v=61',
+  '/js/app.js?v=61',
+  '/js/leaflet.js?v=61',
+  '/js/session-bootstrap.js?v=61',
+  '/js/pwa.js?v=61',
+  '/js/notification-sound.js?v=61',
+  '/js/landing-sounds.js?v=61',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];

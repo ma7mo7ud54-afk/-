@@ -4161,6 +4161,8 @@ img.exp-share-icon.whatsapp-share-icon { width: 24px; height: 24px; object-fit: 
 .acct-plate-photo small{font-weight:400;opacity:.75}
 
 /* تقييمات الركاب في حساب السائق + قسم الشكاوى في حسابي */
+.acct-card-title{display:flex;align-items:center;gap:10px}
+.acct-card-icon{width:44px;height:44px;object-fit:contain;flex:0 0 auto}
 .acct-driver-rating-summary{display:flex;align-items:center;gap:14px;margin:10px 0 14px}
 .acct-driver-rating-score{font-size:42px;line-height:1;font-weight:900;color:#ffb020}
 .acct-driver-rating-stars{font-size:24px;letter-spacing:2px;color:#ffb020}
