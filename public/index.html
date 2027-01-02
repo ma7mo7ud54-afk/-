@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=99" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=99" />
+  <link rel="preload" as="style" href="css/bundle.css?v=100" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=100" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=99" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=100" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=99"></script>
+  <script src="js/session-bootstrap.js?v=100"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -927,8 +927,8 @@
         <label>رقم الموبايل<input name="phone" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" /></label>
         <p class="error" id="emergencyError"></p>
         <button type="submit" class="btn-primary full">حفظ جهة الطوارئ</button>
-        <a class="btn-outline full center-link" id="emergencyCallBtn" href="#" hidden>اتصال بجهة الطوارئ</a>
       </form>
+      <a class="btn-outline full center-link" id="emergencyCallBtn" href="#" hidden style="margin-top:14px;">اتصال بجهة الطوارئ</a>
       <div class="card" style="margin-top:14px;">
         <h2>طوارئ</h2>
         <div class="chip-row">
@@ -1086,9 +1086,9 @@
       <button type="button" id="accountLockLogoutBtn" class="btn-outline full">الخروج من المنصة</button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=99"></script>
-  <script defer src="js/success-check.js?v=99"></script>
-  <script defer src="js/notification-sound.js?v=99"></script>
-  <script defer src="js/app.js?v=99"></script>
+  <script defer src="js/pwa.js?v=100"></script>
+  <script defer src="js/success-check.js?v=100"></script>
+  <script defer src="js/notification-sound.js?v=100"></script>
+  <script defer src="js/app.js?v=100"></script>
 </body>
 </html>

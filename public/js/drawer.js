@@ -18,6 +18,43 @@
   let savedCoords = null;
   let activeShareRideId = null;
 
+  /* أي كارت ملء بيانات: بعد ما البيانات تتملّي وتتحفظ الكارت يختفي،
+     ويظهر زر «تغيير البيانات» (أو إضافة/جديد حسب الكارت) يفتحه تاني
+     بس لما المستخدم يدوسه بنفسه. */
+  function setDataCardFilled(form, filled, buttonText) {
+    if (!form) return;
+    let btn = document.getElementById(form.id + 'ChangeBtn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = form.id + 'ChangeBtn';
+      btn.type = 'button';
+      btn.className = 'btn-outline full';
+      btn.style.marginTop = '14px';
+      btn.addEventListener('click', () => {
+        form.dataset.dataCardEditing = '1';
+        form.hidden = false;
+        btn.hidden = true;
+        form.querySelector('input, select, textarea')?.focus();
+      });
+      form.before(btn);
+    }
+    btn.textContent = buttonText || 'تغيير البيانات';
+    if (filled && form.dataset.dataCardEditing === '1' && !form.dataset.dataCardForceHide) {
+      form.hidden = false;
+      btn.hidden = true;
+      return;
+    }
+    delete form.dataset.dataCardForceHide;
+    if (filled) delete form.dataset.dataCardEditing;
+    form.hidden = Boolean(filled);
+    btn.hidden = !filled;
+  }
+  function hideFilledDataCard(form, buttonText) {
+    if (!form) return;
+    form.dataset.dataCardForceHide = '1';
+    setDataCardFilled(form, true, buttonText);
+  }
+
   function escDate(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('ar-EG');
@@ -179,6 +216,8 @@
     try {
       const data = await authFetch('/api/account/saved-places');
       list.innerHTML = '';
+      setDataCardFilled(document.getElementById('savedPlaceForm'),
+        data.places.length > 0, 'إضافة مكان تاني');
       if (!data.places.length) {
         list.innerHTML = '<p class="muted center">مفيش أماكن محفوظة لحد دلوقتي</p>';
         return;
@@ -262,6 +301,7 @@
         });
         form.reset(); savedCoords = null;
         document.getElementById('savedPlaceCoords').textContent = 'اختار مصدر الإحداثيات من الخريطة:';
+        hideFilledDataCard(form, 'إضافة مكان تاني');
         showToast('تم حفظ المكان');
         loadSavedPlaces();
       } catch (err) { errorEl.textContent = err.message; }
@@ -340,6 +380,9 @@
       form.name.value = user.emergency_contact_name || '';
       form.phone.value = user.emergency_contact_phone || '';
       updateEmergencyCall(user.emergency_contact_phone);
+      setDataCardFilled(form,
+        Boolean(user.emergency_contact_name && user.emergency_contact_phone),
+        'تغيير البيانات');
     }
     try {
       const data = await authFetch('/api/account/history');
@@ -376,6 +419,11 @@
       });
       window.currentUser = data.user;
       updateEmergencyCall(data.user.emergency_contact_phone);
+      if (data.user.emergency_contact_name && data.user.emergency_contact_phone) {
+        hideFilledDataCard(form, 'تغيير البيانات');
+      } else {
+        setDataCardFilled(form, false, 'تغيير البيانات');
+      }
       showToast('تم حفظ جهة الطوارئ');
     } catch (err) { errorEl.textContent = err.message; }
   });
@@ -420,6 +468,10 @@
     form.vehicle_model.value = user.vehicle_model || '';
     form.vehicle_color.value = user.vehicle_color || '';
     form.plate_number.value = user.plate_number || '';
+    setDataCardFilled(form, Boolean(user.full_name &&
+      (user.role !== 'driver' ||
+        (user.vehicle_model && user.vehicle_color && user.plate_number))),
+      'تغيير البيانات');
   }
   window.loadSikkaSettings = loadSettings;
   document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
@@ -441,6 +493,7 @@
       });
       window.currentUser = data.user;
       infoEl.textContent = 'تم حفظ الإعدادات ✓';
+      hideFilledDataCard(form, 'تغيير البيانات');
       window.refreshDrawerProfile();
     } catch (err) { errorEl.textContent = err.message; }
   });
@@ -465,6 +518,7 @@
       });
       form.reset();
       infoEl.textContent = data.message + ' ✓';
+      hideFilledDataCard(form, 'تغيير كلمة المرور');
     } catch (err) { errorEl.textContent = err.message; }
   });
   document.getElementById('settingsLogoutBtn')?.addEventListener('click', () => logout());
@@ -476,6 +530,8 @@
     try {
       const data = await authFetch('/api/account/support');
       list.innerHTML = '';
+      setDataCardFilled(document.getElementById('supportForm'),
+        data.messages.length > 0, 'شكوى جديدة');
       if (!data.messages.length) {
         list.innerHTML = '<p class="muted center">مفيش شكاوى لحد دلوقتي</p>';
         return;
@@ -522,6 +578,7 @@
         });
         form.message.value = '';
         infoEl.textContent = data.info;
+        hideFilledDataCard(form, 'شكوى جديدة');
         loadSupport();
       } catch (err) { errorEl.textContent = err.message; }
     });

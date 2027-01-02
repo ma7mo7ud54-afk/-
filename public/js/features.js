@@ -343,6 +343,21 @@
     demand: ['featDemandDetails', 'featVerificationDetails'],
   };
 
+  /* قاعدة كروت ملء البيانات: الكارت يفضل ظاهر لحد ما البيانات تتملّي،
+     ولو مطلوب تأكيد/توثيق يفضل لحد التأكيد وبعدها يختفي. التعديل بعد
+     كده من زر «تغيير البيانات» في كارت الحساب بس. */
+  let verificationEditRequested = false;
+  function syncVerificationCardVisibility(statusOverride) {
+    const details = document.getElementById('featVerificationDetails');
+    if (!details) return;
+    const user = window.currentUser || {};
+    const status = statusOverride || accountState.verificationStatus ||
+      user.driver_verification_status;
+    const confirmed = status === 'verified';
+    details.hidden = user.role !== 'driver' || (confirmed && !verificationEditRequested);
+    if (details.hidden) details.open = false;
+  }
+
   function buildHub() {
     if (document.getElementById('featuresHub')) return document.getElementById('featuresHub');
 
@@ -519,8 +534,7 @@
     const user = window.currentUser || {};
     const isDriver = user.role === 'driver' || user.role === 'admin';
     $all('[data-driver-only]', hub).forEach((node) => { node.hidden = !isDriver; });
-    const verification = document.getElementById('featVerificationDetails');
-    if (verification) verification.hidden = !isDriver;
+    syncVerificationCardVisibility();
     const demand = document.getElementById('featDemandDetails');
     if (demand) demand.hidden = !isDriver;
     $all('details.feat-details', hub).forEach((details) => {
@@ -830,6 +844,13 @@
     if (!box) return;
     const root = data && (data.verification || data.driver_verification || data.data) || data || {};
     const status = firstValue(root, ['status', 'verification_status', 'state']);
+    if (status) {
+      accountState.verificationStatus = status;
+      if (window.currentUser) window.currentUser.driver_verification_status = status;
+      if (status === 'verified' && !verificationEditRequested) {
+        syncVerificationCardVisibility(status);
+      }
+    }
     const wrap = el('div', 'feat-stack');
     if (status) {
       const row = el('div', 'feat-row-between');
@@ -859,6 +880,7 @@
     setValue('featVerifyVehicleColor', firstValue(root, ['vehicle_color']) || user.vehicle_color);
     setValue('featVerifyPlate', firstValue(root, ['plate_number']) || user.plate_number);
     setValue('featVerifyExperience', firstValue(root, ['years_experience', 'experience_years']));
+    syncVerificationCardVisibility(status);
   }
 
   async function submitVerification(event) {
@@ -895,7 +917,10 @@
     await withBusy(submit, async () => {
       try {
         const data = await api('/api/features/driver-verification', { method: 'POST', body: payload });
-        toast('بيانات التوثيق اتبعتت للمراجعة.');
+        verificationEditRequested = false;
+        accountState.verificationStatus = 'pending';
+        if (window.currentUser) window.currentUser.driver_verification_status = 'pending';
+        toast('بيانات التوثيق اتبعتت للمراجعة، والكارت هيختفي بعد تأكيد التوثيق.');
         if (data && Object.keys(data).length) renderVerification(data);
         else await loadVerification();
       } catch (error) {
@@ -2687,12 +2712,12 @@
   function homeProfileMissing(user) {
     const missing = [];
     if (!user.full_name) missing.push('الاسم');
-    if (!accountState.avatar) missing.push('الصورة الشخصية');
+    if (!(accountState.avatar || user.avatar_data_url)) missing.push('الصورة الشخصية');
     if (!(accountState.city || user.city)) missing.push('المدينة');
     if (!user.emergency_contact_name || !user.emergency_contact_phone) missing.push('جهة الطوارئ');
     if (user.role === 'driver') {
       if (!user.has_national_id) missing.push('الرقم القومي الكامل (14 رقم)');
-      if (!accountState.driverTypes.length) missing.push('طريقة الكسب');
+      if (!(accountState.driverTypes.length || (Array.isArray(user.driver_types) && user.driver_types.length))) missing.push('طريقة الكسب');
       if (!user.vehicle_model || !user.vehicle_color || !user.plate_number) missing.push('بيانات العربية');
       if (!user.has_plate_photo) missing.push('صورة اللوحة');
       if (!user.has_driving_license_photo) missing.push('صورة رخصة القيادة');
@@ -2708,11 +2733,12 @@
     const user = accountState.user || window.currentUser || {};
     const isDriver = user.role === 'driver';
     const signature = [user.id, user.role, user.is_driver, user.full_name,
-      accountState.city || user.city, accountState.avatar ? 'avatar' : '',
+      accountState.city || user.city, (accountState.avatar || user.avatar_data_url) ? 'avatar' : '',
       user.emergency_contact_name, user.emergency_contact_phone,
       accountState.driverTypes.join(','), user.vehicle_model, user.vehicle_color,
       user.plate_number, user.has_plate_photo, user.has_driving_license_photo,
       user.vehicle_confirmed, user.has_national_id, user.national_id_last4,
+      accountState.verificationStatus || user.driver_verification_status,
       user.cancellation_warning_count].join(':');
     if (!force && signature === homeProfileSignature && slot.children.length) return;
     // ما نعيدش بناء الفورم وهو بيكتب فيه إلا لو البيانات اتغيرت فعلًا.
@@ -2721,8 +2747,40 @@
     homeProfileSignature = signature;
     const missing = homeProfileMissing(user);
     const complete = missing.length === 0;
+    if (complete) {
+      /* البيانات كاملة ومؤكدة: الكارت يختفي خالص من الرئيسية،
+         والتغيير من زر «تغيير البيانات» في كارت الحساب. */
+      slot.replaceChildren();
+      const identity = String(user.id || '') + ':' + (user.role || '');
+      if (identity !== homeProfileLoadedFor) {
+        homeProfileLoadedFor = identity;
+        loadAccountProfile();
+      }
+      return;
+    }
     const cityOptions = EGYPT_CITIES.map((city) =>
       `<option value="${city}"${city === (accountState.city || user.city) ? ' selected' : ''}>${city}</option>`).join('');
+    const verificationStatus = accountState.verificationStatus ||
+      user.driver_verification_status;
+    const verificationFields = verificationStatus === 'verified' ? '' : `
+            <details class="home-profile-verify">
+              <summary>بيانات توثيق السائق</summary>
+              <div class="feat-form">
+                <label>رقم رخصة القيادة
+                  <input id="homeLicenseNumber" type="text" maxlength="40" autocomplete="off" placeholder="رقم الرخصة">
+                </label>
+                <label>تاريخ انتهاء الرخصة
+                  <input id="homeLicenseExpiry" type="date">
+                </label>
+                <label>سنوات الخبرة
+                  <input id="homeVerifyExperience" type="number" min="0" max="70" step="1" inputmode="numeric" placeholder="مثال: 5">
+                </label>
+                <label class="feat-span-2">ملاحظات للمراجعة (اختياري)
+                  <textarea id="homeVerifyNotes" rows="2" maxlength="500" placeholder="معلومة وصفية تساعد المراجعة، من غير صور أو أرقام مستندات كاملة"></textarea>
+                </label>
+                <button class="feat-btn" type="button" id="homeVerifySubmit">إرسال بيانات التوثيق</button>
+              </div>
+            </details>`;
     const driverFields = `
           <div class="feat-span-2 acct-vehicle">
             <h4>بيانات السائق والعربية</h4>
@@ -2763,34 +2821,15 @@
                 <small id="homeLicenseStatus">${user.has_driving_license_photo ? 'صورة رخصة القيادة محفوظة في حسابك، تقدر تستبدلها من تغيير البيانات.' : 'لازم تصوّر رخصة القيادة واضحة، ومن غيرها بياناتك مش كاملة ومش هتقدر تقبل طلبات.'}</small>
               </div>
             </div>
-            <details class="home-profile-verify">
-              <summary>بيانات توثيق السائق</summary>
-              <div class="feat-form">
-                <label>رقم رخصة القيادة
-                  <input id="homeLicenseNumber" type="text" maxlength="40" autocomplete="off" placeholder="رقم الرخصة">
-                </label>
-                <label>تاريخ انتهاء الرخصة
-                  <input id="homeLicenseExpiry" type="date">
-                </label>
-                <label>سنوات الخبرة
-                  <input id="homeVerifyExperience" type="number" min="0" max="70" step="1" inputmode="numeric" placeholder="مثال: 5">
-                </label>
-                <label class="feat-span-2">ملاحظات للمراجعة (اختياري)
-                  <textarea id="homeVerifyNotes" rows="2" maxlength="500" placeholder="معلومة وصفية تساعد المراجعة، من غير صور أو أرقام مستندات كاملة"></textarea>
-                </label>
-                <button class="feat-btn" type="button" id="homeVerifySubmit">إرسال بيانات التوثيق</button>
-              </div>
-            </details>
+            ${verificationFields}
           </div>`;
     slot.innerHTML = `
-      <details class="home-card home-card-wide home-profile-card sikka-data-card" id="homeProfileCard"${complete ? '' : ' open'}>
+      <details class="home-card home-card-wide home-profile-card sikka-data-card" id="homeProfileCard" open>
         <summary>
           <span>
             <small class="home-kicker">${isDriver ? 'بيانات السائق' : 'بيانات الراكب'}</small>
-            <strong>${complete ? 'بياناتك كاملة ومحفوظة في حسابي' : 'كمّل بياناتك من هنا'}</strong>
-            <small>${complete
-              ? 'كل بياناتك محفوظة في قسم حسابي، والتغيير من زر «تغيير البيانات» هناك.'
-              : 'ناقص: ' + missing.join('، ') + '. املأها هنا وهتتحفظ في حسابي، ومش هتقدر تطلب أو تقبل طلب غير لما تكمل كل بياناتك.'}</small>
+            <strong>كمّل بياناتك من هنا</strong>
+            <small>${'ناقص: ' + missing.join('، ') + '. املأها هنا وهتتحفظ في حسابي، والكارت هيختفي بعد اكتمالها وتأكيدها لو مطلوب تأكيد، ومش هتقدر تطلب أو تقبل طلب غير لما تكمل كل بياناتك.'}</small>
           </span>
         </summary>
         <form class="feat-form home-profile-form" id="homeProfileForm">
@@ -2920,7 +2959,10 @@
     await withBusy(event.currentTarget, async () => {
       try {
         await api('/api/features/driver-verification', { method: 'POST', body: payload });
-        setAcctMsg('homeProfileMsg', 'بيانات التوثيق اتبعتت للمراجعة واتحفظت في حسابك.', false);
+        accountState.verificationStatus = 'pending';
+        if (window.currentUser) window.currentUser.driver_verification_status = 'pending';
+        syncVerificationCardVisibility('pending');
+        setAcctMsg('homeProfileMsg', 'بيانات التوثيق اتبعتت للمراجعة واتحفظت في حسابك، وكارت التوثيق هيختفي بعد تأكيده.', false);
         toast('بيانات التوثيق اتبعتت للمراجعة.');
       } catch (error) {
         setAcctMsg('homeProfileMsg', friendlyError(error, 'معرفناش نبعت بيانات التوثيق.'), true);
@@ -3357,6 +3399,10 @@
       pageEl.classList.toggle('acct-editing', editing);
       acct('acctChangeDataBtn').setAttribute('aria-expanded', String(editing));
       acct('acctChangeDataBtn').textContent = editing ? 'إخفاء تغيير البيانات' : 'تغيير البيانات';
+      if (!editing) {
+        verificationEditRequested = false;
+        syncVerificationCardVisibility();
+      }
       syncAcctEditVisibility();
       if (editing) {
         const first = pageEl.querySelector('[data-acct-edit="1"]');
@@ -3390,9 +3436,11 @@
 
     acct('acctSaveTypes').addEventListener('click', saveDriverTypes);
     acct('acctVerifyLink').addEventListener('click', () => {
+      verificationEditRequested = true;
       openHub('safety');
+      syncVerificationCardVisibility();
       const details = document.getElementById('featVerificationDetails');
-      if (details) {
+      if (details && !details.hidden) {
         details.open = true;
         setTimeout(() => details.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
       }
@@ -3685,7 +3733,27 @@
     }
     renderSavedAccountData(user);
     syncAcctEditVisibility();
+    syncVerificationCardVisibility();
     buildHomeProfileData(false);
+  }
+
+  function closeAccountEditing(scrollToSaved) {
+    const page = acct('accountPage');
+    if (!page) return;
+    page.classList.remove('acct-editing');
+    const btn = acct('acctChangeDataBtn');
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = 'تغيير البيانات';
+    }
+    verificationEditRequested = false;
+    syncVerificationCardVisibility();
+    syncAcctEditVisibility();
+    if (scrollToSaved) {
+      const saved = acct('acctSavedDataCard');
+      const wrapper = saved && (saved.closest('details.acct-simple-section') || saved);
+      if (wrapper) wrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   function syncAcctEditVisibility() {
@@ -3856,6 +3924,7 @@
         }
         renderAccountPage();
         updateDrawerAvatar();
+        closeAccountEditing(false);
         toast('صورتك اتحدّثت، كده السائقين هيشوفوك أوضح.');
       } catch (error) {
         toast(friendlyError(error, 'معرفناش نرفع الصورة، جرّب صورة تانية.'));
@@ -3901,6 +3970,7 @@
           acct('acctActivation').scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else {
           setAcctMsg('acctTypesMsg', 'اتحفظت طريقة كسبك بنجاح.', false);
+          closeAccountEditing(true);
           toast('اتحفظت طريقة كسبك.');
         }
       } catch (error) {
@@ -3948,6 +4018,7 @@
         acct('acctCityCurrent').textContent = accountState.city;
         acct('acctCityPicker').hidden = true;
         renderAccountPage();
+        closeAccountEditing(true);
         setAcctMsg('acctCityMsg', 'مدينتك بقت ' + accountState.city + '.', false);
         toast('اتحدّثت مدينتك إلى ' + accountState.city + '.');
       } catch (error) {
@@ -4080,6 +4151,7 @@
         mergeAccountUser(data.user);
         if (typeof window.refreshDriverVehicleCard === 'function') window.refreshDriverVehicleCard();
         setAcctMsg('acctSettingsMsg', 'بياناتك اتحفظت بنجاح.', false);
+        closeAccountEditing(true);
         toast('بياناتك اتحفظت.');
         callGlobal('refreshDrawerProfile');
         setTimeout(updateDrawerAvatar, 350);
@@ -4109,6 +4181,7 @@
           body: { name, phone },
         });
         mergeAccountUser(data.user);
+        if (name && phone) closeAccountEditing(true);
         setAcctMsg('acctEmergencyMsg', name ? 'جهة الطوارئ اتحفظت.' : 'جهة الطوارئ اتحذفت.', false);
         toast(name ? 'جهة الطوارئ اتحفظت.' : 'جهة الطوارئ اتحذفت.');
       } catch (error) {
@@ -4193,6 +4266,7 @@
         acct('acctNewEmail').value = '';
         acct('acctEmailCode').value = '';
         acct('acctEmailCodeForm').hidden = true;
+        closeAccountEditing(true);
         setAcctMsg('acctEmailMsg', serverMessage(data, 'إيميلك اتغيّر بنجاح.'), false);
         toast('إيميلك اتغيّر بنجاح.');
       } catch (error) {
@@ -4251,6 +4325,7 @@
         acct('acctNewPhone').value = '';
         acct('acctPhoneCode').value = '';
         acct('acctPhoneCodeForm').hidden = true;
+        closeAccountEditing(true);
         setAcctMsg('acctPhoneMsg', serverMessage(data, 'رقم موبايلك اتغيّر بنجاح.'), false);
         toast('رقم موبايلك اتغيّر بنجاح.');
       } catch (error) {
@@ -4316,6 +4391,7 @@
         acct('acctNewPassword').value = '';
         acct('acctConfirmPassword').value = '';
         acct('acctPasswordForm').hidden = true;
+        closeAccountEditing(true);
         setAcctMsg('acctPasswordMsg', serverMessage(data, 'كلمة المرور اتغيّرت بنجاح.'), false);
         toast('كلمة المرور اتغيّرت بنجاح.');
       } catch (error) {
