@@ -215,6 +215,23 @@
     return pill;
   }
 
+  function verificationStatusPill(status) {
+    const normalized = String(status || 'unverified').toLowerCase();
+    const verified = normalized === 'verified';
+    const pill = statusPill(normalized);
+    pill.classList.add(
+      'verification-status',
+      verified ? 'is-verified' : 'is-unverified',
+    );
+    const lamp = el('span', 'verification-lamp');
+    lamp.setAttribute('aria-hidden', 'true');
+    const label = el('span', 'verification-status-label', statusText(normalized));
+    pill.replaceChildren(lamp, label);
+    pill.title = verified ? 'حالة التوثيق: موثّق' : 'حالة التوثيق: غير موثّق';
+    pill.setAttribute('aria-label', pill.title);
+    return pill;
+  }
+
   function keyValueRows(container, rows) {
     const visible = rows.filter((row) => row && row[1] !== undefined && row[1] !== null && row[1] !== '' && row[1] !== '—');
     if (!visible.length) return false;
@@ -852,11 +869,13 @@
       }
     }
     const wrap = el('div', 'feat-stack');
-    if (status) {
-      const row = el('div', 'feat-row-between');
-      row.append(el('strong', '', 'حالة التوثيق الحالية'), statusPill(status));
-      wrap.appendChild(row);
-    } else {
+    const row = el('div', 'feat-row-between');
+    row.append(
+      el('strong', '', 'حالة التوثيق الحالية'),
+      verificationStatusPill(status || 'unverified'),
+    );
+    wrap.appendChild(row);
+    if (!status) {
       wrap.appendChild(el('p', 'feat-empty', 'لسه مبعتش بيانات توثيق، أو الحالة مش ظاهرة دلوقتي.'));
     }
     const note = firstValue(root, ['admin_note', 'review_note', 'rejection_reason', 'note']);
@@ -3659,8 +3678,10 @@
 
     const pillBox = acct('acctVerifyPill');
     pillBox.replaceChildren();
-    if (accountState.verificationStatus) {
-      pillBox.appendChild(statusPill(accountState.verificationStatus));
+    if (user.role === 'driver') {
+      pillBox.appendChild(verificationStatusPill(
+        accountState.verificationStatus || user.driver_verification_status || 'unverified',
+      ));
     }
 
     acct('acctTypeCity').checked = accountState.driverTypes.includes('city');
@@ -3797,7 +3818,7 @@
         ['صورة رخصة القيادة', user.has_driving_license_photo ? 'محفوظة' : 'لسه ما اتصوّرتش'],
         ['إنذارات الإلغاء', `${user.cancellation_warning_count || 0} من 6`],
         ['تأكيد بيانات العربية', user.vehicle_confirmed ? 'مؤكدة' : 'لسه ما اتأكدتش'],
-        ['حالة التوثيق', accountState.verificationStatus || user.driver_verification_status],
+        ['حالة التوثيق', accountState.verificationStatus || user.driver_verification_status || 'unverified', 'verification'],
       );
     }
     return rows;
@@ -3807,9 +3828,12 @@
     const list = acct('acctSavedDataList');
     if (!list) return;
     list.replaceChildren();
-    savedDataRows(user || {}).forEach(([label, value]) => {
+    savedDataRows(user || {}).forEach(([label, value, kind]) => {
       const row = el('div', 'acct-saved-row');
-      row.append(el('dt', '', label), el('dd', '', value || 'لسه ما اتملاش'));
+      const detail = el('dd');
+      if (kind === 'verification') detail.appendChild(verificationStatusPill(value));
+      else detail.textContent = value || 'لسه ما اتملاش';
+      row.append(el('dt', '', label), detail);
       list.appendChild(row);
     });
   }

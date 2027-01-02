@@ -110,10 +110,33 @@
         isDriverMode
           ? (profile.rating == null ? 'سواق: لا تقييمات' : `سواق ${Number(profile.rating).toFixed(2)} (${profile.ratings_count})`)
           : (profile.rider_rating == null ? 'عميل: لا تقييمات' : `عميل ${Number(profile.rider_rating).toFixed(2)} (${profile.rider_ratings_count})`),
-        isDriverMode && profile.driver_verified ? '✓ موثّق' : null,
         !isDriverMode && profile.loyalty_points ? `${profile.loyalty_points} نقطة` : null,
       ].filter(Boolean).join(' • ');
       ratingEl.append(starSpan, value);
+      if (isDriverMode) {
+        const verificationStatus = String(
+          profile.driver_verification_status || profile.user.driver_verification_status || 'unverified',
+        ).toLowerCase();
+        const verified = verificationStatus === 'verified' || profile.driver_verified === true;
+        const statusText = verified
+          ? 'موثّق'
+          : verificationStatus === 'pending' || verificationStatus === 'under_review'
+            ? 'قيد المراجعة'
+            : verificationStatus === 'rejected'
+              ? 'مرفوض'
+              : 'غير موثّق';
+        const verification = document.createElement('span');
+        verification.className = 'drawer-verification-status ' + (verified ? 'is-verified' : 'is-unverified');
+        verification.title = verified ? 'حالة التوثيق: موثّق' : 'حالة التوثيق: غير موثّق';
+        verification.setAttribute('aria-label', verification.title);
+        const lamp = document.createElement('span');
+        lamp.className = 'verification-lamp';
+        lamp.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.textContent = statusText;
+        verification.append(lamp, label);
+        ratingEl.append(document.createTextNode(' • '), verification);
+      }
       const trips = profile.user.role === 'driver' ? (profile.driver_trips || 0) : (profile.rider_trips || 0);
       document.getElementById('drawerTrips').textContent =
         `${trips} رحلة مكتملة • ${profile.user.role === 'driver' ? 'حساب سائق' : 'حساب راكب'}`;

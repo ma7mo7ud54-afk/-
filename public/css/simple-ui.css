@@ -206,10 +206,26 @@ html[data-expansion-theme="dark"] .simple-back-btn { color: #ffd7e0; }
 .exp-disclosure > summary::-webkit-details-marker,
 .simple-disclosure > summary::-webkit-details-marker { display: none; }
 .exp-disclosure > summary::after, .simple-disclosure > summary::after {
-  content: "⌄"; display: grid; place-items: center; width: 34px; height: 34px;
-  border-radius: 50%; background: #fbe3ea; color: var(--simple-red); font-size: 20px;
+  content: ""; flex: 0 0 34px; width: 34px; height: 34px;
+  border: 1px solid rgba(255, 255, 255, .38); border-radius: 50%;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 9.5 5.5 5 5.5-5'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 32% 22%, rgba(255, 255, 255, .3), transparent 36%),
+    linear-gradient(145deg, #173a6b 0%, #0a1f3d 58%, #8f1028 138%);
+  background-repeat: no-repeat;
+  background-position: center, center, center;
+  background-size: 18px 18px, cover, cover;
+  box-shadow: 0 7px 16px rgba(10, 31, 61, .24), inset 0 0 0 1px rgba(255, 255, 255, .08);
+  transition: transform .22s ease, filter .22s ease, box-shadow .22s ease;
+}
+.exp-disclosure > summary:hover::after, .simple-disclosure > summary:hover::after {
+  filter: brightness(1.08);
+  box-shadow: 0 9px 19px rgba(10, 31, 61, .3), inset 0 0 0 1px rgba(255, 255, 255, .1);
 }
 .exp-disclosure[open] > summary::after, .simple-disclosure[open] > summary::after { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .exp-disclosure > summary::after, .simple-disclosure > summary::after { transition: none; }
+}
 .exp-disclosure-body, .simple-disclosure-body { padding: 4px 16px 16px; }
 
 /* Services hub cards instead of five equal tabs. */
@@ -228,7 +244,23 @@ html[data-expansion-theme="dark"] .simple-back-btn { color: #ffd7e0; }
   padding: 12px 15px; cursor: pointer; font-weight: 900; list-style: none;
 }
 .drawer-group > summary::-webkit-details-marker { display: none; }
-.drawer-group > summary::after { content: "⌄"; font-size: 20px; }
+.drawer-group > summary::after {
+  content: ""; flex: 0 0 30px; width: 30px; height: 30px;
+  border: 1px solid rgba(255, 255, 255, .38); border-radius: 50%;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 9.5 5.5 5 5.5-5'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 32% 22%, rgba(255, 255, 255, .3), transparent 36%),
+    linear-gradient(145deg, #173a6b 0%, #0a1f3d 58%, #8f1028 138%);
+  background-repeat: no-repeat;
+  background-position: center, center, center;
+  background-size: 16px 16px, cover, cover;
+  box-shadow: 0 6px 14px rgba(10, 31, 61, .22), inset 0 0 0 1px rgba(255, 255, 255, .08);
+  transition: transform .22s ease, filter .22s ease;
+}
+.drawer-group > summary:hover::after { filter: brightness(1.08); }
+@media (prefers-reduced-motion: reduce) {
+  .drawer-group > summary::after { transition: none; }
+}
 .drawer-group[open] > summary::after { transform: rotate(180deg); }
 .drawer-group .drawer-item { width: calc(100% - 16px); margin: 4px 8px; }
 .drawer-item { min-height: 52px; border-radius: 16px; }

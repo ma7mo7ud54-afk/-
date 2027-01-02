@@ -808,6 +808,14 @@ select, .form input[type="number"] { padding: 12px 14px; border: 1px solid var(-
 .drawer-profile-text strong { font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drawer-rating { color: #ffb020; font-size: 14px; letter-spacing: 1px; }
 .drawer-rating b { color: #fff; letter-spacing: 0; }
+.drawer-verification-status {
+  display: inline-flex; align-items: center; gap: 6px; margin-inline-start: 7px;
+  color: #fff; font-weight: 800; letter-spacing: 0; white-space: nowrap;
+}
+.drawer-verification-status .verification-lamp {
+  position: relative; flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, currentColor 34%, currentColor 100%);
+}
 .drawer-profile-text small { color: #d8c9ce; font-size: 13px; }
 .drawer-profile-arrow { font-size: 30px; color: #d8c9ce; }
 .drawer-nav { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px;
