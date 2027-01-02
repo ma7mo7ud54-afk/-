@@ -1664,6 +1664,11 @@ function createGrowthRouter(deps = {}) {
 
   router.post('/deliveries', authMw, h(async (req, res) => {
     const sender = await userById(req.user.id);
+    // نوع الحساب ثابت: إرسال الطرود فعل راكب، والسائق ما يبعتش طرد
+    // من «خدمات Sikka» ولا من أي مكان تاني.
+    if (!sender || sender.role !== 'rider') {
+      return res.status(403).json({ error: 'إرسال الطرود لحسابات الركاب بس، ونوع حسابك ثابت من التسجيل' });
+    }
     if (!sender || sender.is_active === false || sender.verified === false) {
       return res.status(403).json({ error: 'لازم حسابك يكون مؤكد ونشط عشان تبعت طرد' });
     }

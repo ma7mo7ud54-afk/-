@@ -1033,6 +1033,17 @@ function createExpansionRouter(deps = {}) {
     if (!isDriverUser(user)) fail(403, 'driver_only', 'الخطوة دي للسواقين بس');
     return user;
   }
+  // نوع الحساب ثابت: أفعال الراكب (طلب مشوار متكرر، تأجير كراكب،
+  // طلب من محل، اقتراحات سريعة) لحسابات الركاب بس، والسائق ما يقدرش
+  // يعملها من «اكتشف Sikka» ولا من أي مكان تاني. الدور بيتقرأ من
+  // قاعدة البيانات مش من التوكن.
+  async function requireRider(userId, client) {
+    const user = await loadUser(userId, client);
+    if (!user || user.role !== 'rider' || user.is_active === false) {
+      fail(403, 'rider_only', 'الخطوة دي لحسابات الركاب بس، ونوع حسابك ثابت من التسجيل');
+    }
+    return user;
+  }
   // خصم/إضافة محفظة ذرية + سجل حركة، داخل transaction المستدعي حتمًا.
   async function debitWallet(client, userId, cents, type, description) {
     if (!cents) return null;
@@ -1732,6 +1743,7 @@ function createExpansionRouter(deps = {}) {
     return orders.map((o) => shopOrderPayload(o, shops.get(o.shop_id), viewer));
   }
   route('post', '/shop-orders', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const body = req.body || {};
     const shopId = reqId(body.shop_id, 'المحل');
     if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 30) {
@@ -2089,6 +2101,7 @@ function createExpansionRouter(deps = {}) {
     return row;
   }
   route('get', '/recurring', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const rows = await many(
       `/*expansion:recurring_mine*/ SELECT * FROM expansion_recurring_templates
        WHERE user_id = $1 ORDER BY id DESC LIMIT 100`,
@@ -2097,6 +2110,7 @@ function createExpansionRouter(deps = {}) {
     return res.json({ recurring: rows.map(recurringPayload) });
   }));
   route('post', '/recurring', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const data = parseRecurring(req.body || {});
     const row = await insertRow(null, 'expansion_recurring_templates', {
       user_id: req.user.id, ...data,
@@ -2104,18 +2118,21 @@ function createExpansionRouter(deps = {}) {
     return res.status(201).json({ recurring: recurringPayload(row) });
   }));
   route('patch', '/recurring/:id', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const existing = await ownRecurring(req, null);
     const row = await updateRow(null, 'expansion_recurring_templates', existing.id,
       parseRecurring(req.body || {}, existing));
     return res.json({ recurring: recurringPayload(row) });
   }));
   route('delete', '/recurring/:id', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const existing = await ownRecurring(req, null);
     const row = await updateRow(null, 'expansion_recurring_templates', existing.id,
       { is_active: false });
     return res.json({ ok: true, deactivated: true, recurring: recurringPayload(row) });
   }));
   route('post', '/recurring/:id/materialize', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const body = req.body || {};
     const result = await tx(async (client) => {
       // قفل القالب يسرّع أي materialize متزامن لنفس القالب، وقيد التفرد
@@ -2210,6 +2227,7 @@ function createExpansionRouter(deps = {}) {
 
   // ---------- Rentals ----------
   route('post', '/rentals', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const body = req.body || {};
     const startsAt = dateValue(body.starts_at ?? body.start, { required: true, label: 'بداية التأجير' });
     let endsAt = dateValue(body.ends_at ?? body.end, { label: 'نهاية التأجير' });
@@ -2518,6 +2536,7 @@ function createExpansionRouter(deps = {}) {
 
   // ---------- Quick suggestions (بيانات المستخدم نفسه بس) ----------
   route('get', '/quick-suggestions', ...auth, h(async (req, res) => {
+    await requireRider(req.user.id, null);
     const userId = req.user.id;
     const [lastRide, savedPlaces, frequent] = await Promise.all([
       one(

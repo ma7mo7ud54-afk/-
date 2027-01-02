@@ -637,7 +637,7 @@
   /* القاعدة: مفيش تحديث = مفيش بانر ولا زر تحديث أصلًا. البانر بيتخلق بس
      لما registration.waiting يبقى موجود وفيه نسخة قديمة متحكمة في الصفحة،
      وملخص التحديثات بييجي من الـservice worker الجديد نفسه. */
-  var CURRENT_UPDATE_VERSION = 'v112';
+  var CURRENT_UPDATE_VERSION = 'v113';
   function requestUpdateInfo(worker) {
     return new Promise(function (resolve) {
       var fallback = {

@@ -632,6 +632,16 @@
   }
   function choicesForGroup(group) {
     var choices = (group.choices || []).slice();
+    // نوع الحساب ثابت: أقسام الراكب ما تظهرش للسائق، وقسم السائق
+    // ما يظهرش للراكب، عشان محدش يتحول من «اكتشف Sikka».
+    var role = me() && me().role;
+    if (role === 'driver') {
+      choices = choices.filter(function (c) {
+        return ['quick', 'recurring'].indexOf(c.tab) < 0;
+      });
+    } else if (role === 'rider') {
+      choices = choices.filter(function (c) { return c.tab !== 'driver'; });
+    }
     if (group.id === 'account' && me() && me().role === 'admin') {
       choices.push({ icon: '🛠️', title: 'adminTools', sub: 'adminToolsSub', tab: 'settings', settingsView: 'admin' });
     }
@@ -873,6 +883,7 @@
       var cards = [];
       if (!group) {
         GROUPS.forEach(function (item) {
+          if (!choicesForGroup(item).length) return;
           var haystack = (t(item.title) + ' ' + t(item.sub) + ' ' +
             choicesForGroup(item).map(function (c) { return t(c.title) + ' ' + t(c.sub); }).join(' ')).toLowerCase();
           if (!query || haystack.indexOf(query) >= 0) {
@@ -1430,6 +1441,8 @@
   }
   function cartCard() {
     var wrap = document.createElement('div');
+    // طلب المحل فعل راكب: السائق ما يشوفش سلة ولا نموذج طلب.
+    if (me() && me().role !== 'rider') return wrap;
     var items = cartItems();
     if (!items.length) return wrap;
     var total = cartTotalCents(items);
@@ -1827,7 +1840,7 @@
           '<select name="payment_method"><option value="cash">' + esc(t('payCash')) + '</option><option value="wallet">' + esc(t('payWallet')) + '</option></select></label>' +
         '<button type="submit" class="exp-btn">' + esc(t('rentCreate')) + '</button>' +
       '</form></div>';
-    el.appendChild(formCard);
+    if (!me() || me().role === 'rider') el.appendChild(formCard);
     requireLogin(formCard); if (true) { // submit stays bound: unauthenticated submit gets a friendly API error, never a page reload
       submitForm(formCard.querySelector('[data-exp-rent-form]'), function (fd) {
         var budget = fd.get('budget') ? num(fd.get('budget')) : undefined;
@@ -1866,7 +1879,7 @@
     var myIds = {};
     myRentals.forEach(function (r) { myIds[String(r.id)] = true; });
     open = open.filter(function (r) { return !myIds[String(r.id)]; });
-    if (open.length) {
+    if (open.length && me() && me().role === 'driver') {
       var openHost = document.createElement('div');
       openHost.setAttribute('data-exp-anchor', 'open-rentals'); openHost.innerHTML = '<h4 style="margin:6px 0 10px">' + esc(t('rentOpen')) + '</h4>';
       open.forEach(function (r) { openHost.appendChild(rentalCard(r, false)); });

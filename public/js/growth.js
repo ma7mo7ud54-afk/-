@@ -824,7 +824,7 @@
     if (!box) return;
     box.innerHTML =
       '<div class="growth-subtabs" role="tablist" aria-label="أقسام التوصيل">' +
-        (me().role === 'driver' || me().role === 'admin' ? [['create', 'ابعت طرد'], ['mine', 'طلباتي'], ['available', 'طلبات توصيل للسواقين']] : [['create', 'ابعت طرد'], ['mine', 'طلباتي']]).map(function (tab) {
+        (me().role === 'driver' ? [['mine', 'طلباتي'], ['available', 'طلبات توصيل للسواقين']] : me().role === 'admin' ? [['mine', 'طلباتي']] : [['create', 'ابعت طرد'], ['mine', 'طلباتي']]).map(function (tab) {
           return '<button type="button" class="growth-subtab" role="tab" data-delivery-tab="' + tab[0] +
             '" aria-selected="' + (deliveryTab === tab[0]) + '">' + esc(tab[1]) + '</button>';
         }).join('') +
@@ -835,6 +835,7 @@
         loadDeliveries();
       });
     });
+    if (deliveryTab === 'create' && me().role !== 'rider') deliveryTab = 'mine';
     if (deliveryTab === 'create') renderDeliveryCreate();
     else if (deliveryTab === 'available') renderDeliveryList('available');
     else renderDeliveryList('mine');
