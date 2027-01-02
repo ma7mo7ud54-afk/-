@@ -84,8 +84,9 @@ async function refreshAccountLock() {
 window.applySikkaAccountLock = applyAccountLock;
 window.clearSikkaAccountLock = clearAccountLock;
 
-// دفع المشاوير كاش فقط حاليًا والدفع أونلاين «قريبًا»، لكن المحفظة
-// مفتوحة لعمليات تحويل عمولة المنصة. كود السيرفر زي ما هو.
+// دفع المشاوير كاش فقط حاليًا والدفع أونلاين «قريبًا». المحفظة
+// مفتوحة للسائق لعمليات تحويل عمولة المنصة، وقريبًا للراكب.
+// كود السيرفر زي ما هو.
 const SIKKA_CASH_ONLY = true;
 window.SIKKA_CASH_ONLY = SIKKA_CASH_ONLY;
 function showCashOnlySoon() {
@@ -139,6 +140,8 @@ function showScreen(id) {
       ? 'طلب المشاوير لحسابات الركاب بس، وحساب السائق ثابت'
       : 'طلبات الكباتن لحسابات السائقين بس، وحساب الراكب ثابت'), 0);
   }
+  // المحفظة قريبًا للراكب ومفتوحة للسائق بعمليات التحويل.
+  if (fixedRole === 'rider' && id === 'walletPage') id = 'home';
   // أي تنقل فعلي ينهي حالة استعادة الجلسة ويخفي شاشة الانتظار
   document.documentElement.classList.remove('sikka-restoring');
   if (typeof window.hideSikkaSplash === 'function') window.hideSikkaSplash();
@@ -173,9 +176,26 @@ const BOTTOM_NAV_ACTIVE_BY_SCREEN = {
   walletPage: 'wallet',
   accountPage: 'account', settings: 'account',
 };
+function syncWalletSoonBadge() {
+  const item = document.querySelector('[data-bottom-nav="wallet"]');
+  const badge = document.getElementById('walletSoonBadge');
+  if (!item || !badge) return;
+  const rider = window.currentUser?.role === 'rider';
+  badge.hidden = !rider;
+  item.classList.toggle('wallet-soon', rider);
+  if (rider) {
+    item.setAttribute('aria-disabled', 'true');
+    item.setAttribute('aria-label', 'المحفظة قريبًا');
+  } else {
+    item.removeAttribute('aria-disabled');
+    item.setAttribute('aria-label', 'المحفظة');
+  }
+}
+window.syncWalletSoonBadge = syncWalletSoonBadge;
 function updateBottomNav(screenId) {
   const nav = document.getElementById('sikkaBottomNav');
   if (!nav) return;
+  syncWalletSoonBadge();
   const id = screenId || document.querySelector('.screen.active')?.id;
   const visible = Boolean(window.currentUser) && !sikkaAccountLock && !BOTTOM_NAV_HIDDEN_SCREENS.has(id);
   nav.hidden = !visible;
@@ -223,7 +243,7 @@ document.getElementById('sikkaBottomNav')?.addEventListener('click', (e) => {
   void item.offsetWidth;
   item.classList.add('nav-pressed');
   setTimeout(() => item.classList.remove('nav-pressed'), 450);
-  bottomNavWalletActive = target === 'wallet';
+  bottomNavWalletActive = target === 'wallet' && window.currentUser.role !== 'rider';
   if (typeof window.closeDrawer === 'function') window.closeDrawer();
   if (target === 'home') {
     showScreen('home');
@@ -789,8 +809,14 @@ window.authFetch = authFetch;
 
 // صفحة محفظة مستقلة تفتح من زر المحفظة في الشريط السفلي أو القائمة
 async function openSikkaWallet() {
-  // المحفظة مفتوحة لعمليات تحويل الفلوس (عمولة المنصة للسائق)،
-  // ودفع المشاوير نفسه لسه كاش والدفع أونلاين قريبًا.
+  // المحفظة قريبًا للراكب، ومفتوحة للسائق لعمليات تحويل الفلوس
+  // (عمولة المنصة)، ودفع المشاوير نفسه لسه كاش والدفع أونلاين قريبًا.
+  syncWalletSoonBadge();
+  if (window.currentUser?.role === 'rider') {
+    bottomNavWalletActive = false;
+    showToast('المحفظة قريبًا للركاب — الدفع كاش الآن.');
+    return false;
+  }
   bottomNavWalletActive = true;
   showScreen('walletPage');
   if (window.currentUser?.role !== 'driver') return;
@@ -808,6 +834,7 @@ async function openSikkaWallet() {
       body.innerHTML = '<p class="error">معرفناش نحمّل حساب المستحق دلوقتي، اقفل المحفظة وافتحها تاني.</p>';
     }
   }
+  return true;
 }
 window.openSikkaWallet = openSikkaWallet;
 
@@ -1188,10 +1215,10 @@ document.getElementById('accountLockLogoutBtn')?.addEventListener('click', logou
 // كانت بتتنفذ قبل ما المستخدم يقدر يتفاعل؛ دلوقتي بتتحمل بعد الخمول،
 // أو فورًا لو فيه جلسة/ضغطة على وظيفة ثانوية، وبنفس ترتيب الاعتماديات.
 const SIKKA_SECONDARY_SCRIPTS = [
-  'js/leaflet.js?v=96',
-  'js/rides.js?v=96', 'js/driver.js?v=96', 'js/admin.js?v=96', 'js/drawer.js?v=96',
-  'js/features.js?v=96', 'js/growth.js?v=96', 'js/expansion.js?v=96',
-  'js/home-dashboard.js?v=96', 'js/simple-ui.js?v=96',
+  'js/leaflet.js?v=97',
+  'js/rides.js?v=97', 'js/driver.js?v=97', 'js/admin.js?v=97', 'js/drawer.js?v=97',
+  'js/features.js?v=97', 'js/growth.js?v=97', 'js/expansion.js?v=97',
+  'js/home-dashboard.js?v=97', 'js/simple-ui.js?v=97',
 ];
 let sikkaSecondaryPromise = null;
 function loadSikkaSecondary() {

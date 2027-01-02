@@ -5228,7 +5228,8 @@ html.sikka-splashing .landing-car-drive,html.sikka-splashing .landing-car-ready,
 }
 
 /* دفع المشاوير كاش الآن والدفع أونلاين قريبًا؛ المحفظة مفتوحة
-   لعمليات التحويل، والشحن والاشتراكات لسه مخفيين (قابل للرجوع) */
+   للسائق لعمليات التحويل وقريبًا للراكب، والشحن والاشتراكات
+   لسه مخفيين (قابل للرجوع) */
 [data-growth-open="topup"], [data-growth-open="subscriptions"],
 [data-growth-card="topup"], [data-growth-card="subscriptions"],
 [data-growth-panel="topup"], [data-growth-panel="subscriptions"],
@@ -5799,8 +5800,8 @@ body{background:#f6f8fc}
   .card.home-welcome-card{padding:20px 18px 16px;border-radius:22px}
 }
 
-/* المحفظة مفتوحة لعمليات تحويل الفلوس: قسم العمولة جواها للسائق بس،
-   والراكب يشوف توضيح إن مفيش عمليات تحويل عليه. */
+/* المحفظة مفتوحة للسائق لعمليات تحويل الفلوس وقريبًا للراكب:
+   قسم العمولة جواها للسائق بس، وشارة قريبًا على زر الراكب. */
 #walletPage .commission-card{padding:4px 2px}
 #walletPage .wallet-hero-balance{font-size:clamp(28px,7vw,40px)}
 
@@ -5885,4 +5886,31 @@ body{background:#f6f8fc}
     height:30px;min-height:30px;max-height:30px;padding:2px 4px;
   }
   #captainCommissionBody .commission-method-logo img{max-height:18px}
+}
+
+/* v97: رقما محفظتي التحويل تحت «على الأرقام التالية» جنب بعض في
+   صف واحد وبنفس الحجم تمامًا: عمودان متساويان، نفس ارتفاع
+   الشعار والرقم وزر النسخ، مهما اختلفت أبعاد صورة الشعار. */
+#captainCommissionBody .commission-wallets{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;align-items:stretch;width:100%;box-sizing:border-box;
+}
+#captainCommissionBody .commission-wallet{
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  min-width:0;width:100%;height:100%;box-sizing:border-box;padding:8px 4px;
+}
+#captainCommissionBody .commission-wallet img{
+  display:block;width:min(132px,100%);height:56px;max-width:100%;
+  object-fit:contain;background:transparent;
+}
+#captainCommissionBody .commission-wallet span{
+  font-size:clamp(16px,4.8vw,19px);line-height:1.4;white-space:nowrap;
+}
+#captainCommissionBody .commission-wallet button{
+  width:min(150px,100%);margin-top:auto;box-sizing:border-box;
+}
+.sikka-soon-badge[hidden]{display:none!important}
+@media (max-width:560px){
+  #captainCommissionBody .commission-wallets{gap:8px}
+  #captainCommissionBody .commission-wallet img{height:50px}
 }

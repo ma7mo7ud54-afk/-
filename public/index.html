@@ -36,8 +36,8 @@
   <!-- أداء: اتصال مبكر بمصادر الخط والخريطة، وpreload للحرج فقط (لوجو الـlanding) -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="preload" as="image" href="assets/sikka-logo-circle.png" fetchpriority="high" />
-  <link rel="preload" as="style" href="css/bundle.css?v=96" fetchpriority="high" />
-  <link rel="preload" as="script" href="js/app.js?v=96" />
+  <link rel="preload" as="style" href="css/bundle.css?v=97" fetchpriority="high" />
+  <link rel="preload" as="script" href="js/app.js?v=97" />
   <!-- CSS حرج مضمّن: شاشة البداية تترسم فورًا من غير انتظار أي ملف،
        وباقي التنسيقات في bundle واحد بيتحمّل بالتوازي من session-bootstrap
        (8 ملفات منفصلة كانت بتمنع أول ظهور على HTTP/1.1). -->
@@ -66,9 +66,9 @@
     @keyframes splash-progress{from{transform:scaleX(0)}to{transform:scaleX(1)}}
     @media (prefers-reduced-motion:reduce){.session-splash img,.splash-welcome span,.session-splash small,.splash-start,.splash-progress::after{animation:none;opacity:1;transform:none;filter:none}html.sikka-splashing .session-splash{transition:none}}
   </style>
-  <noscript><link rel="stylesheet" href="css/bundle.css?v=96" /></noscript>
+  <noscript><link rel="stylesheet" href="css/bundle.css?v=97" /></noscript>
   <!-- ملف خارجي لأن CSP الإنتاج يمنع inline scripts؛ يخفي الـlanding أثناء استعادة الجلسة -->
-  <script src="js/session-bootstrap.js?v=96"></script>
+  <script src="js/session-bootstrap.js?v=97"></script>
 </head>
 <body>
   <div id="toastBox" aria-live="polite"></div>
@@ -571,7 +571,7 @@
         <article class="wallet-hero">
           <p class="wallet-kicker">المحفظة الإلكترونية</p>
           <strong class="wallet-hero-balance">عمليات تحويل الفلوس</strong>
-          <p>الدفع للمشاوير كاش الآن والدفع أونلاين قريبًا. المحفظة مفتوحة هنا لعمليات تحويل عمولة المنصة ومتابعة التحويلات.</p>
+          <p>الدفع للمشاوير كاش الآن والدفع أونلاين قريبًا. المحفظة مفتوحة للسائق هنا لعمليات تحويل عمولة المنصة ومتابعة التحويلات، وقريبًا للركاب.</p>
         </article>
 
         <article class="captain-card commission-card" id="captainCommissionCard" data-role-only="driver" aria-label="عمليات تحويل عمولة المنصة">
@@ -587,9 +587,9 @@
         </article>
 
         <article class="wallet-panel" data-role-only="rider" aria-label="عمليات التحويل">
-          <p class="home-kicker">عمليات التحويل</p>
-          <h3>مفيش عمليات تحويل عليك</h3>
-          <p class="muted">انت بتدفع مشوارك كاش للكابتن، والدفع أونلاين قريبًا. عمليات تحويل عمولة المنصة بتظهر في محفظة حساب السائق بس.</p>
+          <p class="home-kicker">المحفظة الإلكترونية</p>
+          <h3>المحفظة قريبًا للركاب</h3>
+          <p class="muted">انت بتدفع مشوارك كاش للكابتن دلوقتي، والمحفظة والدفع أونلاين قريبًا. عمليات تحويل عمولة المنصة مفتوحة في محفظة حساب السائق بس.</p>
         </article>
       </div>
     </section>
@@ -1060,6 +1060,7 @@
       <button type="button" class="sikka-bottom-nav-item" data-bottom-nav="wallet" aria-label="المحفظة">
         <span class="sikka-bottom-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7.5h14.5A1.5 1.5 0 0 1 20 9v8.5a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 17.5Z"/><path d="M4 7.5 16.8 5A2 2 0 0 1 19.2 6.9V9"/><circle cx="16.4" cy="13.5" r="1.25"/></svg></span>
         <span class="sikka-bottom-nav-label">المحفظة</span>
+        <span class="sikka-soon-badge" id="walletSoonBadge" hidden>قريبًا</span>
       </button>
       <button type="button" class="sikka-bottom-nav-item" data-bottom-nav="account" aria-label="حسابي">
         <span class="sikka-bottom-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.7"/><path d="M4.8 20c1.2-3.4 3.9-5 7.2-5s6 1.6 7.2 5"/></svg></span>
@@ -1085,9 +1086,9 @@
       <button type="button" id="accountLockLogoutBtn" class="btn-outline full">الخروج من المنصة</button>
     </div>
   </div>
-  <script defer src="js/pwa.js?v=96"></script>
-  <script defer src="js/success-check.js?v=96"></script>
-  <script defer src="js/notification-sound.js?v=96"></script>
-  <script defer src="js/app.js?v=96"></script>
+  <script defer src="js/pwa.js?v=97"></script>
+  <script defer src="js/success-check.js?v=97"></script>
+  <script defer src="js/notification-sound.js?v=97"></script>
+  <script defer src="js/app.js?v=97"></script>
 </body>
 </html>
