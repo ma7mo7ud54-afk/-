@@ -2,23 +2,24 @@
    - cache-first للأصول الثابتة فقط (css/js/assets/manifest/صور/خطوط).
    - network-only لـ /api و/health وأي طلب غير GET: لا أكواد ولا بيانات بتتخزن أبدًا.
    - التنقل بين الصفحات network-first مع fallback للصفحة الرئيسية المخزنة offline.
-   - v70 يتفعّل فورًا مرة واحدة عشان علامة الصح العائمة اللي ما
-     بتتجاوزش توصل للموبايل فعليًا، وبعده ترجع النسخ لانتظار «حدّث الآن».
+   - v71 يتفعّل فورًا مرة واحدة عشان علامة الصح عند إكمال السائق
+     للرحلة توصل للموبايل فعليًا، وبعده ترجع النسخ لانتظار «حدّث الآن».
    ارفع رقم الإصدار وحدّث UPDATE_NOTES مع أي تغيير في الأصول الثابتة. */
 'use strict';
 
-var CACHE_VERSION = 'v70';
+var CACHE_VERSION = 'v71';
 var STATIC_CACHE = 'sikka-static-' + CACHE_VERSION;
-/* إصدار واحد بس يتفعّل إجباريًا: v70 يوصل للموبايل أول ما يفتح أو
+/* إصدار واحد بس يتفعّل إجباريًا: v71 يوصل للموبايل أول ما يفتح أو
    يرجع للتطبيق عشان علامة النجاح ما تفضلش عالقة في كاش
    قديم. لما يترفع الإصدار اللي بعده من غير تحديث الثابت ده، يرجع
    الانتظار اليدوي لضغطة «حدّث الآن». */
-var FORCE_ACTIVATE_VERSION = 'v70';
+var FORCE_ACTIVATE_VERSION = 'v71';
 
 /* ملخص التحديثات اللي بيظهر للعميل جوه المنصة قبل ما يدوس «حدّث الآن».
    الصفحة القديمة بتسأل الـservice worker المستني عن الملخص ده، فكل إصدار
    جديد لازم يحدّث القائمة دي مع رقم الإصدار. */
 var UPDATE_NOTES = [
+  'لما الرحلة تكتمل عند السائق، بتظهر نفس علامة الصح الخضراء العائمة وبنفس صوت التأكيد.',
   'علامة الصح الخضراء بقت عائمة فوق التطبيق كله ولا يمكن تجاوزها: بتفضل ظاهرة وتمنع أي ضغط لحد ما الأنيميشن والصوت يخلصوا.',
   'علامة صح خضراء متحركة من غير خلفية مع صوت التأكيد لما تأكد طلبك أو يبدأ المشوار، زي تأكيد الدفع الإلكتروني.',
   'أيقونة زر «مشوار» بقت رسمة السيدان اللي اخترتها في شاشة الطلب والرئيسية، و«بين المدن» نفس العربية مع الحقائب.',
@@ -55,14 +56,14 @@ var PRECACHE_URLS = [
   '/index.html',
   '/manifest.webmanifest',
   '/assets/sikka-logo-circle.png',
-  '/css/bundle.css?v=70',
-  '/js/app.js?v=70',
-  '/js/leaflet.js?v=70',
-  '/js/session-bootstrap.js?v=70',
-  '/js/pwa.js?v=70',
-  '/js/notification-sound.js?v=70',
-  '/js/success-check.js?v=70',
-  '/js/landing-sounds.js?v=70',
+  '/css/bundle.css?v=71',
+  '/js/app.js?v=71',
+  '/js/leaflet.js?v=71',
+  '/js/session-bootstrap.js?v=71',
+  '/js/pwa.js?v=71',
+  '/js/notification-sound.js?v=71',
+  '/js/success-check.js?v=71',
+  '/js/landing-sounds.js?v=71',
 ];
 
 var STATIC_PREFIXES = ['/css/', '/js/', '/assets/'];
@@ -81,10 +82,10 @@ function isStaticAsset(pathname) {
 }
 
 self.addEventListener('install', function (event) {
-  // v70 بس: skipWaiting فورًا قبل الـprecache عشان علامة الصح
-  // الخضراء وصوتها يوصلوا للموبايل فعليًا وما يفضلش waiting.
+  // v71 بس: skipWaiting فورًا قبل الـprecache عشان علامة الصح
+  // عند إكمال الرحلة وصوتها يوصلوا للموبايل فعليًا وما يفضلش waiting.
   // الصفحة القديمة عندها controllerchange فهتعيد التحميل مرة واحدة
-  // وتجيب HTML/أصول v70 من الشبكة. أي إصدار تاني يستنى الزر.
+  // وتجيب HTML/أصول v71 من الشبكة. أي إصدار تاني يستنى الزر.
   if (CACHE_VERSION === FORCE_ACTIVATE_VERSION) self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then(function (cache) {

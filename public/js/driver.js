@@ -640,6 +640,7 @@ async function completeRide(id, btn) {
   const token = localStorage.getItem('sikka_token');
   btn.disabled = true;
   btn.textContent = 'جاري الإنهاء...';
+  window.primeSikkaSuccessCheck?.();
 
   try {
     const res = await fetch(`/api/rides/${id}/complete`, {
@@ -650,6 +651,7 @@ async function completeRide(id, btn) {
     if (!res.ok) throw new Error(data.error || 'حصلت مشكلة، حاول تاني');
 
     if (sharingRideId === id) stopSharing();
+    window.showSikkaSuccessCheck?.({ title: 'اكتملت الرحلة', subtitle: 'تم إنهاء المشوار بنجاح' });
     loadDriverRides();
   } catch (err) {
     alert(err.message);
